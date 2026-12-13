@@ -38,38 +38,46 @@ export const waterFragment=`
   varying vec3 world;
   uniform float clock;
   uniform float bayPeriod;
+  uniform vec3 sun;
   uniform sampler2D waves;
 
   float band(float x,float radius,float edge){
     return 1.-smoothstep(radius,radius+edge,abs(x));
   }
 
-  vec3 viaduct(vec3 rgb,vec3 r,float haze, bool night){
+  vec3 viaduct(vec3 rgb,vec3 r,float haze,bool night,float crest){
     // Same curved deck elevation and tower stations as bridge() in bay.js.
     float dz=r.z+.13*r.x;
     float z=world.z+355.+.13*(world.x-34.);
     float u=-z/min(-.001,dz);
     if(dz>-.01||u<0.||u>1150.)return rgb;
-    float x=world.x+r.x*u;
+    // Broken vertical reflections spread across the short, oblique chop.
+    float x=world.x+r.x*u+crest*min(2.2,.021*u);
     if(x<33.||x>850.)return rgb;
     float h=12.+5.*sin(3.14159*min(1.,(x-34.)/430.));
     float y=world.y+r.y*u;
     float blur=.38+.0045*u;
     float deck=band(y-h+.88,1.62,blur);
     float station=abs(x-250.)-96.;
-    float pierY=smoothstep(-3.,.1,y)*(1.-smoothstep(h-1.,h+.5,y));
+    float pierY=smoothstep(-5.,-.5,y)*(1.-smoothstep(h-1.,h+.5,y));
+    float skirt=1.-smoothstep(-.4,2.,y);
     float pillars=0.;
     if(x<88.||x>410.||abs(x-250.)<30.)
-      pillars=band(mod(x-22.,24.)-12.,1.55,blur);
+      pillars=band(mod(x-22.,24.)-12.,1.35+1.35*skirt,blur);
+    pillars=max(pillars,band(station,3.4+3.1*skirt,blur));
     float mast=band(station-12.*clamp((y-h-4.)/58.,0.,1.),2.,blur)*
       smoothstep(-4.,1.,y)*(1.-smoothstep(h+61.,h+65.,y));
     float bridge=max(mast,max(deck,pillars*pierY));
     vec3 color=night?vec3(.031,.046,.107):vec3(.175,.25,.336);
-    rgb=mix(rgb,color,bridge*mix(.8,.5,haze));
+    rgb=mix(rgb,color,bridge*mix(.84,.58,haze));
+    float column=band(station,3.6,blur)*pierY;
+    rgb*=1.-.24*max(column,pillars*pierY);
+    if(!night)rgb+=vec3(.21,.19,.16)*deck*.35;
     if(night){
       float pin=band(mod(x-22.,24.)-12.,.87,blur+.65);
       float bulbs=band(y-h-4.5,.64,blur)*pin;
-      rgb+=vec3(.21,.54,.94)*(deck*.48+.57*mast)+vec3(.96,.69,.27)*bulbs;
+      float rim=band(abs(station)-3.8,.76,blur)*pierY;
+      rgb+=vec3(.21,.54,.94)*(deck*.5+.53*mast+.52*rim)+vec3(.96,.69,.27)*bulbs;
     }
     return rgb;
   }
@@ -99,20 +107,31 @@ export const waterFragment=`
     // into world space before summation. The velocities are in metres/second.
     const mat2 rot1=mat2(.8,.6,-.6,.8);
     const mat2 rot2=mat2(.28,-.96,.96,.28);
-    vec3 longwave=texture2D(waves,(p+vec2(1.04,.20)*t)/31.,-.7).rgb*2.-1.;
-    vec3 chop=texture2D(waves,rot1*(p+vec2(.52,-.27)*t)/10.+.21,-.48).rgb*2.-1.;
-    vec3 ripple=texture2D(waves,rot2*(p+vec2(.14,.28)*t)/3.31).rgb*2.-1.;
+    // Broad wind patches deform the shorter waves, breaking up the tile
+    // repeats. Their different group velocities leave calmer troughs.
+    float shore=p.x-34.;
+    float shoal=1.-smoothstep(.7,11.,shore);
+    vec3 swell=texture2D(waves,(p*vec2(1.22,.77)+vec2(1.82,.41)*t)/84.).rgb*2.-1.;
+    float wind=smoothstep(-.53,.65,swell.z+.27*swell.x);
+    vec3 longwave=texture2D(waves,(p+swell.xy*.42+vec2(1.04,.20)*t)/31.,-.36).rgb*2.-1.;
+    vec3 chop=texture2D(waves,rot1*(p+.18*longwave.z+vec2(.52,-.27)*t)/9.7+.21,-.24).rgb*2.-1.;
+    vec3 ripple=texture2D(waves,rot2*(p+.078*chop.xy+vec2(.14,.28)*t)/3.31).rgb*2.-1.;
     vec3 fine=texture2D(waves,(p+vec2(.18,-.06)*t)/1.06).rgb*2.-1.;
-    float crest=longwave.z+.44*chop.z+.15*ripple.z;
-    vec2 slope=longwave.xy*.065+(chop.xy*rot1)*.088+
-               (ripple.xy*rot2)*.073+fine.xy*(rain?.12:.05);
+    float crest=.56*swell.z+longwave.z+.46*chop.z+.21*ripple.z;
+    vec2 slope=swell.xy*.036+longwave.xy*.071+(chop.xy*rot1)*.074+
+               (ripple.xy*rot2)*.071+fine.xy*(rain?.115:.042);
+    slope*=.69+.71*wind;
+    // Wind waves run into the sloping toe, turn and meet the backwash.
+    float surge=sin(shore*1.77+t*2.46+p.y*.36+.94*longwave.z+.45*swell.y);
+    float returnFlow=sin(shore*2.23-t*1.46+p.y*.61+longwave.y);
+    slope.x+=shoal*(.062*surge+.046*returnFlow);
     slope*=rain?1.28:1.;
     vec3 N=normalize(vec3(-slope.x,1.,-slope.y));
     vec3 r=reflect(incident,N);
-    vec3 sun=normalize(vec3(.47,day?.32:sunset?.145:.228,-.88));
+    vec2 heading=normalize(sun.xz);
     vec2 look=normalize(incident.xz+vec2(.00001));
-    float az=dot(look,vec2(.882,.471));
-    float along=max(0.,dot(look,vec2(.471,-.882)));
+    float az=dot(look,vec2(-heading.y,heading.x));
+    float along=max(0.,dot(look,heading));
     float toward=along*exp(-4.1*az*az);
     float incidence=clamp(-dot(incident,N),0.,1.);
     float fresnel=.085+.87*pow(1.-incidence,3.65);
@@ -139,39 +158,69 @@ export const waterFragment=`
     float hill=.056+.011*sin(r.x*52.)+.015*cos(r.z*28.);
     float land=1.-smoothstep(hill-.073,hill+.067,r.y);
     vec3 reflected=mix(sky,ridge,.78*land);
-    reflected=viaduct(reflected,r,haze,dark);
+    reflected=viaduct(reflected,r,haze,dark,crest);
     if(!dark&&r.y>0.&&r.y<.72&&p.x<172.){
       float cloth=regatta(r,vec2(106.,70.),1.16)+regatta(r,vec2(168.,-84.),1.38)
                  +regatta(r,vec2(142.,262.),.94);
       reflected=mix(reflected,vec3(.95,.786,.566),min(.6,cloth*.52));
     }
-    float shade=.93+crest*.14+clamp(dot(slope,look)*2.,-.25,.25);
+    float shade=.96+crest*.15+clamp(dot(slope,look)*2.3,-.32,.32);
+    float body=smoothstep(.5,2.6,shore)*shoal;
+    vec3 through=day?vec3(.098,.49,.476):sunset?vec3(.139,.354,.365):vec3(.04,.155,.225);
+    deep=mix(deep,through,body*clamp(.62+.28*crest+.19*surge,0.,.94));
     vec3 rgb=mix(deep*shade,reflected,fresnel);
     rgb=mix(rgb,ridge,.31*haze);
     if(dark){
-      float lane=az*33.+dot(slope,vec2(1.3,2.7))+crest*.22;
-      float column=pow(.5+.5*cos(lane*1.8),6.);
+      float lane=az+.043*dot(slope,vec2(.9,1.7))+.009*crest;
+      vec2 lights=texture2D(waves,vec2(lane*.85+.07,.316)).xz;
+      float column=smoothstep(.49,.83,lights.x*.55+lights.y*.45);
       float city=column*smoothstep(-.10,.02,r.y)*(1.-smoothstep(.024,.095,r.y));
-      rgb+=mix(vec3(.66,.26,.36),vec3(.32,.59,.86),.5+.5*cos(lane))*city*(rain?.32:.52);
+      rgb+=mix(vec3(.66,.26,.36),vec3(.32,.59,.86),lights.y)*city*(rain?.28:.40);
     }
 
     // Only near-normal facets see the disc. Gradually integrate highlights
     // into a low-contrast streak towards the horizon as waves subpixel-filter.
     float miss2=dot(r-sun,r-sun);
-    float spec=exp(-miss2*(day?1550.:1040.));
+    // Broaden subpixel glints and reduce their peaks to avoid strobing.
+    float scatter=1.+min(2.9,13.*length(fwidth(r)));
+    float spec=exp(-miss2*(day?1260.:950.)/scatter)/scatter;
     float glow=exp(-miss2*19.)*.23+exp(-miss2*151.)*.44;
     float distant=smoothstep(32.,260.,d)*exp(-az*az*335.)*along;
     vec3 light=sunset?vec3(1.,.708,.378):day?vec3(.85,.97,1.):vec3(.61,.838,1.);
-    rgb+=light*(rain?.088:dark?.67:1.)*(spec*1.62+glow+distant*.47);
-    rgb*=.70+.30*smoothstep(4.,15.,abs(p.y+355.+.13*(p.x-34.)+crest*1.9));
+    rgb+=light*(rain?.088:dark?.67:1.)*(spec*1.43+glow+distant*.38);
+    // Compute the distance to the closest rectangular bridge footing
+    // only under the deck. The station spacing matches bridge() in bay.js.
+    float deckOffset=p.y+355.+.13*(p.x-34.);
+    rgb*=.69+.31*smoothstep(5.,16.,abs(deckOffset+crest*1.9));
+    if(abs(deckOffset)<19.){
+      float dx=mod(p.x-22.,24.)-12.;
+      float center=p.x-dx;
+      bool tower=abs(abs(center-250.)-96.)<1.;
+      if(tower||center<=82.1||center>=417.9||abs(center-250.)<25.){
+        vec2 edge=abs(vec2(dx,deckOffset-.13*dx))-(tower?vec2(6.5,10.5):vec2(2.55,4.25));
+        float margin=length(max(vec2(0.),edge));
+        float ring=margin-.31*crest-.21*chop.z;
+        rgb*=.52+.48*smoothstep(.09,3.6,ring);
+        float foam=band(ring-.46,.21,.83)*smoothstep(-.5,.43,longwave.z+ripple.x);
+        rgb=mix(rgb,dark?vec3(.21,.35,.51):vec3(.74,.81,.82),foam*.52);
+      }
+    }
 
-    // Waterline moves independently from the ripples. The edge fades to
-    // shadow beneath the stone sill, with a thin interrupted foam collar.
-    float shore=p.x-34.;
-    float front=.66+.20*sin(t*2.1+p.y*1.55)+.32*crest;
-    float breaker=band(shore-front,.048,.24)*smoothstep(-.34,.26,chop.z+fine.z);
-    float froth=(1.-smoothstep(.15,1.55,shore))*smoothstep(.15,.68,fine.z+.43*ripple.y+.42*crest);
-    rgb*=.71+.29*smoothstep(.025,1.5,shore);
-    rgb+=vec3(.445,.544,.552)*(breaker+.8*froth)*(dark?.39:.94);
+    // Damp granite blocks cut the sky reflection. Entrained air lingers
+    // at the toe while short, broken fronts peel away from the seawall.
+    if(shore<9.){
+      float toe=shore-1.59;
+      float line=toe-.22-.13*crest-.13*chop.y;
+      float lace=.52*chop.z+.47*ripple.z+.48*fine.z+.26*fine.x;
+      float contact=band(line,.085,.50)*smoothstep(-.62,.33,lace+.26*surge);
+      float backwash=smoothstep(.56,1.05,surge+.23*returnFlow+.26*chop.z);
+      float cells=smoothstep(-.26,.42,lace+.14*crest);
+      float aeration=(1.-smoothstep(.62,4.8,toe))*smoothstep(.03,.65,lace+.2*chop.x);
+      float broken=backwash*cells*(1.-smoothstep(1.8,7.5,toe))*(.25+.75*wind);
+      float foam=clamp(contact*.72+broken*.55+aeration*.35,0.,.87);
+      rgb*=.51+.49*smoothstep(-.3,1.48,line);
+      vec3 white=day?vec3(.81,.94,.95):sunset?vec3(.96,.82,.72):vec3(.39,.51,.66);
+      rgb=mix(rgb,white,foam);
+    }
     gl_FragColor=vec4(clamp(rgb,0.,1.),1.);
   }`

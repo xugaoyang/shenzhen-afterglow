@@ -52,10 +52,10 @@ function botany(makeCanvas,texture){
     c.beginPath();c.rect(0,0,320,320);c.clip()
     if(tile===5){
       for(let j=0;j<74;j++){
-        const x=13+rand()*294,y=319-(j<165?rand()*26:0)
+        const x=13+rand()*294,y=319-rand()*26
         const d=(1-Math.abs(x-160)/210)*(85+rand()*209),w=2+rand()*8,bend=rand()*170-85
         const g=c.createLinearGradient(x,y,x,y-d)
-        g.addColorStop(0,'#314727');g.addColorStop(.36,'#587b32')
+        g.addColorStop(0,'#678745');g.addColorStop(.32,'#719043')
         g.addColorStop(1,rand()<.58?'#a3c553':'#dddc76')
         c.beginPath();c.moveTo(x,y)
         c.quadraticCurveTo(x+bend*.32,y-d*.92,x+bend,y-d)
@@ -129,10 +129,16 @@ function barkMap(makeCanvas,texture){
     c.fillRect(x,y,w,h)
     if(y+h>256)c.fillRect(x,y-256,w,h)
   }
+  // Broken grey bark bands sit below the shell rings.
+  for(let i=0;i<4;i++)for(let j=0;j<80;j++){
+    const x=128*rand(),y=64*i+rand()*14
+    c.fillStyle=rand()<.5?'#514c435e':'#f0e3c95a'
+    c.fillRect(x,y,3+rand()*27,rand()*5)
+  }
   return texture(c)
 }
 
-export function buildGreenery({Batch,makeCanvas,texture,trees,palms,hedges,planters,verges,software}){
+export function buildGreenery({atlasSun,Batch,makeCanvas,texture,trees,palms,hedges,planters,verges,software}){
   const rand=seeded(198012)
   const tints=new Map()
   function tint(hex,f=1){
@@ -157,7 +163,13 @@ export function buildGreenery({Batch,makeCanvas,texture,trees,palms,hedges,plant
       float variation = sin(dot(tree.xz,vec2(3.1,2.4)));
       vColor.rgb *= vec3(.94+.15*variation,.96+.05*variation,1.-.15*variation);
       float blade = uv.y < .346 ? uv.x : fract((uv.y-.344)*3.);
-      float amount = gardenGust*blade*(.008+.006*min(8.,position.y));
+      float amount = gardenGust*blade*(.013+.006*min(8.,position.y));
+      float shoot = step(0.34,uv.y)*step(uv.y,.66)*step(.66,uv.x);
+      amount *= 1. + shoot*.66;
+      if (uv.y<.346) {
+        // Vary palm tip rise and twist without moving the woody leaf bases.
+        transformed.y += uv.x*uv.x*(.39*variation+.2*sin(4.*ripple+variation));
+      }
       transformed.x += amount*(sin(breeze+ripple)+.36*sin(2.7*breeze+position.z));
       transformed.z += amount*.5*cos(1.3*breeze+ripple);
       transformed.y += amount*.4*cos(1.7*breeze+ripple);
@@ -202,9 +214,11 @@ export function buildGreenery({Batch,makeCanvas,texture,trees,palms,hedges,plant
     }
   }
   for(let i=0;i<4;i++)sprig(canopy,i%2,.21,5.19,.06,3.61,2.55,i*1.54,.38,1.07)
-  trunk.add('Banyan bark',wood,trees,275)
+  const trunkShadow=trunk.add('Banyan bark',wood,trees,275)
+  atlasSun?.cast(trunkShadow)
   twigs.add('Banyan twigs',wood,trees,software?21:41)
-  canopy.add('Banyan crowns',leaves,trees,285)
+  const canopyShadow=canopy.add('Banyan crowns',leaves,trees,285)
+  atlasSun?.cast(canopyShadow)
   fringe.add('Banyan leaflets',leaves,trees,software?27:48)
   const feather=new Batch(),stem=new Batch(),scales=new Batch()
   const heart=h=>[.53*(h/8)**2,h,.21*sin(h/3)]
@@ -216,17 +230,22 @@ export function buildGreenery({Batch,makeCanvas,texture,trees,palms,hedges,plant
     if(j%stride===0)stem.rod(heart(h),heart(h+.867*stride),r,r-.01*stride,0xe4e2cd,7)
     for(let i=0;i<4;i++){
       const y=h+i*.2167,d=r-.01*i*.25
-      const color=tint(0x806952,.76+rand()*.56)
-      if(!software||i%2===0)scales.rod(heart(y),heart(y+.037),d+.013,d+.004,color,7)
+      const color=tint(0x98795a,.76+rand()*.56)
+      if(!software||i%2===0)scales.rod(heart(y),heart(y+.017+.008*cos(y*4)),d+.013,d+.004,color,7)
     }
   }
   stem.rod(heart(7.14),heart(7.86),.16,.297,0x9dac64,7)
   for(let j=0;j<18;j++){
     const a=j*2.4,x=cos(a),z=sin(a)
     const reach=2.89+rand()*.86-.78*(j/18)**3
-    const height=1.67+j*.23,drop=3.66-.72*(j/18)
+    const height=1.67+j*.23+.28*sin(j*3.78),drop=3.66-.72*(j/18)
     const col=tint(j<4?0xf7e095:0xfeffeb,(.62+.44*rand())*(.82+.023*j))
-    const point=(t,s)=>[.5+x*t*reach-z*s,7.82+height*t-drop*t*t,.1+z*t*reach+x*s]
+    // Alternate curving stems and rotate the pinnae plane down the spine.
+    const point=(t,s)=>{
+      const sweep=.25*sin(j*7.8)*t*t+s
+      const fall=s*t*.61*cos(j*PI+t*1.33)
+      return [.5+x*t*reach-z*sweep,7.82+height*t-drop*t*t+fall,.1+z*t*reach+x*sweep]
+    }
     for(let i=0;i<segments;i++){
       const t=i/segments,f=(i+1)/segments,half=.615
       feather.quad(point(t,-half),point(f,-half),point(f,half),point(t,half),
@@ -236,9 +255,11 @@ export function buildGreenery({Batch,makeCanvas,texture,trees,palms,hedges,plant
     const y=7.46-.043*j
     scales.rod([.5,y+.33,.1],[.5+x*.19,y,.1+z*.19],.131,.052,tint(0x6d592c,.6+rand()),4)
   }
-  stem.add('Palm bark',wood,palms,280)
+  const stemShadow=stem.add('Palm bark',wood,palms,280)
+  atlasSun?.cast(stemShadow)
   scales.add('Palm rings and ribs',detail,palms,software?19:29)
-  feather.add('Palm fronds',leaves,palms,285)
+  const featherShadow=feather.add('Palm fronds',leaves,palms,285)
+  atlasSun?.cast(featherShadow)
   const bush=new Batch(),petals=new Batch(),brush=new Batch()
   for(let i=0;i<8;i++){
     const z=(i-3.5)*.99,x=.17+rand()*.55
@@ -254,7 +275,8 @@ export function buildGreenery({Batch,makeCanvas,texture,trees,palms,hedges,plant
       sprig(petals,5,x+.68*sin(a),.02,z-.63*cos(a),.61,.22,a,-.25,.67)
     }
   }
-  bush.add('Bougainvillea',leaves,hedges,135)
+  const bushShadow=bush.add('Bougainvillea',leaves,hedges,135)
+  atlasSun?.cast(bushShadow)
   petals.add('Bougainvillea bracts',leaves,hedges,software?19:36)
   brush.add('Bougainvillea stems',detail,hedges,20)
   const beds=new Batch(),pasture=new Batch(),litter=new Batch()
@@ -292,24 +314,76 @@ export function buildGreenery({Batch,makeCanvas,texture,trees,palms,hedges,plant
   for(let i=0;i<43;i++){
     const a=rand()*tau,r=.18+rand()*.75
     const x=cos(a)*r,z=sin(a)*r
-    const height=.097+rand()*.21*(1.18-r)
-    sprig(pasture,5,x,.018,z,.18+rand()*.22,height,rand()*tau,.28,.56+rand()*.55)
+    const height=.18+rand()*.42*(1.18-r)
+    sprig(pasture,5,x,.012,z,.24+rand()*.35,height,rand()*tau,.35,.52+rand()*.45)
   }
   pasture.add('Foreshore grass',leaves,turf,24)
-  // Only the grass around the player has separate silhouettes. At road
-  // distance the mottled lawn and the tufts around the palm roots remain.
-  const clumps=new Batch(),green=new THREE.MeshBasicMaterial({side:THREE.DoubleSide})
-  for(let i=0;i<(software?33:86);i++){
-    const x=(i%3===0?(rand()<.5?-4.03:4.03):rand()*7.84-3.92)
-    const z=rand()*4.6-2.3
-    for(let j=0;j<11;j++){
-      const a=j*2.4,l=.12*rand(),u=x+l*cos(a),v=z+l*sin(a)
-      const h=.039+rand()*.097,b=cos(a)*.012,d=sin(a)*.012
-      clumps.tri([u-b,-.004,v-d],[u+b,-.004,v+d],
-        [u+d*4+.017,h,v-b*4],tint(j%4?0x63873d:0xaeb95a,.6+rand()*.57))
+  // Interleave upright blades, low grass and taller patches near the curb.
+  // Share the cutout atlas and keep the finer silhouettes close to the path.
+  const clumps=new Batch(),fringeGrass=new Batch()
+  const green=new THREE.MeshBasicMaterial({side:THREE.DoubleSide})
+  for(let i=0;i<(software?78:185);i++){
+    const side=rand()<.5?-1:1
+    const x=i%4===0?side*(3.7+rand()*.3):rand()*7.84-3.92
+    const z=rand()*4.72-2.36
+    const patch=(sin(x*2-z*4)+cos(x*2.3+z)*.6)*.5
+    const h=(.103+.111*rand())*(1+patch*.52)*(Math.abs(x)>3.6?1.4:1)
+    const a=rand()*tau
+    const light=.72+rand()*.46
+    sprig(fringeGrass,5,x,-.017,z,.16+rand()*.18,h,a,.35,light,.3)
+    sprig(fringeGrass,5,x,-.018,z,.135+rand()*.15,h*.86,a+1.43,-.46,light,.54)
+    if(i%3)continue
+    for(let j=0;j<9;j++){
+      const b=j*2.4,l=.14*rand(),u=x+l*cos(b),v=z+l*sin(b)
+      const height=h*(.26+rand()*.54),dx=cos(b)*.008,dz=sin(b)*.008
+      clumps.tri([u-dx,-.004,v-dz],[u+dx,-.004,v+dz],
+        [u+dz*4+.017,height,v-dx*4],tint(j%4?0x587532:0xa8b54a,.6+rand()*.68))
     }
   }
-  clumps.add('Lawn fringe',green,verges,software?10:17)
+  // A few taller stands break up the silhouette between the mown strips.
+  for(let i=0;i<(software?17:37);i++){
+    const a=i*2.4,r=.92*sqrt(rand())
+    const x=(i%2?1.47:-3.21)+r*cos(a)*.74,z=(i%2?-1.24:.24)+r*sin(a)
+    const h=.20+rand()*.21*(1.18-r)
+    sprig(fringeGrass,5,x,-.01,z,.21+rand()*.15,h,rand()*tau,.47,.63+rand()*.45,.44)
+  }
+  fringeGrass.add('Bay lawn tufts',leaves,verges,software?11:16)
+  // Small, uneven clusters of yellow groundcover around palm roots.
+  const flowers=new Batch()
+  function fleabane(batch,x,z,height){
+    const y=height+.02
+    batch.tri([x-.006,.013,z],[x+.006,.013,z],[x+.04,y,z],0x547330)
+    for(let j=0;j<6;j++){
+      const a=j*PI/3,c=cos(a),s=sin(a)
+      const pt=(r,w,h)=>[x+.04+r*c-w*s,y+h,z+r*s+w*c]
+      if(j<3)batch.tri([x,.052,z],[x-.035*s,.073,z+.035*c],
+        [x+.126*c,.117,z+.126*s],0x799637)
+      batch.tri(pt(0,0,0),pt(.032,-.013,.006),pt(.033,.012,.009),j%2?0xf3b12e:0xffdb53)
+    }
+  }
+  for(let i=0;i<(software?14:32);i++){
+    const a=(i%3)*1.74+rand()*.85,r=.43+.84*rand()
+    fleabane(flowers,cos(a)*r,sin(a)*r,.173+rand()*.183)
+  }
+  for(let i=0;i<(software?6:13);i++){
+    const x=rand()*.88+1.06,z=rand()*.6-1.47
+    fleabane(clumps,x,z,.165+.127*rand())
+  }
+  flowers.add('Palm groundcover',green,turf,software?10:16)
+  green.onBeforeCompile=shader=>{
+    shader.uniforms.gardenTime=wind
+    shader.uniforms.gardenGust=gust
+    shader.vertexShader='uniform float gardenTime; uniform float gardenGust;\n'+shader.vertexShader.replace('#include <begin_vertex>',`
+      #include <begin_vertex>
+      vec3 world = (instanceMatrix*vec4(position,1.)).xyz;
+      float breeze = gardenTime*2.3+dot(world.xz,vec2(1.13,.71));
+      transformed.x += max(0.,position.y)*.135*gardenGust*sin(breeze);
+    `)
+  }
+  clumps.add('Lawn fringe',green,verges,software?10:14)
+  atlasSun?.receive(green,.82,.0016)
+  atlasSun?.receive(leaves,.62,.0029)
+  atlasSun?.receive(wood,.68,.0023)
   let previousMode
   return function updateGarden(mode,t){
     wind.value=t

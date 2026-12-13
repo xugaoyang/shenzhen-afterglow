@@ -29,7 +29,7 @@ export const coats=sidewalk.map(p=>p?.[2])
 
 // Shared ring vertices preserve curved silhouettes with smooth interpolated
 // normals. Bake occlusion at collars, cuffs, soles and overlap seams.
-class Part{
+export class Part{
   pos=[]; rgb=[]; idx=[]
   constructor(near){this.near=near}
   vertex(x,y,z,tone,shade=1){
@@ -95,7 +95,7 @@ class Part{
   }
 }
 
-function portrait(h,style,palette,street){
+export function portrait(h,style,palette,street){
   const [skin,hair,coat]=palette,female=style>=3,cap=style<=1&&!street,mature=style===2
   const neat=h.near,n=neat?28:10
   const lip=female?0xc34e52:0xae5f51,line=0x6a3434

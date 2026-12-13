@@ -265,6 +265,10 @@ kbd{display:inline-block;color:white;border:1px solid #fffb;border-bottom:2px so
 .coveractions button{display:flex;align-items:center;justify-content:center;font-size:clamp(14px,1.1vw,21px);font-weight:700;padding:.83em .32em;background:#19293cbd;gap:.55em;border-radius:5px;border:1px solid #cfe8fe52;white-space:nowrap;transition:background .2s,transform .2s}
 .coveractions button:hover,.weather button:hover{background:#375268bd;transform:translateY(-2px)}
 .coveractions button.go{grid-column:1/-1;padding:.85em .94em .85em .78em;font-size:clamp(18px,min(1.6vw,3.7vh),28px);font-weight:900;background:var(--lime);color:var(--ink);border:0;gap:.48em;justify-content:start;box-shadow:0 7px 20px #07112344}
+.coveractions .shoreline{grid-column:1/-1;justify-content:start;text-align:left;background:linear-gradient(102deg,#143b44f2,#102334ed);color:white;border-color:#8fffe375;gap:.65em;padding:.78em .94em;font-size:clamp(15px,1.24vw,22px)}
+.shoreline svg:first-child{color:#89fce0}
+.shoreline span{margin-left:auto;font-weight:500;letter-spacing:.05em;color:#baf2e8;font-size:.8em}
+.shoreline svg:last-child{width:1em;color:#baf2e8}
 .coveractions button.go:hover{background:#efffa0}
 .go span{font-weight:650;letter-spacing:.1em;opacity:.74;font-size:.56em;margin-left:auto}
 .go svg:last-child{width:.83em;stroke-width:2.5}
@@ -369,3 +373,86 @@ kbd{display:inline-block;color:white;border:1px solid #fffb;border-bottom:2px so
 
 #returnCase{position:fixed;right:var(--left);bottom:var(--bt);font-size:14px;color:white;background:var(--air);border-radius:30px;padding:11px 17px}
 #returnCase svg{width:14px;margin:-2px 0 0 6px}
+
+/* Keep the person in focus. The overlay stays in the input path, even
+   where it is visually clear. Resume only hides it, leaving its DOM intact. */
+body:has(#overlay:not([hidden]) .conversation) #hud{display:none}
+#overlay:has(.conversation){
+  background:linear-gradient(110deg,transparent 48%,#06152240);
+  backdrop-filter:none;align-items:flex-end;justify-content:flex-end;
+  padding:max(14px,env(safe-area-inset-top)) var(--edge) max(7vh,env(safe-area-inset-bottom),16px)
+}
+#panel:has(>.conversation){
+  width:min(480px,45vw);padding:0;border:1px solid #def5ff3b;border-radius:16px;
+  background:linear-gradient(128deg,#0a2632ed,#101a29fa 72%);
+  box-shadow:0 12px 46px #03101e54,inset 0 1px #ebfbff0a;
+  backdrop-filter:blur(14px);overscroll-behavior:contain
+}
+.conversation{padding:clamp(17px,2vw,26px);--muted:#b8ccdb}
+.conversation :is(.speaker,.proposal,.responses,span){display:flex;align-items:center}
+.conversation .speaker{gap:15px}
+.speaker strong{color:var(--aqua);font-size:clamp(18px,1.7vw,23px);line-height:1.22;letter-spacing:.045em}
+.conversation span{gap:5px;color:var(--muted);font-size:13px;font-variant-numeric:tabular-nums}
+.conversation svg{height:1.09em;width:1.09em}
+.conversation blockquote{
+  font-size:clamp(16px,1.46vw,20px);font-weight:550;line-height:1.66;text-wrap:pretty;
+  margin:10px 0 17px;text-indent:-.49em;color:#f3f9ff
+}
+.conversation .proposal{gap:16px;padding-top:16px;border-top:1px solid #dcf3ff29}
+.proposal b{margin-right:auto;letter-spacing:.035em}
+.proposal strong{color:var(--lime);font-weight:800;letter-spacing:.024em}
+#panel .conversation p{color:var(--muted);font-size:14px;line-height:1.5;margin-top:5px}
+.conversation .responses{display:grid;grid-template-columns:1fr 1.65fr;gap:10px;margin-top:21px}
+#panel .responses button:not(.round){min-height:46px;font-size:15px;letter-spacing:.035em;padding:8px 5px}
+#panel .responses button.primary{color:#132028;gap:6px}
+@media(prefers-reduced-motion:no-preference){
+  #panel:has(>.conversation){animation:talk-in .22s ease-out}
+  @keyframes talk-in{from{transform:translateY(8px);opacity:.1}}
+}
+@media(min-aspect-ratio:57/50) and (max-width:900px){
+  #overlay:has(.conversation){padding-right:max(3.2vw,env(safe-area-inset-right))}
+  #panel:has(>.conversation){width:clamp(224px,min(52vw,63vw - 24vh),380px)}
+}
+@media(aspect-ratio < 57/50){
+  #overlay:has(.conversation){
+    justify-content:center;padding:max(10px,env(safe-area-inset-top)) max(3.2vw,12px) max(2.8vh,env(safe-area-inset-bottom),12px);
+    background:linear-gradient(0deg,#05132466,transparent 50%)
+  }
+  #panel:has(>.conversation){width:100%;max-width:540px;max-height:46vh}
+  .conversation blockquote{font-size:clamp(16px,4.4vw,19px)}
+}
+@media(max-height:540px),(aspect-ratio < 57/50) and (max-height:750px),(max-width:370px){
+  #overlay:has(.conversation){padding-bottom:max(12px,env(safe-area-inset-bottom))}
+  #panel:has(>.conversation){border-radius:13px}
+  .conversation{padding:13px 16px 14px}
+  .conversation blockquote{font-size:15px;line-height:1.5;margin:7px 0 11px}
+  .conversation .proposal{font-size:14px;padding-top:10px;gap:11px}
+  .conversation span,#panel .conversation p{font-size:12px}
+  .conversation .responses{margin-top:12px}
+  #panel .responses button:not(.round){font-size:14px;min-height:42px}
+}
+
+@media(max-height:510px),(max-width:840px){
+ .coveractions .shoreline{padding:9px 13px;font-size:14px}
+}
+@media(max-aspect-ratio: 105/100){
+ .coveractions .shoreline{padding:12px 18px;font-size:clamp(15px,3.4vw,20px)}
+}
+@media(min-aspect-ratio:106/100) and (max-height:429px){
+ .cover h1{font-size:min(8.3vw,13vh);margin-bottom:.24em}
+ .coveractions{gap:5px}
+ .coveractions .shoreline{padding:7px 13px}
+ .cover{top:46%}
+}
+@media(min-aspect-ratio:106/100) and (max-height:350px){
+ .cover .edition{display:none}
+ .coveractions button.go{padding:8px 13px}
+ .cover h1{font-size:36px}
+}
+@media(max-aspect-ratio:105/100) and (max-height:720px){
+ .cover{bottom:max(13vh,75px)}
+ .coveractions{gap:5px}
+ .coveractions .shoreline,.coveractions button.go{padding:10px 15px}
+ .coveractions button{padding:10px 5px}
+ #skySwitch{bottom:max(3vh,env(safe-area-inset-bottom),14px)}
+}

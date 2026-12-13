@@ -32,9 +32,9 @@ export function switchVehicle(s,id,buy=false){
  return true
 }
 export const residents=[
- {x:13.38,z:132,heading:-2.79,area:'深圳湾公园',name:'阿泽'},
- {x:-105.45,z:4,heading:-Math.PI/2,area:'后海大道',name:'小禾'},
- {x:-254.45,z:-219,heading:Math.PI/2,area:'市民中心',name:'老罗'}
+ {x:13.38,z:132,heading:-2.79,area:'深圳湾公园',name:'阿泽',appearance:'runner',dialogueSide:-1},
+ {x:-105.45,z:4,heading:-Math.PI/2,area:'后海大道',name:'小禾',appearance:'courier',dialogueSide:1},
+ {x:-254.45,z:-219,heading:Math.PI/2,area:'市民中心',name:'老罗',appearance:'driver',dialogueSide:1}
 ]
 export const errandNames=['海边寻音','后海急件','街角试车']
 const gate=(x,z,name)=>({x,z,kind:'gate',name})
@@ -65,9 +65,9 @@ export function encounter(index,random=Math.random){
 export function newResident(previous,random=Math.random){
  return (previous+1+Math.floor(clamp(random(),0,.9999)*2))%residents.length
 }
-export function updateErrand(task,player,car,dt,impact=0){
+export function updateErrand(task,player,car,dt,impact=0,wallTime=dt){
  if(task.finished)return null
- task.clock+=dt
+ task.clock+=wallTime
  const p=task.points[task.step],gap=dist(player,p)
  if(impact>8)task.damage++
  if(task.index===2&&car.drift&&player.driving)task.drift+=Math.abs(car.speed)*dt

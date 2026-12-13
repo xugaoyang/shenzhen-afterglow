@@ -12,9 +12,9 @@ function smooth(a,b,x) {
 }
 
 export function paintCarFace(material,red,green,blue,nx,ny,nz,viewX,viewY,viewZ) {
-  if(material.shininess!==90 || !material.isMeshPhongMaterial) return -1
-  const key=material.customProgramCacheKey(), glass=key==='glass'
-  if(!glass && key!=='enamel') return -1
+  const role=material.userData.carFinish, glass=role==='glass'
+  if(!glass && role!=='paint') return -1
+  const direction=material.userData.coatLight.sun.value
 
   // The lofted panels use double-sided materials.
   let nv=nx*viewX+ny*viewY+nz*viewZ
@@ -33,13 +33,13 @@ export function paintCarFace(material,red,green,blue,nx,ny,nz,viewX,viewY,viewZ)
   const cloud=h>.54 ? smooth(.54,.89,h)*smooth(.25,.54,z+.108*Math.sin(18*x+3.2*z)+.035*Math.sin(37*z-4*x)) : 0
   const tint=smooth(.8,.98,h)*smooth(.09,.41,-x)
   const line=smooth(-.26,-.22,h)*(1-smooth(-.21,-.18,h))
-  const sun=Math.max(0,.3632*x+.20884*h-.908*z)**23
+  const sun=Math.max(0,direction.x*x+direction.y*h+direction.z*z)**23
   const low=sky*(1-high)
   // Hemisphere, directional diffuse and a Blinn highlight.
-  const nl=Math.max(0,.46621*nx+.14383*ny-.8729*nz)
-  const vh=Math.sqrt(Math.max(1e-6,.5+.5*(.46621*viewX+.14383*viewY-.8729*viewZ)))
+  const nl=Math.max(0,direction.x*nx+direction.y*ny+direction.z*nz)
+  const vh=Math.sqrt(Math.max(1e-6,.5+.5*(direction.x*viewX+direction.y*viewY+direction.z*viewZ)))
   const nh=Math.min(1,(nv+nl)/(2*vh)), f=material.specular.r
-  const spec=nl*11.5*(f+(1-f)*(1-vh)**5)*nh**90
+  const spec=nl*11.5*(f+(1-f)*(1-vh)**5)*nh**material.shininess
   const r=red*(.44684+.20202*ny+.68437*nl)+.68437*spec+coat*(.025*ground+horizon+.22*low+.035*high+.26*cloud+.3*tint+.24*line+sun)
   const g=green*(.41604+.18468*ny+.505*nl)+.505*spec+coat*(.036*ground+.47*horizon+.36*low+.062*high+.18*cloud+.23*tint+.21*line+.78*sun)
   const b=blue*(.43066+.15153*ny+.28599*nl)+.28599*spec+coat*(.064*ground+.27*horizon+.57*low+.132*high+.21*cloud+.15*tint+.19*line+.55*sun)

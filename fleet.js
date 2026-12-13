@@ -422,20 +422,7 @@ export function makeFleet(){
  root.add(gt)
  // Use the GT's two clear-coat shaders for consistent reflections in both
  // renderers. A single live vehicle owns the selected paint at any time.
- const finishes={}
- gt.traverse(mesh=>{
-  if(!mesh.isMesh)return
-  const m=mesh.material
-  if(m.shininess===90){
-   const key=m.customProgramCacheKey()
-   if(key==='glass')finishes.glass=m
-   if(key==='enamel')finishes.paint=m
-  }
-  if(m.transparent&&m.map){
-   if(m.blending!==T.AdditiveBlending)finishes.shadow=mesh
-   else if(m.color.b>m.color.r)finishes.flame=mesh
-  }
- })
+ const finishes=gt.userData.finishes()
  let current=0,color
  function repaint(next){
   color=next

@@ -25,7 +25,7 @@ export function softwareRenderer(canvas){
  const ctx=canvas.getContext('2d',{alpha:false})
  const horizon=makeHorizon()
  const near=.105
- let w=0,h=0,fx,im,depth,pixels,ox,oy
+ let w=0,h=0,fx,fy,im,depth,pixels,ox,oy
  let tex,opacity,cutout,add,foggy,lit,city,mat,vr,vg,vb,normals
  let blocks=new WeakMap(),weather='',period=0,activeScene,useLighting=false
  let fogR=255,fogG=194,fogB=160,fogRate=.0048
@@ -147,18 +147,18 @@ export function softwareRenderer(canvas){
    }
    if(lit){
      v1.fromArray(pos,3*a);v2.fromArray(pos,3*b).sub(v1);v3.fromArray(pos,3*c).sub(v1)
-     if(normals&&(mat.shininess===90||mat.userData.smoothCPU||mat.isMeshStandardMaterial)){
+     if(normals&&(mat.userData.carFinish||mat.userData.smoothCPU||mat.isMeshStandardMaterial)){
        norm.fromArray(normals,3*a).add(v2.fromArray(normals,3*b)).add(v3.fromArray(normals,3*c)).transformDirection(m)
      }else norm.crossVectors(v2,v3).transformDirection(m)
      v1.applyMatrix4(m).sub(eye).normalize().negate()
      if(norm.dot(v1)<0)norm.negate()
-     if(mat.shininess===90){
+     if(mat.userData.carFinish){
        const result=paintCarFace(mat,r,g,blue,norm.x,norm.y,norm.z,v1.x,v1.y,v1.z)
        if(result!==-1){
          if(period===0)return result
          const red=result>>16,green=result>>8&255,blue=result&255
          if(period===1)return (red<<16)|(Math.min(255,green*1.08)<<8)|(Math.min(255,blue*1.2)|0)
-         const glass=mat.customProgramCacheKey()==='glass'
+         const glass=mat.userData.carFinish==='glass'
          const highlight=Math.max(0,green-80)*.15
          return ((red*(glass?.39:.69))<<16)|((green*.69)<<8)|
            (Math.min(255,blue*(glass?.88:.65)+highlight+green*.046)|0)
@@ -179,7 +179,7 @@ export function softwareRenderer(canvas){
    return (rgb(r)<<16)|(rgb(g)<<8)|rgb(blue)
  }
  function draw(mesh,camera){
-   if(mesh.renderOrder===1000||mesh.name==='Shenzhen Bay • water')return
+   if(mesh.renderOrder===1000||mesh.material===activeScene.userData.bayWater)return
    // Frustum reject before generating the per-weather facade cache.
    if(mesh.frustumCulled&&!mesh.isInstancedMesh&&!frustum.intersectsObject(mesh))return
    const geo=mesh.geometry,attrs=geo.attributes
@@ -221,9 +221,9 @@ export function softwareRenderer(canvas){
      for(let i=0,k=0;i<len;i++,k+=stride){
        const ix=pos[i*3],iy=pos[i*3+1],iz=pos[i*3+2]
        const x=(e[0]*ix+e[4]*iy+e[8]*iz+e[12])*fx
-       const y=-(e[1]*ix+e[5]*iy+e[9]*iz+e[13])*fx
+       const y=-(e[1]*ix+e[5]*iy+e[9]*iz+e[13])*fy
        const z=-(e[2]*ix+e[6]*iy+e[10]*iz+e[14])
-       flags[i]=(z<near?16:0)|(x< -w*.5*z?1:0)|(x>w*.5*z?2:0)|(y< -h*.5*z?4:0)|(y>h*.5*z?8:0)
+       flags[i]=(z<near?16:0)|(x< -ox*z?1:0)|(x>(w-ox)*z?2:0)|(y< -oy*z?4:0)|(y>(h-oy)*z?8:0)
        buf[k]=x;buf[k+1]=y;buf[k+2]=z
        buf[k+3]=uv?uv[i*2]:0;buf[k+4]=uv?uv[i*2+1]:0
        if(z>=near)project(k)
@@ -251,13 +251,17 @@ export function softwareRenderer(canvas){
    const width=Math.round(innerWidth*scale),height=Math.round(innerHeight*scale)
    if(w!==width||h!==height){
      w=canvas.width=width;h=canvas.height=height
-     ox=(w-1)*.5;oy=(h-1)*.5;im=ctx.createImageData(w,h)
+     im=ctx.createImageData(w,h)
      depth=new Float32Array(w*h);pixels=im.data
    }
    depth.fill(0)
    scene.updateMatrixWorld();camera.updateMatrixWorld()
    eye.copy(camera.position)
-   fx=h*camera.projectionMatrix.elements[5]*.5
+   // Project to pixel centres. An asymmetric frustum moves the optical
+   // centre independently of the focal lengths, including during dialogue.
+   const p=camera.projectionMatrix.elements
+   ox=w*(.5-.5*p[8])-.5;oy=h*(.5+.5*p[9])-.5
+   fx=w*p[0]*.5;fy=h*p[5]*.5
    frustum.setFromProjectionMatrix(pv.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse))
    environment(scene)
    if(scene.background?.isColor){

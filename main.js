@@ -1,14 +1,21 @@
+import {simulation} from './simulation.js'
+import {enterInterior,exitInterior,planEncounter,startOnFoot,advanceEncounter,planHandover} from './visits.js'
+import {talkPanel} from './talk.js'
 import {playKiosk} from './kiosk.js'
 import {makePostcard} from './postcard.js'
 import {places} from './district.js'
-import {fleet,weatherNames,weatherOrder,restoreCity,wallet,switchVehicle,encounter,newResident,updateErrand} from './neighborhood.js'
+import {fleet,weatherNames,weatherOrder,wallet,switchVehicle,encounter} from './neighborhood.js'
 import {makeCockpit} from './cockpit.js'
-import {loadCareer,completed,stars,kits,kitReady,ranks,paintLock,begin,chooseRoute,stress,settle,recordFrame,ghostFrame,direction,navigation} from './career.js'
+import {completed,stars,kits,kitReady,ranks,paintLock,begin,chooseRoute,stress,settle,recordFrame,ghostFrame,direction,navigation} from './career.js'
 import {makeWorld} from './world.js'
 import {makeAudio} from './audio.js'
 import {jobs,paints,tokens,spawn,clamp,dist,delta,overlaps,hitsSolid,drive,district,snap} from './game.js'
 import {drawMap,atlasPoint} from './map.js'
+import {canStand,findFootPoint} from './placement.js'
 
+import {restoreProfile} from './profile.js'
+
+const clock=simulation()
 const $=id=>document.getElementById(id)
 const icon=name=>'<svg><use href="#'+name+'"/></svg>'
 const txt=(id,value)=>{if($(id).textContent!==value)$(id).textContent=value}
@@ -18,7 +25,7 @@ const money=n=>'¥ '+n.toLocaleString('en-US')
 const saveKey='afterglow-v1'
 let saved
 try{saved=JSON.parse(localStorage.getItem(saveKey)||'{}')}catch{}
-const save=restoreCity(loadCareer(saved||{}))
+const save=restoreProfile(saved)
 let candidate=encounter([0,1,2].includes(save.nextResident)?save.nextResident:0),errand=null,nextPing=0
 const cockpit=makeCockpit()
 let run=null
@@ -162,7 +169,7 @@ function swap(){
   const s=Math.sin(car.heading),c=Math.cos(car.heading)
   const doors=[[1.8,0],[-1.8,0],[0,3.1],[0,-3.1]]
   if(model.goal?.kind==='walk'&&c>0)[doors[0],doors[1]]=[doors[1],doors[0]]
-  const point=doors.map(([l,d])=>({x:car.x+l*c+d*s,z:car.z+l*s-d*c})).find(p=>!blocked(p.x,p.z,.38))
+  const point=doors.map(([l,d])=>({x:car.x+l*c+d*s,z:car.z+l*s-d*c})).find(p=>canStand(p.x,p.z,car,blocked,.05))
   if(!point){notify('车门被挡住，换个位置停车');return}
   Object.assign(car,{speed:0,steer:0,boost:false,drift:false})
   Object.assign(player,point,{driving:false,speed:0,heading:car.heading,firstPerson:firstWalk})
@@ -206,11 +213,14 @@ const header=(tag,title)=>'<header><div><small>'+tag+'</small><h1>'+title+'</h1>
 const btn=(action,title,main=false)=>'<button data-act="'+action+'" class="'+(main?'primary':'')+'">'+title+'</button>'
 const row=(...items)=>'<div class="buttons">'+items.join('')+'</div>'
 function open(name,html){
+ model.speaker=name==='chat'?candidate.npc:null
+ if(model.speaker){chatTime=time;nextChat=0}
  mode=name;release();dirty=true
  $('overlay').hidden=false;$('panel').innerHTML=html;$('panel').scrollTop=0
  audio.update({paused:true,driving:player.driving,speed:0})
 }
 function resume(){
+ model.speaker=null
  if(model.showcase){title();return}
  mode='';release();dirty=true;$('overlay').hidden=true;prevTime=performance.now();radarTime=0
 }
@@ -225,7 +235,7 @@ function menu(){
    return
  }
  const active=jobs[job]||errand
- open('menu',header('SHENZHEN   /   AFTERGLOW　·　0.4','鹏城余晖')+
+ open('menu',header('SHENZHEN   /   AFTERGLOW　·　0.5','鹏城余晖')+
  '<p class="hint">'+(active?'<strong>'+active.title+'</strong>　'+(errand?.guide||active.brief):'去街区地图找人聊聊，或在沿途收集六张黑胶唱片。')+'</p>'+
  row(btn('resume',icon('play')+'继续',true),btn('explore','街区'),btn('jobs','委托'),btn('map','地图'),btn('garage','车库'))+
  row(active?btn('retry','重新挑战'):'',active?btn('free','放弃挑战'):'',btn('recover',player.driving?'车辆脱困':'召车并上车'),btn('help','操作指南'),btn('title','主界面'))+
@@ -361,7 +371,11 @@ function adjustPhoto(dx,dy){
 
 function cancelPhoto(){
  exitFrame()
- if(model.goal){player.x=model.goal.x-4.15;player.z=model.goal.z}
+ if(model.goal){
+   const goal=model.goal
+   const point=findFootPoint({x:goal.x-4.15,z:goal.z,heading:player.heading},car,blocked,p=>dist(p,goal)>3.6)
+   if(point)Object.assign(player,point)
+ }
  player.firstPerson=firstWalk;alignCam(player.heading);release()
  notify('已退出取景 · 走回光圈可重拍')
 }
@@ -401,6 +415,7 @@ function title(){
  audio.update({paused:true,driving:false,speed:0})
 }
 function clearActivity(){
+ model.speaker=null;clock.reset()
  txt('notice','')
  model.handover=null;$('returnCase').hidden=true
  if(model.room)leaveRoom()
@@ -459,7 +474,9 @@ function visit(id){
 function walkTo(p){
  const heading=Math.atan2(p.x-car.x,car.z-p.z)
  const x=p.x-2.4*Math.sin(heading),z=p.z+2.4*Math.cos(heading)
- Object.assign(player,{x,z,heading,speed:0,firstPerson:true,driving:false})
+ const point=findFootPoint({x,z,heading},car,blocked)
+ if(!point)return
+ Object.assign(player,point,{heading,speed:0,firstPerson:true,driving:false})
  alignCam(heading);controlHints()
 }
 function travel(id,jump){
@@ -471,18 +488,14 @@ function travel(id,jump){
  updateQuest();txt('notice','')
 }
 function enterRoom(id){
- const room=world.room(id)
- room.id=id;model.room=room;model.goal=model.eventNpc=null
- Object.assign(car,{speed:0,slip:0,steer:0,boost:false,drift:false})
- Object.assign(player,room.start,{speed:0,driving:false,firstPerson:true,heading:0})
- if(!save.visits.includes(id)){save.visits.push(id);store()}
+ if(enterInterior(model,id,world.room(id)))store()
  alignCam(0);updateQuest();controlHints();resume();feedback('chime');txt('notice','')
 }
 function leaveRoom(){
  if(!model.room)return
- const p=building(model.room.id);model.room=null
- Object.assign(player,{x:p.x+1,z:p.z,heading:p.heading,speed:0,firstPerson:firstWalk,driving:false})
- alignCam(p.heading);updateQuest();controlHints();resume();feedback('door');txt('notice','')
+ const onFoot=exitInterior(model,building(model.room.id),blocked,firstWalk,firstDrive)
+ alignCam(player.heading);updateQuest();controlHints();resume();feedback('door');txt('notice','')
+ if(!onFoot)notify('门口被挡住，已回到车内')
 }
 function rest(){
  open('home',header('SHENZHEN BAY  /  '+fleet[save.vehicle].name,'深圳湾公寓')+
@@ -527,9 +540,7 @@ function interact(){
  }
  if(spot.id==='npc'){
    feedback('event')
-   open('chat',header(candidate.npc.area+'  /  '+candidate.npc.name,candidate.title)+
-   '<p class="hint">'+candidate.brief+'</p><p>'+candidate.limit+' 秒　·　奖金 '+money(candidate.reward)+'</p><p>'+candidate.guide+'</p>'+
-   row(btn('resume','先逛逛'),btn('take','接受委托',true)));return
+   open('chat',talkPanel(candidate));return
  }
  enterRoom(spot.id)
 }
@@ -542,22 +553,17 @@ function streetTarget(){
  radarTime=0;updateQuest()
 }
 function takeErrand(){
- const t=errand=candidate
- lastHit=-10
- if(t.index===0){
-   // Start next to the runner, facing the waterfront path.
-   Object.assign(player,{x:t.npc.x+1.85,z:t.npc.z,speed:0,firstPerson:true,driving:false})
-   controlHints()
-   Object.assign(car,{speed:0,boost:false,drift:false,slip:0})
-   player.heading=Math.PI/2
-   alignCam(player.heading)
+ const t=candidate,plan=planEncounter(t,car,blocked)
+ if(!plan){resume();notify('步道被挡住，请挪车后再试');return}
+ errand=t;lastHit=-10
+ if(plan.driving){
+   world.reserveSpawn(plan.spot);teleport(plan.spot)
  }else{
-   const spawn={x:snap(t.npc).x-3,z:t.npc.z,heading:Math.PI}
-   world.reserveSpawn(spawn);teleport(spawn)
+   startOnFoot(model,plan.spot);controlHints();alignCam(player.heading)
  }
  streetTarget();resume();feedback('event');notify(t.index?t.guide:'靠近耳机时提示音会加快',2.2)
 }
-function tickStreet(dt,impact){
+function tickStreet(dt,impact,wallTime=dt){
  const t=errand
  if(t.index===1&&impact>8&&!t.damage)notify('相机有磕碰 · 再重撞一次就会损坏')
  if(model.searching&&time>nextPing){
@@ -565,7 +571,7 @@ function tickStreet(dt,impact){
    nextPing=time+clamp(gap/32,.16,1.5)
    if(gap<30)audio.play('event')
  }
- const result=updateErrand(t,player,car,dt,impact)
+ const result=advanceEncounter(t,model,dt,impact,wallTime)
  if(!result)return
  if(result.advance){
    streetTarget();feedback('checkpoint')
@@ -573,8 +579,7 @@ function tickStreet(dt,impact){
    return
  }
  if(!result.fail){
-   save.credits+=result.reward;save.streetCount++
-   save.nextResident=newResident(t.index);store()
+   store()
    candidate=encounter(save.nextResident)
  }else candidate=encounter(t.index)
  // The payout is already persisted. Playback and skipping share a single
@@ -582,7 +587,7 @@ function tickStreet(dt,impact){
  if(!result.fail&&t.index===0){
     release()
     const npc=t.npc
-    Object.assign(player,{x:npc.x+2.25,z:npc.z+.85,speed:0,firstPerson:true,heading:Math.atan2(-2.25,.85)})
+    Object.assign(player,planHandover(player,car,npc,blocked))
     alignCam(player.heading)
     model.eventNpc=npc;model.goal=null;model.path=[]
     model.handover={npc,progress:0,result}
@@ -661,6 +666,12 @@ function command(act){
  switch(act){
   case 'title':title();break
   case 'roam':free();break
+  case 'seaside':
+    if(mode!=='title')return
+    candidate=encounter(0)
+    travel('npc',true)
+    interact()
+    break
   case 'explore':explore();break
   case 'invitation':invitation();break
   case 'walk-shop':case 'help-shop':
@@ -668,12 +679,15 @@ function command(act){
     travel('shop',act==='help-shop')
     notify('进入鹏城便利，去收银台帮忙配一单货',3)
     break
-  case 'bay-rain':
+  case 'bay-rain':{
     free();setWeather('rain');store()
-    Object.assign(player,{x:31.7,z:-125,heading:.86,speed:0,driving:false,firstPerson:true})
+    const point=findFootPoint({x:31.7,z:-125,heading:.86},car,blocked)
+    if(!point){notify('海滨步道被挡住，请稍后再试');break}
+    Object.assign(player,point,{heading:.86,speed:0,driving:false,firstPerson:true})
     alignCam(player.heading);model.pitch=-.12;controlHints()
     notify('拖动画面取景 · 在暂停菜单拍明信片',4)
     break
+  }
   case 'postcard':postcard();break
   case 'take':takeErrand();break
   case 'interact':interact();break
@@ -766,28 +780,28 @@ function bind(){
     model.pitch=clamp(model.pitch-dy,-.57,player.firstPerson?1.35:.55)
  })
  window.addEventListener('blur',release)
- document.addEventListener('visibilitychange',()=>{if(document.hidden&&!mode&&!model.handover)menu()})
+ document.addEventListener('visibilitychange',()=>{prevTime=performance.now();if(document.hidden&&!mode&&!model.handover)menu()})
  window.addEventListener('resize',()=>{dirty=true;radarTime=0})
  document.addEventListener('contextmenu',e=>{if(!mode)e.preventDefault()})
 }
 function blocked(x,z,r){
- return hitsSolid(x,z,r,world.solids)||world.vehicles.some(v=>overlaps(x,z,r,v))
+ return world.scenery(x,z,r)||world.vehicles.some(v=>overlaps(x,z,r,v))
 }
 function walk(dt,ctrl){
  player.heading+=ctrl.turn*dt*2.18
  const speed=((ctrl.gas?1:0)-(ctrl.brake?1:0))*(ctrl.boost?8:4.2)
  const dx=Math.sin(player.heading)*dt*speed,dz=-Math.cos(player.heading)*dt*speed
- const can=(x,z)=>model.room?!hitsSolid(x,z,.33,model.room.solids):!blocked(x,z,.33)&&!overlaps(x,z,.29,car)
+ const can=(x,z)=>model.room?!hitsSolid(x,z,.33,model.room.solids):canStand(x,z,car,blocked)
  const x=player.x,z=player.z
  if(can(x+dx,z))player.x+=dx
  if(can(player.x,z+dz))player.z+=dz
  player.speed=Math.hypot(player.x-x,player.z-z)/dt
  model.angle=player.heading
 }
-function mission(dt){
+function mission(dt,raceTime=dt){
  const target=model.goal,j=jobs[job]
  if(started&&j){
-   elapsed+=dt
+   elapsed+=raceTime
    if(j.time&&elapsed>=j.time){endJob(false,'已超时 · 在直路加速，进弯前提早松油门。');return}
    if(job===0||job===4){
      recordFrame(run,car,elapsed)
@@ -830,7 +844,7 @@ function mission(dt){
    }else run.park=0
  }else if(gap<10.5)pass()
 }
-function step(dt,ctrl){
+function step(dt,ctrl,raceTime=dt){
  time+=dt
  if(model.handover){
    const cut=model.handover
@@ -877,8 +891,8 @@ function step(dt,ctrl){
    save.collected.push(i);save.credits+=200;store();updateQuest()
    feedback('pickup');notify('拾获'+p.name+' · '+save.collected.length+' / 6　+¥200',1.45)
  })
- if(errand)tickStreet(dt,eventCrash)
- else mission(dt)
+ if(errand)tickStreet(dt,eventCrash,raceTime)
+ else mission(dt,raceTime)
 }
 const turnNames={left:'左转',right:'右转',straight:'直行',finish:'终点',stop:'停车'}
 function objective(){
@@ -998,14 +1012,23 @@ function hud(){
  cockpit(run?.motion?{player:{driving:false},car}:model,time)
  objective()
 }
-let avg=16,count=0,nextCover=0
+let avg=16,count=0,nextCover=0,chatTime=0,nextChat=0
 function frame(now){
- const dt=clamp((now-prevTime)/1000,.001,.1)
+ const seconds=Math.max(0,(now-prevTime)/1000)
+ const dt=Math.min(seconds,.1)
  prevTime=now
  if(model.showcase){
-   if(mode==='title')time+=dt
+   if(mode==='title')clock.frame(seconds,d=>{time+=d},d=>world.tick(d,time))
    if(dirty||mode==='title'&&time>=nextCover){
      world.render(dt,time,mode!=='title');dirty=false;nextCover=time+.05
+   }
+   requestAnimationFrame(frame);return
+ }
+ // Keep the dialogue shot alive without advancing traffic or charging the player time.
+ if(mode==='chat'){
+   chatTime+=dt
+   if(dirty||chatTime>=nextChat){
+     world.render(0,chatTime,true);dirty=false;nextChat=chatTime+.05
    }
    requestAnimationFrame(frame);return
  }
@@ -1013,8 +1036,10 @@ function frame(now){
  const boost=down('ShiftLeft','ShiftRight')
  const ctrl={gas:down('KeyW','ArrowUp')||heldHas('ShiftLeft'),brake:down('KeyS','ArrowDown'),turn:Number(down('KeyD','ArrowRight'))-Number(down('KeyA','ArrowLeft')),hand:down('Space'),boost}
  if(!mode){
-   const n=Math.ceil(dt*90)
-   for(let i=0;i<n&&!mode;i++)step(dt/n,ctrl)
+   clock.frame(seconds,(d,wall)=>{
+     step(d,ctrl,wall)
+     return !mode
+   },d=>world.tick(d,time))
    if(++count>18){
      avg+=.05*(dt*1000-avg)
      if(count%100===0)world.adjustQuality(avg>38?.72:avg<21?1:.88)
@@ -1036,7 +1061,7 @@ function boot(){
    prevTime=performance.now();requestAnimationFrame(frame)
  }catch(e){
    console.error(e)
-   txt('loadmsg','未能启动 3D 场景，请在启用 WebGL 2 的浏览器中打开。')
+   txt('loadmsg','游戏启动失败，请重新加载。若持续出现，请保留存档并反馈启动错误。')
  }
 }
 requestAnimationFrame(boot)

@@ -1,3 +1,4 @@
+import {skies,sunVector} from './daylight.js'
 // Bake WebGL city textures into a single atlas for the CPU renderer.
 // Upper half: lettering. Lower half: two glass tints and shop interiors.
 const atlases = new WeakMap()
@@ -72,10 +73,12 @@ export function prepareCityShader(mesh,weather='sunset') {
   const src = a.uv.array, uv = new Float32Array(src.length)
   const n = a.normal.array, c = a.color.array, p = a.position.array
   const colors = new Uint32Array(a.kind.count/4)
+  const [sx,sy,sz]=sunVector(skies[weather]??skies.sunset)
+  const inv=1/Math.hypot(sx,sy,sz)
   // Block.face emits four independent vertices per quad. Precompute once.
   for (let i=0;i<a.kind.count;i+=4) {
     const k = a.kind.array[i], j=i*3, q=i*2
-    const direct = Math.max(0,.47*n[j]+.145*n[j+1]-.87*n[j+2])
+    const direct = Math.max(0,(sx*n[j]+sy*n[j+1]+sz*n[j+2])*inv)
     const up = Math.min(1,Math.max(0,(p[j+1]+p[j+7])/50))
     let color = 0xffffff
     if (k===1) {

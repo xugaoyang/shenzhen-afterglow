@@ -291,7 +291,7 @@ function facades(random){
       varying vec2 tex;
       varying float surface;
       uniform sampler2D panes,signs,displays,environmentCard;
-      uniform float climate;
+      uniform float climate; uniform vec3 keyDirection;
       vec3 reflectedStreet(vec3 r){
         float longitude=atan(r.z,r.x)*.15915494+.5;
         vec2 dir=vec2(longitude,clamp(.197+r.y*.876,.005,.995));
@@ -301,7 +301,7 @@ function facades(random){
       }
       void main() {
         bool day=climate==1.0, dark=climate>1.5, rain=climate>2.5;
-        vec3 sun=day?vec3(.449,.306,-.84):vec3(.47,.145,-.87);
+        vec3 sun=keyDirection;
         float up=smoothstep(0.,25.,p.y);
         float direct=max(0.,dot(n,sun));
         vec3 col=tint;
@@ -351,6 +351,9 @@ function facades(random){
         } else if(dark) {
           col*=tint.b>tint.r?vec3(.27,1.,1.5):vec3(1.28,.65,.7);
         }
+        #ifdef BLOCK_OCCLUSION
+          if(surface<1.5)col*=skylightShade(p,surface<.5?.86:.54,.00172);
+        #endif
         gl_FragColor=vec4(col,1.);
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
@@ -456,16 +459,18 @@ function footShadows(scene,footprints){
   scene.add(shade)
 }
 
-export function buildCity(scene,solids){
+export function buildCity(scene,solids,atlasSun,sky){
   let seed=19800826
   const rand=()=>((seed=Math.imul(seed,1664525)+1013904223>>>0)/4294967296)
   const roll=n=>Math.floor(rand()*n), pick=list=>list[roll(list.length)]
   const material=facades(rand)
+  material.uniforms.keyDirection=sky?.material.uniforms.sun||{value:new THREE.Vector3(.47,.145,-.88).normalize()}
+  atlasSun?.facade(material)
   const shopLights=scene.userData.shopLights=[]
   const firstFootprint=solids.length
   let b
   const box=(...args)=>b.box(...args)
-  const solid=(x,z,w,d)=>solids.push({x,z,w,d})
+  const solid=(x,z,w,d,blocksCamera=false)=>solids.push({x,z,w,d,blocksCamera})
 
   // Closed core with deep shop bays. Use the same corner-to-corner lot
   // boundaries and seed sequence as the navigation / traffic simulation.
@@ -607,7 +612,7 @@ export function buildCity(scene,solids){
 
   function podium(x,z,w,d,sides=[],name,levels=0){
     const y=5.54+levels*3.5
-    solid(x,z,w+.24,d+.24)
+    solid(x,z,w+.24,d+.24,true)
     box(x,z,w+.65,d+.65,.08,.17,ink)
     const [south,east,north,west]=[0,1,2,3].map(i=>sides.includes(i)?2.1:0)
     box(x+(west-east)/2,z+(north-south)/2,w-east-west,d-south-north,.11,5.4,'#43516a',GLASS)
@@ -819,7 +824,7 @@ export function buildCity(scene,solids){
     for(const i of [-1,1]){
       box(x+i*16,z,12,16,9,12,i===-1?'#db4833':'#ffc549')
       box(x+i*16,z,14,18,20,.6,trim)
-      solid(x+i*38,z,2,28)
+      solid(x+i*38,z,2,28,true)
       box(x+i*38,z,2,28,0,14,trim)
     }
     // Low sweeping cantilever in the shape of an outstretched bird.
@@ -881,7 +886,8 @@ export function buildCity(scene,solids){
       const mesh=near.finish(scene,material,'窗景 '+x+' / '+z)
       nearDetails.push({x,z,mesh})
     }
-    b.finish(scene,material,'街区 '+x+' / '+z)
+    const shell=b.finish(scene,material,'街区 '+x+' / '+z)
+    if(x>=-180&&z<=240)atlasSun?.cast(shell)
   }
   footShadows(scene,solids.slice(firstFootprint))
 

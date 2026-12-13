@@ -5,7 +5,7 @@ import * as THREE from 'three';
 
 // Units are metres. Geometry is batched by material rather than by street.
 // The boulevard is the easternmost road, with the bay on its east side.
-export function buildStreets(scene, solids) {
+export function buildStreets(scene, solids, atlasSun, sky) {
   const xs = [-360,-240,-120,0], zs = [-300,-180,-60,60,180,300];
   const root = new THREE.Group();
   root.name = '滨海大道';
@@ -158,22 +158,30 @@ export function buildStreets(scene, solids) {
     pavingCtx.fillStyle='#e3d9ca80'; pavingCtx.fillRect(x*64+1,y*64+1,63,1);
   }
   aggregate(pavingCtx,[[32,.055],[512,.12]]);
-  const lawnCtx=makeCanvas(256,256);
-  lawnCtx.fillStyle='#7b9a4e'; lawnCtx.fillRect(0,0,256,256);
-  aggregate(lawnCtx,[[8,.12],[48,.06],[256,.097]]);
+  // A fine underlayer stays visible between short, wind-bent tufts.
+  // Keep the same number of random samples as the original lawn so that
+  // every tree, street prop and collision point keeps its original position.
+  const lawnCtx=makeCanvas(512,512);
+  lawnCtx.fillStyle='#6d9147'; lawnCtx.fillRect(0,0,512,512);
+  aggregate(lawnCtx,[[8,.115],[48,.085],[256,.076]]);
   for(let i=0;i<2800;i++){
-    lawnCtx.fillStyle=random()<.5?'#314e2380':'#d4ce5780';
-    lawnCtx.fillRect(random()*256,random()*256,1,2);
+    lawnCtx.fillStyle=random()<.5?'#314e2380':'#c6b35a80';
+    lawnCtx.fillRect(random()*512,random()*512,1,3);
   }
-  // Thin blades that catch the light, with a private seed so that changing
-  // turf density does not move a tree or alter any existing collision point.
   const layoutSeed=seed;
-  for (let i=0;i<10900;i++){
-    const x=random()*256,y=random()*256;
-    lawnCtx.strokeStyle=random()<.5?'#314b2024':'#c8ce5b37';
-    lawnCtx.lineWidth=.44+random()*.53;
-    lawnCtx.beginPath();lawnCtx.moveTo(x,y);
-    lawnCtx.lineTo(x+random()*3-1.35,y+.81+random()*2.4);lawnCtx.stroke();
+  // Lay down fine strokes in patches, varying their direction and colour
+  // with the ground. One path per tint keeps canvas setup cost low.
+  for(const hue of ['#233e20a0','#a5b84d85','#45583490','#e6d78179','#799249b3']){
+    lawnCtx.strokeStyle=hue;
+    lawnCtx.lineWidth=.9+random()*.41;
+    lawnCtx.beginPath();
+    for(let i=0;i<6800;i++){
+      const x=random()*512,y=random()*512;
+      const lean=sin(x*.035+y*.056)*1.63+random()*5-2;
+      lawnCtx.moveTo(x,y);
+      lawnCtx.lineTo(x+lean,y+1.5+random()*4.3);
+    }
+    lawnCtx.stroke();
   }
   seed=layoutSeed;
   const asphalt=new Batch(), paving=new Batch(), grass=new Batch(), paint=new Batch(), props=new Batch();
@@ -182,12 +190,13 @@ export function buildStreets(scene, solids) {
   // Broad reflection of the warm sky in the low-angle asphalt roughness.
   asphaltMat.onBeforeCompile = shader=>{
     shader.uniforms.skyLight=skyLight;
+    shader.uniforms.keyDirection=sky?.material.uniforms.sun||{value:new THREE.Vector3(.47,.145,-.88).normalize()};
     shader.vertexShader='varying vec3 vStreetPos;\n'+shader.vertexShader.replace('#include <begin_vertex>',
       '#include <begin_vertex>\n vStreetPos = (modelMatrix * vec4(position,1.0)).xyz;');
-    shader.fragmentShader='varying vec3 vStreetPos; uniform float skyLight;\n'+shader.fragmentShader.replace('#include <opaque_fragment>',`
+    shader.fragmentShader='varying vec3 vStreetPos; uniform float skyLight; uniform vec3 keyDirection;\n'+shader.fragmentShader.replace('#include <opaque_fragment>',`
       vec3 eyeRay = normalize(vStreetPos - cameraPosition);
       float horizon = pow(1.0-abs(eyeRay.y), 4.0);
-      float sunlight = pow(max(dot(eyeRay, normalize(vec3(0.47,-.14,-.88))),0.0),18.0);
+      float sunlight = pow(max(dot(eyeRay, keyDirection*vec3(1.,-1.,1.)),0.0),18.0);
       if(skyLight>1.5) {
         float puddles = smoothstep(.014,.037,diffuseColor.b);
         outgoingLight += (skyLight>2.5?vec3(.012,.037,.067)*puddles:vec3(.006,.006,.02))*horizon;
@@ -200,7 +209,24 @@ export function buildStreets(scene, solids) {
   };
   const curbCol=0xc5b8b0, stripe=0xf4ebd5, yellow=0xffc345;
   function sidewalk(x,z,w,d) {paving.plane(x,.07,z,w,d,0xffffff,w/5.6,d/5.6)}
-  function lawn(x,z,w,d){ grass.plane(x,.085,z,w,d,0xffffff,w/6,d/6); }
+  function lawn(x,z,w,d){
+    // Interpolate broad, asymmetric patches and cooler edges across a
+    // continuous UV field to hide repetition in the tile.
+    const rows=Math.ceil(d/2.65),cols=5;
+    for(let j=0;j<=rows;j++)for(let i=0;i<=cols;i++){
+      const X=x+w*(i/cols-.5),Z=z+d*(j/rows-.5);
+      const patch=.55*cos(X*1.41+Z*.67)+.45*sin(Z*1.18-X);
+      const edge=i===0||i===cols;
+      const c=new THREE.Color(edge?0xb2d1ca:0xffffff);
+      c.multiplyScalar(.925+.21*patch);
+      c.r*=1+.20*patch;
+      grass.vertex([X,.085,Z],c,X/4.1,-Z/4.1);
+      if(i&&j){
+        const v=grass.p.length/3-1;
+        grass.ix.push(v-cols-2,v-1,v,v-cols-2,v,v-cols-1);
+      }
+    }
+  }
   function grid(x,z,rot) {
     // Local positive t means along the travel direction, negative z or positive x.
     return {
@@ -362,7 +388,7 @@ export function buildStreets(scene, solids) {
         palms.push(palmAt);
         postAt(palmAt[0],palmAt[2],.2);
       }
-      hedges.push([16.35,.07,z,.8+random()*.27,0]);
+      hedges.push([16.35+.15*sin(z*.31),.07,z,.8+random()*.27,.068*cos(z*.14)]);
     }
     if (b-a>15) seats.push([24.8,.07,mid,1,0],[24.8,.07,mid+5,1,0]);
   }
@@ -402,7 +428,7 @@ export function buildStreets(scene, solids) {
   planter.plane(0,.016,0,1.57,3.85,0xcac4bb);
   planter.plane(0,.022,0,1.38,3.64,0x564b42);
   planter.add('Tree wells',lit(),planters);
-  const updateGarden=buildGreenery({Batch,makeCanvas,texture,trees,palms,hedges,planters,verges,software:scene.userData.software});
+  const updateGarden=buildGreenery({atlasSun,Batch,makeCanvas,texture,trees,palms,hedges,planters,verges,software:scene.userData.software});
   // Project the silhouettes farther at sunset. Switching daylight only
   // touches these two buffers, not the individual trees or shadow textures.
   const treeShadows=[];
@@ -458,6 +484,7 @@ export function buildStreets(scene, solids) {
     }
     const crown=crowns.add('Leaf shadows',surface),trunk=trunks.add('Trunk shadows',basic(opts));
     for(const m of [crown,trunk]){
+      atlasSun?.receive(m.material,1,.0013,true);
       const pos=m.geometry.attributes.position;
       const sunset=pos.array.slice(),day=sunset.slice();
       for(let i=0;i<instances.length;i++){
@@ -610,6 +637,7 @@ export function buildStreets(scene, solids) {
     ctx.putImageData(image,0,0);
     return texture(ctx);
   }
+  for(const mat of [asphaltMat,drains.material,footpaths.material,roadPaint.material,tactileTiles.material,lawns.material])atlasSun?.receive(mat,.94,.00132)
   const dry=asphaltMat.map;
   const shadows=root.children.filter(m=>m.name.endsWith('shadows'));
   const nightLights=buildNightLights(scene,root,lampPositions,signLights,poles,phases);

@@ -17,9 +17,20 @@ export function makeCar(paint = 0xff582b) {
   // it moves across the bonnet and the windows when the car turns.
   function gloss(color, isGlass) {
     const material = phong(color, isGlass ? 0x888888 : 0x666666, 90);
-    material.customProgramCacheKey = () => isGlass ? 'glass' : 'enamel';
+    const role = isGlass ? 'glass' : 'paint';
+    material.userData.carFinish = role;
+    // The garage retains studio reflections. The outdoor fleet binds the
+    // sky's live uniforms before compiling this same material.
+    material.userData.coatLight = {
+      sun: {value:new T.Vector3(.4,.23,-1).normalize()}, period: {value:0}
+    };
+    material.customProgramCacheKey = () => 'car-' + role;
     material.onBeforeCompile = shader => {
-      shader.fragmentShader = shader.fragmentShader.replace('#include <opaque_fragment>', `
+      const light = material.userData.coatLight;
+      shader.uniforms.coatSun = light.sun;
+      shader.uniforms.coatPeriod = light.period;
+      shader.fragmentShader = 'uniform vec3 coatSun; uniform float coatPeriod;\n' +
+        shader.fragmentShader.replace('#include <opaque_fragment>', `
         vec3 eye = normalize(vViewPosition);
         vec3 r = inverseTransformDirection(reflect(-eye, normal), viewMatrix);
         float h = r.y;
@@ -33,7 +44,14 @@ export function makeCar(paint = 0xff582b) {
         coat += vec3(0.26,0.18,0.21)*smoothstep(.54,.89,h)*smoothstep(.25,.54,bands);
         coat += vec3(.3,.23,.15)*smoothstep(.8,.98,h)*smoothstep(.09,.41,-r.x);
         coat += vec3(.24,.21,.19)*smoothstep(-.26,-.22,h)*(1.-smoothstep(-.21,-.18,h));
-        coat += vec3(1.0,0.78,0.55) * pow(max(0.0,dot(r,normalize(vec3(0.4,0.23,-1.)))),23.0);
+        coat += vec3(1.0,0.78,0.55) * pow(max(0.0,dot(r,coatSun)),23.0);
+        if(coatPeriod==1.)coat=coat*vec3(.52,1.12,1.8)+vec3(.025,.045,.066);
+        if(coatPeriod>=2.){
+          coat*=vec3(.105,.23,.49);
+          float reflection=pow(max(0.,cos(39.*r.x+3.*r.z)),16.)
+            *(1.-smoothstep(.09,.46,abs(h-.17)));
+          coat+=mix(vec3(.05,.46,.84),vec3(.74,.046,.42),step(0.,sin(blocks)))*reflection;
+        }
         float edge = pow(clamp(1.0 - dot(eye,normal),0.0,1.0),3.0);
         outgoingLight += diffuseColor.rgb * .095 + coat * ${isGlass ? '(0.28 + edge*0.64)' : '(0.072 + edge*0.44)'};
         #include <opaque_fragment>`);
@@ -396,6 +414,7 @@ export function makeCar(paint = 0xff582b) {
   }
   jets.position.set(0,.244,2.357);jets.visible=false;car.add(jets);
   let time=0;
+  car.userData.finishes=()=>({paint:enamel,glass,shadow:ground,flame:jets.children[0]});
   car.userData.repaint=hex=>enamel.color.set(hex);
   car.userData.update=(dt,speed,steer,braking,boost)=>{
     time+=dt;

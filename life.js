@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import {trafficSignal} from './game.js';
+import {createTraffic} from './traffic.js';
 import {coats,figure} from './citizens.js';
 export {figure};
 
@@ -222,16 +222,12 @@ function runner(scene,style=0) {
     limbs[1].elbow.add(wand);
   }
   root.userData.limbs=limbs;
-  let phase=0;
-  root.userData.pose=(dt,t,p)=>{
+  root.userData.pose=(t,p,phase)=>{
     root.visible=!!p && (fan?p.phase!=='riding':!p.driving&&!p.firstPerson);
     if(!root.visible)return;
     root.position.set(p.x,0,p.z); root.rotation.y=-p.heading;
     const speed=abs(street?p.stride:p.speed||0),walk=min(speed/1.24,1),run=min(1,max(0,(speed-2)/4));
-    if(street){
-      phase=p.phase;
-      root.scale.set(p.height*p.width,p.height,p.height);
-    }else phase+=dt*min(17,speed*4.27);
+    if(street)root.scale.set(p.height*p.width,p.height,p.height);
     const pulse=sin(t*2.31+(street?p.width*11:0));
     const reach=sin(phase)*walk;
     let ground=0;
@@ -279,204 +275,6 @@ function runner(scene,style=0) {
   return root;
 }
 
-// A loop starts along its eastern edge. Integrate by arc length so that turning
-// a corner doesn't change the vehicle's linear speed. Reverse for clockwise.
-function circuit(left,right,top,bottom,r,reverse=false) {
-  const lengths=[bottom-top-2*r,right-left-2*r], bend=r*PI/2;
-  const length=2*(lengths[0]+lengths[1])+4*bend;
-  const sx=[right,right-r,left,left+r],sz=[bottom-r,top,top+r,bottom];
-  function sample(obj,s){
-    let d=((reverse?-s:s)%length+length)%length;
-    for(let i=0;i<4;i++){
-      const straight=lengths[i%2];
-      if(d>straight+bend && i<3){d-=straight+bend;continue;}
-      const a=-i*PI/2, arc=max(0,d-straight)/r;
-      const along=min(d,straight)+r*sin(arc), out=r*(1-cos(arc));
-      obj.x=sx[i]+along*sin(a)-out*cos(a);
-      obj.z=sz[i]-along*cos(a)-out*sin(a);
-      obj.heading=a-arc+(reverse?PI:0);
-      return;
-    }
-  }
-  return {sample,length};
-}
-
-function fleet() {
-  const vehicles=[];
-  function route(left,right,top,bottom,lane,r,speed,specs,crossLane=lane){
-    const road=circuit(left-lane,right+lane,top-crossLane,bottom+crossLane,r,lane<0);
-    specs.forEach(([s,style,paint])=>{
-      const bus=style==='bus';
-      const v={road,s:(s+road.length)%road.length,cruise:speed,speed,style,paint,
-        length:bus?8.86:4.47,width:bus?2.51:1.896};
-      road.sample(v,v.s);
-      vehicles.push(v);
-    });
-  }
-  const taxi=0x17ae9d, bus=0x118996, grey=0x8493a6, ivory=0xf6eee9, red=0xbf3946, azure=0x3773ad, navy=0x25375d;
-  // Concentric routes never cross. Leave the middle lane of the coastal
-  // boulevard free for the first sprint, with passing traffic on either side.
-  route(-360,0,-300,300,6.75,15,11.2,[
-    [185,'taxi',taxi],[383,'suv',ivory],[699,'car',navy],
-    [1004,'suv',red],[1426,'taxi',taxi],[1743,'car',grey]
-  ]);
-  route(-360,0,-300,300,-2.85,9,10.2,[
-    [-224,'car',azure],[-452,'bus',bus],[115,'taxi',taxi],
-    [395,'car',red],[860,'car',grey],[1200,'suv',ivory]
-  ]);
-  route(-360,0,-180,180,-6.75,5,8.9,[
-    [-39,'suv',ivory],[-364,'car',grey],[205,'taxi',taxi],[531,'suv',navy],[892,'car',red]
-  ],-2.85);
-  route(-240,-120,-180,180,-2.85,8,10.2,[
-    [-84,'taxi',taxi],[166,'car',ivory],[475,'bus',bus],[652,'car',azure]
-  ],-6.75);
-  route(-240,-120,-60,60,-6.75,5,8.3,[
-    [25,'suv',red],[163,'car',ivory],[324,'taxi',taxi]
-  ]);
-  return vehicles;
-}
-
-// Projections on both vehicles' local axes, including the swept corner of a bus.
-function conflict(a,b,pad=0) {
-  const dx=b.x-a.x, dz=b.z-a.z;
-  const h=a.heading, k=b.heading||0;
-  const u=abs(cos(h-k)), v=abs(sin(h-k));
-  const sx=sin(h), cx=cos(h), sy=sin(k), cy=cos(k);
-  const aw=a.width*.5, al=a.length*.5, bw=b.width*.5, bl=b.length*.5;
-  return abs(dx*cx+dz*sx)<aw+bw*u+bl*v+pad &&
-    abs(dx*sx-dz*cx)<al+bl*u+bw*v+pad &&
-    abs(dx*cy+dz*sy)<bw+aw*u+al*v+pad &&
-    abs(dx*sy-dz*cy)<bl+al*u+aw*v+pad;
-}
-
-function vehicleAt(p){
-  return {x:p.x,z:p.z,heading:p.heading||0,width:2.04,length:4.68};
-}
-
-// Secure a short stretch at a mission start, including the run-up needed to
-// brake. Reassign only conflicting vehicles to open gaps on their own loops.
-function reserve(vehicles,pos){
-  const spawn=vehicleAt(pos), probe={};
-  for(const v of vehicles){
-    if(hypot(v.x-pos.x,v.z-pos.z)>27)continue;
-    const road=v.road;
-    probe.width=v.width;probe.length=v.length;
-    let occupied=false;
-    for(let d=-4; d<=17; d+=1){
-      road.sample(probe,v.s+d);
-      if(conflict(probe,spawn,.85)){occupied=true;break;}
-    }
-    if(!occupied)continue;
-    for(let jump=45;jump<road.length;jump+=9){
-      const s=(v.s+jump)%road.length;
-      road.sample(probe,s);
-      if(hypot(probe.x-pos.x,probe.z-pos.z)<30)continue;
-      if(vehicles.some(b=>b!==v && (b.road===road ?
-        min(abs(b.s-s),road.length-abs(b.s-s))<24 : conflict(probe,b,.28))))continue;
-      v.s=s; v.speed=v.cruise; v.target=v.cruise;
-      road.sample(v,s);
-      break;
-    }
-  }
-}
-
-// The white stop lines are 16.4 m from the centre. Test the front bumper
-// while still on the approach. Once past it, finish the turn even if the
-// lights change or the outgoing lane happens to face another red signal.
-function signalRoom(v,t,stoppedAhead){
-  const x=120*Math.round(v.x/120)||0;
-  const z=120*Math.round((v.z+60)/120)-60;
-  const dx=sin(v.heading),dz=-cos(v.heading);
-  const vertical=abs(dz)>abs(dx);
-  const ahead=vertical?(z-v.z)*Math.sign(dz):(x-v.x)*Math.sign(dx);
-  const gap=ahead-16.75-v.length/2;
-  if(gap<-.001 || gap>22)return Infinity;
-  const signal=trafficSignal(x,z,t,vertical?'z':'x');
-  // A late amber is safer to clear than an abrupt stop. Keep the junction
-  // open if the tail of a stationary queue is still blocking the exit.
-  if(signal==='red'||(signal==='amber'&&gap>=v.speed*v.speed/13-.001)||
-     stoppedAhead<gap+32+v.length)return max(0,gap);
-  return Infinity;
-}
-
-function trafficStep(vehicles,dt,t,car,player,guest){
-  const probe={}, stops=[vehicleAt(car)];
-  if(!player.driving){
-    stops.push({x:player.x,z:player.z,width:.78,length:.78});
-  }
-  // Reserve the walking path from the pavement as the car pulls in. Extend
-  // this protection from the door to the far curb when the passenger exits.
-  if(guest && guest.phase!=='riding'){
-    if(guest.phase==='leaving'){
-      const h=guest.heading, d=8*(1-(guest.progress||0));
-      stops.push({x:guest.x+sin(h)*d,z:guest.z-cos(h)*d,heading:h,width:2.25,length:2*d+1});
-    } else {
-      const x=car.x-guest.x,z=car.z-guest.z;
-      if(guest.phase==='boarding'||(abs(car.speed)<11 && hypot(x,z)<23)){
-        stops.push({x:guest.x+x/2,z:guest.z+z/2,heading:Math.atan2(x,-z),width:2.25,length:hypot(x,z)+1});
-      }
-    }
-  }
-  for(const v of vehicles){
-    let room=40,stoppedAhead=Infinity;
-    for(const b of vehicles){
-      if(v===b||v.road!==b.road)continue;
-      const gap=(b.s-v.s+v.road.length)%v.road.length;
-      const space=gap-(v.length+b.length)*.5-2;
-      room=min(room,space);
-      if(b.speed<.8)stoppedAhead=min(stoppedAhead,space);
-    }
-    probe.width=v.width;probe.length=v.length;
-    for(const b of stops){
-      const parked=b===stops[0] && abs(car.speed)<1.5;
-      // Look through the entire intersection for a car parked across its
-      // exit. A normal braking-distance probe sees that blockage too late.
-      const reach=parked?62:22;
-      if(abs(b.x-v.x)>reach+20 || abs(b.z-v.z)>reach+20)continue;
-      // If already inside a newly requested pedestrian crossing, clear it
-      // rather than stopping in its centre. The car itself stays protected.
-      if(b.length>5 && conflict(v,b))continue;
-      const gap=b===stops[0] ? (abs(car.speed)<3 ? 2.7 : 1.68) : 1.9;
-      for(let d=.2;d<(parked?reach:min(room+gap,reach));d+=.8){
-        v.road.sample(probe,v.s+d);
-        if(conflict(probe,b,.28)){
-          if(parked)stoppedAhead=min(stoppedAhead,d-gap);
-          room=min(room,d-gap);break;
-        }
-      }
-    }
-    v.clearance=max(0,min(room,signalRoom(v,t,stoppedAhead)));
-    v.target=min(v.cruise,Math.sqrt(9*v.clearance));
-  }
-  for(const v of vehicles){
-    v.speed=max(0,min(v.speed+dt*3.3,max(v.target,v.speed-dt*10)));
-    // The hard cap also handles a player braking suddenly on a slow frame.
-    if(dt>0)v.speed=min(v.speed,v.clearance/dt);
-    v.s=(v.s+v.speed*dt)%v.road.length;
-    v.road.sample(v,v.s);
-  }
-}
-
-function crowd() {
-  const people=[];
-  function stroll(route,count,seed){
-    const base=people.length;
-    for(let i=0;i<count;i++){
-      const a=(i+seed)*1.39;
-      people.push({route,s:route.length*(i+.33+.18*sin(a))/count,next:base+(i+1)%count,
-        height:.985+.069*cos(a),width:1+.082*sin(a*.75),style:(people.length*7+seed)%4,
-        speed:1.17+.12*cos(a*2),phase:seed+i*.9});
-    }
-  }
-  for(let j=0;j<5;j++) for(let i=0;i<3;i++){
-    const x=-360+i*120,z=-300+j*120;
-    stroll(circuit(x+13.21,x+106.79,z+13.21,z+106.79,1.05),i===2?8:4,i*23+j);
-  }
-  stroll(circuit(26.61,30.16,-293,294,1.62),35,12);
-  stroll(circuit(12.74,14.08,-287,291,.65,true),31,7);
-  return people;
-}
-
 function pavement(p){
   const dx=abs(p.x-min(0,max(-360,120*Math.round(p.x/120))));
   const dz=abs(p.z-min(300,max(-300,120*Math.round((p.z+60)/120)-60)));
@@ -484,13 +282,15 @@ function pavement(p){
 }
 
 export function buildLife(scene){
-  const avatar=runner(scene), fan=runner(scene,5), vehicles=fleet(), people=crowd(), labels=lettering();
+  const {vehicles,people,gait,advance,reserveSpawn}=createTraffic();
+  const avatar=runner(scene), fan=runner(scene,5), labels=lettering();
   // Recycle articulated bodies for nearby pedestrians. The two coarser
   // levels stay instanced, including on the software-rendered path.
   const nearby=[[],[],[],[]],used=[0,0,0,0];
   const resident=scene.getObjectByName('Street commissions');
   const batches=[];
   function batch(geo,mat,count){
+    if(!geo.boundingSphere)geo.computeBoundingSphere();
     const mesh=new THREE.InstancedMesh(geo,mat,count);
     mesh.count=0;
     mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
@@ -568,10 +368,31 @@ export function buildLife(scene){
       }
     }
   }
-  function update(dt,t,car,player,guest=null) {
+  const frustum=new THREE.Frustum(),clip=new THREE.Matrix4(),bounds=new THREE.Sphere();
+  // Keep the in-frustum prefix dense and stable. All instance transforms
+  // are in world coordinates, including the individual contact shadows.
+  function cullInstances(batch){
+    const shape=batch.geometry.boundingSphere;
+    let kept=0;
+    for(let i=0;i<batch.count;i++){
+      batch.getMatrixAt(i,root);
+      if(!frustum.intersectsSphere(bounds.copy(shape).applyMatrix4(root)))continue;
+      if(i!==kept){
+        batch.setMatrixAt(kept,root);
+        const color=batch.instanceColor;
+        if(color)color.array.copyWithin(kept*3,i*3,i*3+3);
+      }
+      kept++;
+    }
+    batch.count=kept;
+  }
+  function present(dt,t,car,player,guest=null,camera){
     for(const b of batches)b.count=0;
     const viewer=player.driving?car:player;
-    trafficStep(vehicles,dt,t,car,player,guest);
+    if(camera){
+      camera.updateMatrixWorld();
+      frustum.setFromProjectionMatrix(clip.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse));
+    }
     for(const v of vehicles){
       if(hypot(v.x-viewer.x,v.z-viewer.z)>335)continue;
       matrix(root,v.x,0,v.z,-v.heading);
@@ -580,42 +401,39 @@ export function buildLife(scene){
       layers[0].setColorAt(layers[0].count-1,color.setHex(v.paint));
       shadow(v,0,v.width*.62,v.length*.577);
     }
-    avatar.userData.pose(dt,t,player);
+    avatar.userData.pose(t,player,gait.player);
     if(avatar.visible){
       avatar.position.y=pavement(player);
       contact(avatar,player);
     }
-    fan.userData.pose(dt,t,guest);
+    fan.userData.pose(t,guest,gait.guest);
     if(fan.visible){
       fan.position.y=pavement(guest);
       contact(fan,guest);
     }
     used.fill(0);
-    for(const p of people){
-      p.route.sample(p,p.s);
+    for(const walker of people){
+      let p=walker;
+      // Sidestep the visible resident without writing back into the patrol route.
       if(resident?.visible){
         const dx=p.x-resident.position.x,dz=p.z-resident.position.z;
-        // Pass alongside a waiting resident.
-        const shift=max(0,1-hypot(dx,dz)/3.6);
-        if(abs(cos(p.heading))>.7)p.x+=(dx<0?-1:1)*shift;
-        else p.z+=(dz<0?-1:1)*shift;
+        const shift=1-hypot(dx,dz)/3.6;
+        if(shift>0){
+          p={...walker};
+          if(abs(cos(p.heading))>.7)p.x+=(dx<0?-1:1)*shift;
+          else p.z+=(dz<0?-1:1)*shift;
+        }
       }
       const close=hypot(p.x-viewer.x,p.z-viewer.z);
-      const gap=(people[p.next].s-p.s+p.route.length)%p.route.length;
-      const nearFan=fan.visible && hypot(p.x-guest.x,p.z-guest.z)<1.03;
-      const step=close<1.15 || nearFan || hypot(p.x-car.x,p.z-car.z)<3 ? 0 : min(p.speed,max(0,gap-.96));
-      p.s=(p.s+dt*step)%p.route.length;
-      p.phase+=dt*step*4.27;
       if(close>116||close<.53) continue;
       if(close<(scene.userData.software?6.5:9)){
         const pool=nearby[p.style],index=used[p.style]++;
         const actor=pool[index]??(pool[index]=runner(scene,p.style+1));
-        p.stride=step;
-        actor.userData.pose(dt,t,p);actor.position.y=.07;
+        actor.userData.pose(t,p,p.phase);actor.position.y=.07;
         contact(actor,p);
         continue;
       }
-      const swing=step ? .419*sin(p.phase) : 0;
+      const swing=p.stride ? .419*sin(p.phase) : 0;
       matrix(root,p.x,.07,p.z,-p.heading,0,p.height*p.width,p.height,p.height);
       const hip=.867*cos(swing)+.152*abs(sin(swing));
       function part(mesh,x,y,z,angle){
@@ -642,6 +460,7 @@ export function buildLife(scene){
       for(let j=used[i];j<nearby[i].length;j++)nearby[i][j].visible=false;
     }
     for(const b of batches){
+      if(camera)cullInstances(b);
       b.visible=b.count>0;
       if(!b.visible)continue;
       for(const attr of [b.instanceMatrix,b.instanceColor]){
@@ -651,6 +470,9 @@ export function buildLife(scene){
       }
     }
   }
-  const reserveSpawn=pos=>reserve(vehicles,pos);
-  return {update,vehicles,avatar,reserveSpawn};
+  function update(dt,t,car,player,guest=null,camera){
+    advance(dt,t,car,player,guest);
+    present(dt,t,car,player,guest,camera);
+  }
+  return {advance,present,update,vehicles,people,avatar,reserveSpawn};
 }

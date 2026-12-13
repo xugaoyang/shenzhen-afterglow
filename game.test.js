@@ -8,6 +8,8 @@ import {X,Z,spawn,jobs,tokens,taxiRoutes,clamp,delta,dist,drive,hitsSolid,onRoad
 import {begin,chooseRoute,completed,direction,ghostFrame,kitReady,loadCareer,navigation,
   paintLock,recordFrame,score,settle,stars,stress,TRACE_STEP} from './career.js'
 import {buildLife} from './life.js'
+import {createTraffic} from './traffic.js'
+import {canStand,findFootPoint} from './placement.js'
 import {encounter,fleet,goods,newResident,order,residents,restoreCity,switchVehicle,
   updateErrand,wages,wallet} from './neighborhood.js'
 
@@ -612,4 +614,128 @@ test('An optional shop invitation and postcard survive reloads without changing 
     assert.equal(wallet(save),420)
   }
   assert.equal(reload({...previous,rainStory:'invalid'}).rainStory,undefined)
+})
+
+test('Traffic and walkers advance identically with no scene, skipped frames or repeated presentations',()=>{
+  const sim=createTraffic(),life=buildLife(new Scene())
+  const car=spawnCar(),player={...car,x:13,z:132,driving:false,speed:3}
+  const guest={x:26,z:29,heading:0,phase:'waiting',speed:0}
+  const sample=state=>[
+    state.vehicles.map(v=>[v.s,v.x,v.z,v.speed,v.heading,v.clearance,v.target]),
+    state.people.map(p=>[p.s,p.x,p.z,p.heading,p.phase,p.stride])
+  ]
+  const before=sample(sim),dt=1/90
+  for(let i=1;i<=90;i++){
+    sim.advance(dt,i*dt,car,player,guest)
+    life.advance(dt,i*dt,car,player,guest)
+    if(i%10===0)life.present(dt,i*dt,car,player,guest)
+  }
+  const expected=sample(sim)
+  assert.notDeepEqual(expected[0],before[0])
+  assert.notDeepEqual(expected[1],before[1])
+  assert.deepEqual(sample(life),expected)
+  const pose=()=>life.avatar.userData.limbs.map(l=>l.hip.rotation.x)
+  const hips=pose()
+  life.present(.2,1,car,player,guest)
+  life.present(.2,1,car,player,guest)
+  life.update(0,1,car,player,guest)
+  assert.deepEqual(sample(life),expected)
+  assert.deepEqual(pose(),hips)
+})
+
+test('Camera culling keeps traffic, walker and shadow instance colours paired and can be reversed',()=>{
+  const scene=new Scene(),camera=new PerspectiveCamera(56,16/9,.1,1000)
+  const car=spawnCar(),player={...car,driving:true},life=buildLife(scene)
+  camera.position.set(car.x,3,car.z+7)
+  camera.lookAt(car.x,2,car.z-5)
+  life.advance(.02,.02,car,player)
+  function render(view){
+    life.present(0,.02,car,player,null,view)
+    return scene.children.filter(o=>o.isInstancedMesh).map(o=>{
+      assert.equal(o.visible,o.count>0)
+      return Array.from({length:o.count},(_,i)=>{
+        const transform=o.instanceMatrix.array.slice(i*16,i*16+16)
+        const rgb=o.instanceColor?.array.slice(i*3,i*3+3)
+        return JSON.stringify([transform,rgb])
+      })
+    })
+  }
+  const all=render(),visible=render(camera)
+  assert.ok(visible.flat().length>0&&visible.flat().length<all.flat().length)
+  for(const [i,batch] of visible.entries()){
+    let next=0
+    for(const instance of batch){
+      const at=all[i].indexOf(instance,next)
+      assert.ok(at>=next)
+      next=at+1
+    }
+  }
+  assert.deepEqual(render(),all)
+})
+
+test('A car on the runner start or a doorway leaves room for a first step without moving the car',()=>{
+  const blocked=(x,z,r)=>hitsSolid(x,z,r,[])
+  for(const [x,z] of [[15.23,132],[-12.8,103],[-133.8,-120],[-13,228.8]]){
+    const target={x,z,heading:Math.PI/2}
+    const car=Object.freeze({...target,width:2.04,length:4.68})
+    assert.equal(canStand(x,z,car,blocked),false)
+    const point=findFootPoint(target,car,blocked)
+    assert.ok(point&&dist(point,target)<2)
+    assert.deepEqual(findFootPoint(target,car,blocked),point)
+    for(let i=0;i<=20;i++)assert.ok(canStand(point.x+i*.05,point.z,car,blocked))
+  }
+})
+
+test('Foot placement respects traffic, scenery, boundaries and the photo retrigger radius',()=>{
+  const car={...spawn,width:2.04,length:4.68}
+  const target={x:31.7,z:-125},traffic={...target,width:1.9,length:4.5,heading:.4}
+  const furniture=[{x:30,z:-125,w:1,d:5}]
+  const blocked=(x,z,r)=>hitsSolid(x,z,r,furniture)||overlaps(x,z,r,traffic)
+  const point=findFootPoint(target,car,blocked)
+  assert.ok(point&&canStand(point.x,point.z,car,blocked))
+  assert.deepEqual(findFootPoint({x:31,z:21},car,blocked),{x:31,z:21})
+  assert.equal(findFootPoint(target,car,()=>true),null)
+  const goal=jobs[2].points[0],exit={x:goal.x-4.15,z:goal.z}
+  const photo=findFootPoint(exit,{...car,...exit},blocked,p=>dist(p,goal)>3.6)
+  assert.ok(photo&&dist(photo,goal)>3.6)
+})
+
+import {simulation} from './simulation.js'
+test('A foreground race and traffic advance consistently at all supported frame rates',()=>{
+ for(const hz of [5,10,30,60,90,120]){
+   const clock=simulation()
+   let elapsed=0,physics=0,traffic=0
+   for(let i=0;i<5*hz;i++)clock.frame(1/hz,(dt,seconds)=>{physics++;elapsed+=seconds},()=>traffic++)
+   assert.ok(Math.abs(elapsed-5)<1e-8)
+   assert.equal(physics,450)
+   assert.equal(traffic,150)
+ }
+})
+test('A slow foreground frame caps catch-up physics but preserves elapsed race time',()=>{
+ const clock=simulation()
+ let updates=0,age=0
+ clock.frame(.5,(dt,wall)=>{updates++;age+=wall},()=>{})
+ assert.equal(updates,18)
+ assert.ok(Math.abs(age-.5)<1e-8)
+ clock.frame(1/150,()=>assert.fail('partial step'),()=>{})
+ clock.reset()
+ clock.frame(1/150,()=>assert.fail('reset must clear the accumulated fraction'),()=>{})
+})
+
+import {restoreProfile} from './profile.js'
+test('An invalid paint and a null collection do not prevent loading or erase valid progress',()=>{
+ const bad={season:2,credits:2600,spent:800,owned:[0,1],vehicle:1,paint:999,collected:null,
+   grades:{0:2,1:9},records:{0:23.4,1:'bad'},traces:{0:[[2,3,4,5]],4:[null]},other:{tag:8}}
+ const p=restoreProfile(bad)
+ assert.equal(p.paint,0);assert.deepEqual(p.collected,[]);assert.equal(wallet(p),1800)
+ assert.equal(p.vehicle,1);assert.deepEqual(p.grades,{0:2});assert.deepEqual(p.records,{0:23.4})
+ assert.deepEqual(p.traces,{0:[[2,3,4,5]]});assert.deepEqual(p.other,{tag:8})
+ assert.equal(bad.collected,null);assert.equal(bad.paint,999)
+ assert.deepEqual(restoreProfile(JSON.parse(JSON.stringify(p))),p)
+})
+test('Invalid root saves fall back, and old valid unlocks and records survive migration',()=>{
+ for(const bad of [null,undefined,15,'city',[]])assert.deepEqual(restoreProfile(bad),restoreProfile({}))
+ const p=restoreProfile({credits:2050,records:{0:32},collected:[0,1,1,null,999]})
+ assert.deepEqual(p.collected,[0,1]);assert.deepEqual(p.previousRecords,{0:32})
+ assert.ok(p.legacyPaints.includes(2));assert.deepEqual(restoreProfile(p),p)
 })

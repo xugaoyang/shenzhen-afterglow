@@ -1,37 +1,9 @@
 import * as T from 'three'
 
-// The same light sources and fog are read by the software renderer.
-// Period 0 retains the original sky, lighting and paint reflections.
-const skies={
-  sunset:{period:0,alt:.145,fog:0xffc2a0,density:.0016,key:0xffdfad,strength:2.15,sky:0xfff5f1,ground:0x8e889c,fill:1.74},
-  day:   {period:1,alt:.32,fog:0xb8e3f9,density:.00115,key:0xfff9e4,strength:2.45,sky:0xd7efff,ground:0x9eaac5,fill:2.02},
-  night: {period:2,alt:.228,fog:0x544677,density:.0022,key:0x9dbfff,strength:1.05,sky:0xb0c1ff,ground:0x79578d,fill:.98},
-  rain:  {period:3,alt:.228,fog:0x435574,density:.00365,key:0x8fb7e5,strength:.77,sky:0x9ebcdf,ground:0x866897,fill:1.04}
-}
+import {skies,sunVector} from './daylight.js'
 
 function generator(seed){
   return ()=>(seed=(Math.imul(seed,1664525)+1013904223)>>>0)/4294967296
-}
-
-// The car's clear coat uses a local sky approximation. Shift its horizon and
-// add broken shop-light reflections while keeping the player's chosen paint.
-function adaptCoat(material,period){
-  const apply=material.onBeforeCompile
-  // The garage shares the vehicle design, but has its own studio lights.
-  material.defines={...material.defines,OUTDOOR_COAT:1}
-  material.onBeforeCompile=(shader,renderer)=>{
-    apply.call(material,shader,renderer)
-    shader.uniforms.bayPeriod=period
-    shader.fragmentShader='uniform float bayPeriod;\n'+shader.fragmentShader.replace('float edge =',`
-      if(bayPeriod==1.)coat=coat*vec3(.52,1.12,1.8)+vec3(.025,.045,.066);
-      if(bayPeriod>=2.){
-        coat*=vec3(.105,.23,.49);
-        float reflection=pow(max(0.,cos(39.*r.x+3.*r.z)),16.)
-          *(1.-smoothstep(.09,.46,abs(h-.17)));
-        coat+=mix(vec3(.05,.46,.84),vec3(.74,.046,.42),step(0.,sin(blocks)))*reflection;
-      }
-      float edge =`)
-  }
 }
 
 function lightBatch(){
@@ -66,15 +38,9 @@ function nightLights(scene){
     const u=Math.cos(a),v=Math.sin(a),size=.48+rand()**4*1.58
     stars.rect(u*r,h*1370,v*r,-v*size,u*size,size,rand()<.7?0xb7d3ff:0xffe9cb)
   }
-  // Distant city windows sit directly on the baked tower faces.
-  const vertices=scene.getObjectByName('Across the bay')?.geometry.attributes.position.array
+  // Window anchors come from the building definition, not triangle order.
   const lights=[0x7cd1ff,0xffcc8b,0xfca0cc,0xbdb8ff]
-  if(vertices)for(let i=0;i<vertices.length;i+=18){
-    const x=vertices[i],y=vertices[i+1],z=vertices[i+2]
-    const w=vertices[i+3]-x,d=vertices[i+5]-z,h=vertices[i+7]-y
-    if(h<7||Math.abs(w)+Math.abs(d)<5||(w&&d)||x!==vertices[i+15]||z!==vertices[i+17])continue
-    // Only faces looking inland or towards the middle of the bay.
-    if(d<0||w*z>=0&&!d)continue
+  for(const {x,y,z,w,d,h} of scene.userData.bayWindows||[]){
     const hex=lights[Math.floor(rand()*4)]
     for(let v=3;v<h-1;v+=4.4){
       if(rand()<.38)continue
@@ -159,29 +125,16 @@ function showers(scene){
 export function buildAtmosphere(scene,sky){
   const {light,fill}=scene.userData.lighting
   const period=sky.material.uniforms.period, rain=showers(scene), lights=nightLights(scene)
-  const water=scene.getObjectByName('Shenzhen Bay • water')
-  if(water)water.material.uniforms.bayPeriod=period
-  const paints=new Set()
-  scene.traverse(object=>{
-    const m=object.material
-    if(m?.isMeshPhongMaterial&&m.shininess===90&&!paints.has(m)){
-      paints.add(m)
-      adaptCoat(m,period)
-    }
+  const {sun}=sky.material.uniforms
+  const water=scene.userData.bayWater
+  if(water)Object.assign(water.uniforms,{bayPeriod:period,sun})
+  const bayColors=new Map()
+  scene.traverse(({material})=>{
+    const tones=material?.userData?.weatherTints
+    if(tones)bayColors.set(material,tones)
+    const light=material?.userData?.coatLight
+    if(light)Object.assign(light,{period,sun})
   })
-  const bayColors=[
-    ['Across the bay',0xc5f1ff,0x37476f,0x425677,0xffcfcc],
-    ['Bay ridge 0',0xb9d9ef,0x61537f,0x57678b,0xfcb5a9],
-    ['Bay ridge 1',0x91bfd4,0x463e68,0x495571,0xd6969f],
-    ['Bay ridge 2',0x6b98b0,0x292944,0x334264,0x9987a6],
-    ['Shenzhen Bay Bridge',0xebfaff,0x6288ca,0x647fa4],
-    ['Shenzhen Bay Port',0xffffff,0x8f9acc,0x8aa4c5],
-    ['Spring Cocoon • glass',0xebfaff,0x8793e8,0x828eb8],
-    ['Bay chrome',0xe4f6ff,0x6676aa,0x68728a,0xf7e1cd],
-    ['Sail wake',0xffffff,0x507293,0x586985,0xf5e3d9],
-    ['Bay regatta',0xeaffff,0x8baff5,0x87a5c0],
-    ['Bay commuter',0xffffff,0x989beb,0x91abc2]
-  ].map(([name,day,night,rain,sunset=0xffffff])=>[scene.getObjectByName(name)?.material,sunset,day,night,rain])
   let last
   return function update(model,t,camera){
     const weather=Object.hasOwn(skies,model.weather)?model.weather:'sunset'
@@ -189,12 +142,12 @@ export function buildAtmosphere(scene,sky){
     if(last!==weather){
       last=scene.userData.weather=weather
       period.value=scene.userData.period=profile.period
-      sky.material.uniforms.sun.value.set(.47,profile.alt,-.88).normalize()
+      sky.material.uniforms.sun.value.fromArray(sunVector(profile)).normalize()
       light.position.copy(sky.material.uniforms.sun.value).multiplyScalar(120)
       light.color.setHex(profile.key);light.intensity=profile.strength
       fill.color.setHex(profile.sky);fill.groundColor.setHex(profile.ground);fill.intensity=profile.fill
       scene.fog.color.setHex(profile.fog);scene.fog.density=profile.density
-      for(const [material,...tones] of bayColors)if(material)material.color.setHex(tones[profile.period])
+      for(const [material,tones] of bayColors)material.color.setHex(tones[profile.period])
     }
     lights(profile.period,camera)
     rain(profile.period===3&&!model.room,camera,model,t)

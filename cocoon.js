@@ -1,3 +1,4 @@
+import {weatherTint} from './daylight.js'
 // An offset oval oculus, an arched south portal and a perforated aluminium
 // envelope. Diameters are compressed to the same street grid as the missions.
 import * as T from 'three'
@@ -194,12 +195,12 @@ export function buildCocoon(scene,solids,batch,sign){
      else hi=a
    }
    const width=perimeter(lo)[0]
-   solids.push({x:-60,z:-120+z,w:2*width+.18,d:86/22})
+   solids.push({x:-60,z:-120+z,w:2*width+.18,d:86/22,blocksCamera:true})
  }
  const aluminium=screen.mesh('Spring Cocoon • lattice',true)
  aluminium.material.dispose()
  aluminium.material=new T.MeshStandardMaterial({roughness:.39,metalness:.18,side:T.DoubleSide,vertexColors:true})
- const vitrage=glass.mesh('Spring Cocoon • glass')
+ const vitrage=weatherTint(glass.mesh('Spring Cocoon • glass'),0xebfaff,0x8793e8,0x828eb8)
  hall.add(vitrage,aluminium,steel.mesh('Structural steel',true),trim.mesh('Bowl rim',true),led.mesh('Concourse • wash'))
  scene.add(hall)
  return camera=>{

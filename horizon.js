@@ -1,3 +1,4 @@
+import {altitude} from './daylight.js'
 import {swellTile} from './tide.js';
 
 // Software background. The upper hemisphere packs into one square by rotating
@@ -31,8 +32,8 @@ function noiseField(){
 
 function bakeSky(noise,period,clouds){
   const sky=new Uint32Array(SIZE*SIZE);
-  const altitude=period===0?.145:period===1?.32:.228;
-  const sun=1/sqrt(.47**2+altitude**2+.88**2);
+  const height=altitude(period);
+  const sun=1/sqrt(.47**2+height**2+.88**2);
   const reuse=clouds[0]>0;
   const light=new Float32Array(4*4097);
   for(let i=0;i<=4096;i++){
@@ -63,7 +64,7 @@ function bakeSky(noise,period,clouds){
       }
       const cloud=clouds[index];
       const c=smooth(.50,.685,cloud)*smooth(.005,.085,h)*(.8-.64*smooth(.45,.85,h));
-      const r=sqrt(max(0,2-2*(x*.47+y*altitude-z*.88)*inv*sun));
+      const r=sqrt(max(0,2-2*(x*.47+y*height-z*.88)*inv*sun));
       const n=((r*2048+.5)|0)<<2;
       const halo=light[n],warm=light[n+1],glow=light[n+2],disc=light[n+3];
       if(period===1){
@@ -117,7 +118,7 @@ function bakeSky(noise,period,clouds){
 function bakeSea(period){
   const colors=new Uint32Array(32*64*64);
   const day=period===1,dark=period>=2,rain=period===3;
-  const sun=day?.32:dark?.228:.145;
+  const sun=altitude(period);
   const deep=day?[.027,.367,.401]:rain?[.059,.108,.152]:dark?[.032,.081,.142]:[.052,.255,.302];
   const air=day?[.75,.886,.924]:rain?[.31,.389,.456]:dark?[.421,.261,.491]:[.905,.57,.521];
   const zenith=day?[.18,.594,.82]:rain?[.053,.104,.172]:dark?[.065,.14,.332]:[.296,.488,.66];
@@ -138,8 +139,8 @@ function bakeSea(period){
         const high=smooth(.02,dark?.27:.57,reflected);
         const f=.085+.87*(1-min(1,max(0,y+slope)))**3.65;
         const m=az*az+(reflected-sun)**2;
-        const shine=(rain?.088:dark?.67:1)*(1.62*exp((day?-1550:-1040)*m)+
-          .23*exp(-19*m)+.44*exp(-151*m)+.47*distant);
+        const shine=(rain?.088:dark?.67:1)*(1.22*exp((day?-1080:-845)*m)+
+          .23*exp(-19*m)+.44*exp(-151*m)+.38*distant);
         const land=.77*(1-smooth(-.018,.128,reflected));
         const shade=.93+max(-.25,min(.25,slope*2));
         for(let j=0;j<3;j++){
@@ -202,7 +203,7 @@ export function makeHorizon(){
     const m=camera.matrixWorld.elements,p=camera.projectionMatrix.elements;
     const dx=2/(width*p[0]),dy=2/(height*p[5]);
     const sx=dx*m[0],sy=dx*m[1],sz=dx*m[2];
-    const left=(1-width)*.5;
+    const left=(1-width)*.5+width*p[8]*.5;
     const ox=sx*left-m[8],oy=sy*left-m[9],oz=sz*left-m[10];
     const h=m[13]+1.1, toCoast=33-m[12];
     function sea(x,y,z){
@@ -213,19 +214,37 @@ export function makeHorizon(){
       const row=min(31,32*elevation/(.135+.865*elevation)|0);
       const u=px+time*.52,v=pz-time*.27;
       const a=wave(tile,(px+time*1.04)*8.258,(pz+time*.20)*8.258);
-      let wx=((a&255)-128)*.00051,wz=((a>>8)-128)*.00051;
+      const shore=px-34,shoal=shore<9&&dist<30;
+      let wx=((a&255)-128)*.00056,wz=((a>>8)-128)*.00056;
+      let surge=0,foam=0;
+      // Modulate the small ripples by the longer sea and let the strongest
+      // crests break near the sloping revetment. No extra taps offshore.
+      const wind=.96+.0025*((a>>8)-128);
+      if(shoal){
+        surge=Math.sin(shore*1.77+time*2.46+pz*.36+wx*11);
+        wx+=(.062*surge+.031*Math.sin(shore*2.23-time*1.46+pz*.61+15*wz))*
+          min(1,(10-shore)*.115);
+      }
       if(dist<70){
         const b=wave(tile,(u*.8-v*.6)*25.6+54,(u*.6+v*.8)*25.6+54);
         const k=(b&255)-128,l=(b>>8)-128;
-        const amp=.00069*(1-smooth(18,70,dist));
+        const amp=.00064*wind*(1-smooth(18,70,dist));
         wx+=(k*.8+l*.6)*amp;wz+=(l*.8-k*.6)*amp;
       }
       if(dist<24){
         const a=px+time*.14,b=pz+time*.28;
         const c=wave(tile,(a*.28+b*.96)*77.34,(b*.28-a*.96)*77.34);
         const k=(c&255)-128,l=(c>>8)-128;
-        const amp=.00057*(1-smooth(9,24,dist));
+        const amp=.00055*wind*(1-smooth(9,24,dist));
         wx+=(k*.28-l*.96)*amp;wz+=(k*.96+l*.28)*amp;
+        if(shoal){
+          const toe=shore-1.59;
+          const lace=k*.006+l*.003+wz*2.3+wx*.69;
+          const contact=max(0,1-abs(toe-.22-wz*2.2)*1.6);
+          const breaker=max(0,surge+wx-.56)*min(2.2,(7.5-toe)*.38);
+          foam=min(.83,(contact*.73+breaker*.31+max(0,4.6-toe)*.062)*
+            smooth(-.32,.48,lace+.086*surge));
+        }
       }
       const scale=dist>32?max(.087,32/dist):1;
       const n=(x*wx+z*wz)*scale/len;
@@ -237,14 +256,14 @@ export function makeHorizon(){
       const offset=pz+355+.13*(px-34);
       if(z+.13*x<-.01&&offset>0){
         const reach=-offset/(z+.13*x);
-        const hit=px+x*reach;
+        const hit=px+x*reach+min(2.2,reach*.021)*wx*7;
         if(hit>34&&hit<850){
           const top=12+5*max(0,1-((hit-249)/207)**2);
           const sy=r*reach*len-top-1.1;
           const deck=abs(sy+.96)<2.2;
           const station=abs(hit-250)-96;
-          const mast=abs(station-12*max(0,sy-4)/58)<2.8&&sy<62;
-          const pier=(hit<=88||hit>410||abs(hit-250)<30)&&abs((hit-22)%24-12)<1.75;
+          const mast=abs(station-12*max(0,sy-4)/58)<(sy<0?4.1:2.8)&&sy<62;
+          const pier=(hit<=88||hit>410||abs(hit-250)<30)&&abs((hit-22)%24-12)<(sy<2-top?2.64:1.65);
           if(sy>-top-3&&(deck||mast||pier&&sy<0)){
             pixel=period>=2?(deck||mast?tint(pixel,.51,73,140,200):tint(pixel,.74,8,12,27)):
               tint(pixel,.48,45,64,86);
@@ -252,25 +271,28 @@ export function makeHorizon(){
         }
       }
       if(period>=2&&r>-.022&&r<.082){
-        const stripe=abs((side/len+1.1+wx*.13+wz*.16)*9.25%1-.5);
-        if(stripe<.21)pixel=tint(pixel,(.21-stripe)*1.4,148,111,174);
+        const lane=noise((side/len+wx*.044+wz*.069)*28,3.71);
+        if(lane>.52)pixel=tint(pixel,(lane-.52)*.56,135,117,186);
       }
-      if(px<35.7){
-        const head=px-34.72-n*2-.23*Math.sin(pz*1.48+time*2.2);
-        if(abs(head)<.24&&wz>0)pixel=tint(pixel,(.24-abs(head))*2.3,164,192,193);
+      if(shoal){
+        const dark=period>=2,day=period===1;
+        const light=(9-shore)*(.031+.016*surge);
+        pixel=tint(pixel,light,dark?11:day?25:35,dark?42:day?129:92,dark?61:day?128:95);
+        if(shore<3.4)pixel=tint(pixel,.49*(1-smooth(1.5,3.4,shore)),8,12,25);
+        if(foam>0)pixel=tint(pixel,foam,dark?99:day?206:238,dark?130:day?238:208,dark?166:day?241:184);
       }
       return pixel;
     }
-    // At the high stationary resolution we can shade every other row of
+    // Above the smallest render sizes, shade every other row of
     // nearby water. Both visibility tests are linear in screen coordinates.
     // Keep a one-row margin so the blend never reads land or sky pixels.
     const rowMargin=abs((h*m[4]+toCoast*m[5])*dy)+1e-6;
     const minAngle=max(.039,abs(m[5]*dy)+1e-6);
-    const interpolate=width*height>370000;
+    const interpolate=width*height>218000;
     let index=0,from=-1,end=-1;
     for(let j=0;j<height;j++){
       const defer=interpolate&&(j&1)&&j+1<height;
-      const v=((height-1)*.5-j)*dy;
+      const v=((height-1)*.5+height*p[9]*.5-j)*dy;
       let x=ox+m[4]*v,y=oy+m[5]*v,z=oz+m[6]*v;
       for(let i=0;i<width;i++,index++,x+=sx,y+=sy,z+=sz){
         if(y>=0){

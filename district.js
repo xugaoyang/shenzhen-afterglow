@@ -1,5 +1,7 @@
 import * as T from 'three'
+import {martBackdrop,fitMart} from './shop-window.js'
 import {figure} from './life.js'
+import {runnerLook} from './runner-look.js'
 
 // Door markers are on the public side of the threshold. The local +Z of
 // each storefront faces the street (+X in the district's map coordinates).
@@ -45,41 +47,6 @@ function artwork(){
   }
   const gradient=(a,b,h)=>{
     const g=c.createLinearGradient(0,0,0,h);g.addColorStop(0,a);g.addColorStop(1,b);return g
-  }
-  function miniMart(side){
-    const colors=['#e8584a','#fff1c6','#ee9151','#61b386','#4a9cc3','#efba42']
-    rect(0,0,768,384,gradient('#ffecc1','#8e6263',384))
-    for(let i=0;i<6;i++)rect(i*142-8,24,91,9,'#ffffda')
-    rect(0,86,768,241,'#362531')
-    for(let row=0;row<4;row++){
-      for(let col=0;col<39;col++){
-        const h=26+(row*3+col*5)%15,y=139+row*55-h,x=4+19.6*col
-        rect(x,y,16,h,colors[(row*3+Math.floor(col/3)+side)%6])
-        if((row+col)%3===0)rect(x+4,y-6,8,6,'#ffe6c9')
-        rect(x+2,y+h*.28,12,4,'#fff8d7')
-        rect(x+2,y+h*.5,6,3,'#622938')
-        rect(x,140+row*55,19.6,8,'#fff1db')
-        rect(x,142+row*55,10,4,'#fc8040')
-      }
-    }
-    rect(0,322,768,62,'#35555e')
-    for(const x of [90,367,662]){
-      halo(x,34,130,'#ffffa8a6')
-      rect(x-46,50,92,34,'#00645d')
-      label(x===367?'热食':x===90?'鲜食':'饮品',x,66,23,76)
-    }
-    const x=side?535:41
-    rect(x,73,193,206,'#fcf4cc')
-    rect(x+6,79,181,194,side?'#006959':'#d34930')
-    label(side?'冰咖啡':'早餐搭档',x+97,113,39,160)
-    if(side){
-      rect(x+58,156,78,79,'#f5c586');rect(x+60,153,74,43,'#613335')
-      rect(x+52,149,90,12,'#fff5dc');rect(x+102,130,6,23,'#ffb04b')
-      disk(x+97,196,16,'#168776')
-    }else{
-      disk(x+97,195,56,'#ffdf82');disk(x+97,190,48,'#fffadd')
-      disk(x+95,184,23,'#ffb323')
-    }
   }
   function workshop(side){
     rect(0,0,768,384,gradient('#19345b','#486384',384))
@@ -163,8 +130,10 @@ function artwork(){
     label(blade,1801,76,113,409,'#fff6d4')
     for(let side=0;side<2;side++){
       c.save();c.translate(side*768,168);c.beginPath();c.rect(0,0,768,384);c.clip()
-      ;[miniMart,workshop,lobby][i](side)
-      rect(0,0,768,384,i===0?'#1820396b':'#19233733')
+      if(i===0)martBackdrop(c,side)
+      else if(i===1)workshop(side)
+      else lobby(side)
+      rect(0,0,768,384,i===0?'#171a2b4d':'#19233733')
       c.restore()
     }
     // The door is backed by a sight line down the aisle. The foreground
@@ -211,14 +180,13 @@ function artwork(){
         }
       }
     }
+    if(i===0)rect(0,0,494,384,'#34202635')
     c.restore()
     const shelfNames=['鲜食便当','饮品','果茶','咖啡','今日烘焙','人气零食']
     for(let k=0;k<6;k++){
       const x=510+k*255
       rect(x,562,248,40,ink)
       label(i===0?shelfNames[k]:i===1?['轮胎','耗材','零件','机油','保养','调校'][k]:'深圳湾公寓',x+124,581,29,235)
-      rect(x,610,248,47,'#fffbea')
-      label(['青梅','椰奶','蜜桃','柠檬','乌龙','海盐'][k],x+124,632,33,161,ink)
     }
     rect(10,565,483,94,lit);rect(15,570,473,84,ink)
     label(action,270,611,62,326)
@@ -313,10 +281,15 @@ function reflections(){
   tex.wrapS=T.RepeatWrapping
   return tex
 }
-function addGlass(front,half,map){
+function addGlass(front,half,map,mart){
   const g=new Batch()
   for(const [a,b,z] of [[-half+.34,-1.48,.43],[-1.25,1.25,.095],[1.48,half-.34,.43]]){
-    g.face([a,.34,z],[b,.34,z],[b,3.25,z],[a,3.25,z],0xffffff,[0,0,2048,2048])
+    // Sample curved reflected sight lines along the longer runs of glazing.
+    const count=mart?(z>.1?10:2):1
+    for(let j=0;j<count;j++){
+      const left=a+(b-a)*j/count,right=a+(b-a)*(j+1)/count
+      g.face([left,.34,z],[right,.34,z],[right,3.25,z],[left,3.25,z],0xffffff,[0,0,2048,2048])
+    }
   }
   const pane=g.build(front,new T.MeshBasicMaterial({map,transparent:true,depthWrite:false,side:T.DoubleSide,
     forceSinglePass:true}),'Reflected street')
@@ -326,10 +299,14 @@ function addGlass(front,half,map){
     const night=weather==='night'||weather==='rain'
     const mat=pane.material
     mat.color.setHex(night?0x91b7e5:weather==='day'?0xcdedff:0xffecde)
-    mat.opacity=(night?.114:.207)+.25*Math.min(1,Math.abs(x/z)*.52)
+    mat.opacity=(night?.114:mart?.257:.207)+(mart?.214:.25)*Math.min(1,Math.abs(x/z)*.52)
     for(let j=0;j<position.count;j++){
       const u=position.getX(j),y=position.getY(j)
-      uv.setXY(j,.5+u*.03+.27*Math.atan2(u-x,z),.479+.149*(y-1.63))
+      if(mart){
+        const dx=u-x,dz=Math.max(.28,z-position.getZ(j))
+        const look=Math.atan2(dx,dz)
+        uv.setXY(j,.54+u*.018+.297*look,.47+(.156+.068/(1+.18*Math.hypot(dx,dz)))*(y-1.63))
+      }else uv.setXY(j,.5+u*.03+.27*Math.atan2(u-x,z),.479+.149*(y-1.63))
     }
     uv.needsUpdate=true
   }
@@ -343,7 +320,7 @@ function storefront(scene,solids,signs,index,reflectionsMap){
   const front=new T.Group()
   front.name=place.name;front.rotation.y=east;front.position.set(wall,0,place.z)
   scene.add(front)
-  const solid=(x,z,w,d)=>solids.push({x:wall+z,z:place.z-x,w:d,d:w})
+  const solid=(x,z,w,d,blocksCamera=false)=>solids.push({x:wall+z,z:place.z-x,w:d,d:w,blocksCamera})
   const shell=new Batch(), lamps=new Batch(), art=new Batch(), glow=new Batch()
   const tile=(x,y,w,h)=>[x,y+664*index,w,h]
   const panel=(x,y,z,w,h,uv)=>{
@@ -354,13 +331,13 @@ function storefront(scene,solids,signs,index,reflectionsMap){
   const timber=garage?0x496276:home?0x824829:0x985633
   const rear=-1.49,glass=.43
   const goods=new Batch(),labels=new Batch()
-  const tag=(x,y,z,w,h,i,subtitle=false)=>{
-    const u=tile(512+i*255,subtitle?611:564,244,subtitle?44:36)
+  const tag=(x,y,z,w,h,i)=>{
+    const u=tile(512+i*255,564,244,36)
     labels.face([x-w/2,y,z],[x+w/2,y,z],[x+w/2,y+h,z],[x-w/2,y+h,z],white,u)
   }
   // The recessed shell leaves a 1.9 m display between street and back wall.
   shell.box(0,2.79,rear-.1,width,5.46,.156,color)
-  solid(0,-depth/2+.22,width,depth+.49)
+  solid(0,-depth/2+.22,width,depth+.49,true)
   shell.box(0,.219,-.53,width,.26,2.07,dark)
   shell.box(0,.341,-.51,width-.12,.025,1.96,brass)
   shell.box(0,4.446,-.541,width,2.01,2.042,dark)
@@ -484,52 +461,14 @@ function storefront(scene,solids,signs,index,reflectionsMap){
         for(let k=0;k<7;k++)shell.box(s*(half+.042),y+k*.063-.18,-2.72,.088,.04,4.55,dark)
       }
       lamps.box(s*(half+.01),3.36,-2.36,.06,.068,4.69,edge)
-    }else{
-      // Window seats sit next to the entry, just as they do in the room.
-      const seat=3.24*s
-      goods.box(seat,.995,-.129,2.931,.078,.689,0xb98857)
-      for(const dx of [-1,1]){
-        const x=seat+.752*dx
-        goods.box(seat+1.282*dx,.649,-.11,.088,.641,.421,0x173839)
-        goods.round(x,.49,-.714,.062,.346,0x25323b)
-        goods.round(x,.71,-.714,.282,.093,trim,12)
-        goods.round(x,1.152,-.09,.074,.224,0xfaf3ca,8,'y',.093)
-        goods.round(x,1.267,-.09,.099,.035,0x463533,8)
-        goods.round(x,2.961,-.301,.014,.625,0x31232a,6)
-        goods.round(x,2.642,-.301,.248,.283,color,12,'y',.091)
-        goods.round(x,2.505,-.301,.224,.045,0xfff2ad,12)
-      }
-      for(let j=0;j<2;j++){
-        const x=s*(6.443+3.357*j),base=0x0d5452
-        goods.box(x,1.084,-.941,3.127,1.479,.385,base)
-        goods.box(x,.458,-.44,3.164,.234,.94,base)
-        for(const sign of [-1,1])goods.box(x+sign*1.578,1.12,-.484,.064,1.531,.951,0x193b42)
-        for(let row=0;row<4;row++){
-          const y=.605+.337*row
-          goods.box(x,y,-.433,3.159,.044,.941,0xd1d2b7)
-          goods.box(x,y,.05,3.159,.057,.027,trim)
-          for(let n=0;n<10;n++){
-            const k=(j+row*2+Math.floor(n/3)+(s<0?1:0))%6
-            const h=.229+.021*((row+j+n*7)%3),a=x-1.382+.307*n
-            const color=[0x8fa95d,0xe0c695,0xb1565e,0xe49a4d,0xa96743,0x516d8e][k]
-            goods.box(a,y+h/2+.025,-.201,.259,h,.301,color)
-            if(row%2)goods.box(a,y+h+.042,-.205,.125,.04,.114,0xe0e0c0)
-            tag(a,y+.128,-.039,.247,.069,k,true)
-            if(n%3===1)goods.box(a,y,.072,.15,.051,.014,white)
-          }
-        }
-        goods.box(x,1.945,-.381,3.159,.068,.893,base)
-        const hanger=s*(5.473+3.356*j)
-        for(const dir of [-1,1])goods.box(hanger+dir*.412,2.946,-.014,.021,.548,.018,dark)
-        tag(hanger,2.351,-.011,1.424,.348,s>0?j+3:j)
-      }
     }
   }
   const detail=new T.Group()
   front.add(detail)
+  if(index===0)fitMart({Batch,detail,shell,goods,lamps,tag})
   goods.build(detail,neon,'Window merchandise')
   labels.build(detail,signs,'Shelf labels')
-  const reflect=addGlass(front,half,reflectionsMap)
+  const reflect=addGlass(front,half,reflectionsMap,index===0)
   // Merge into the city's night-time light and wet pavement reflection pass.
   const lights=scene.userData.shopLights
   if(lights){
@@ -566,25 +505,30 @@ function storefront(scene,solids,signs,index,reflectionsMap){
   }
 }
 
-function resident(scene){
+function resident(scene,atlasSun){
   const root=new T.Group()
   root.visible=false;root.name='Street commissions';scene.add(root)
   const actor=new T.Group();root.add(actor)
+  const cloth=lit.clone();cloth.userData.smoothCPU=true
+  atlasSun?.receive(cloth,.94,.00098)
   const mesh=(parent,geo,x,y,z)=>{
-    const m=new T.Mesh(geo,lit)
+    const m=new T.Mesh(geo,cloth)
     m.position.set(x,y,z);parent.add(m);return m
   }
   const outfits=[1,4,2].map((style,i)=>{
     const [body,face,leg,calf,arm,forearm]=figure(style,true)
     const outfit=new T.Group();actor.add(outfit)
-    const torso=mesh(outfit,body,0,.867,0)
-    const head=mesh(torso,face,0,.555,-.03)
+    const torso=mesh(outfit,i===0?runnerLook.torso():body,0,.867,0)
+    const head=mesh(torso,i===0?runnerLook.head():face,0,i===0?.541:.555,-.03)
     const limbs=[]
     const props=new Batch()
     for(const side of [-1,1]){
-      const shoulder=mesh(torso,arm,side*.211,.434,-.014)
-      const elbow=mesh(shoulder,(side>0&&forearm.userData.opposite)||forearm,0,-.274,0)
-      limbs.push({shoulder,elbow})
+      if(i===0)limbs.push(runnerLook.limb(torso,side,mesh))
+      else {
+        const shoulder=mesh(torso,arm,side*.211,.434,-.014)
+        const elbow=mesh(shoulder,(side>0&&forearm.userData.opposite)||forearm,0,-.274,0)
+        limbs.push({shoulder,elbow})
+      }
       const thigh=mesh(outfit,leg,side*.094,.867,0)
       const shin=mesh(thigh,calf,0,-.397,0)
       thigh.rotation.z=.048*side;thigh.rotation.x=.069+side*.056
@@ -592,23 +536,18 @@ function resident(scene){
       if(i===1)props.box(side*.106,.333,-.154,.016,.274,.012,0x2c2728,-.18*side)
       if(i===2)props.box(side*.098,.322,-.146,.018,.318,.031,0xddad72,.226*side)
     }
-    if(i===0){
-      props.box(0,.113,-.128,.316,.072,.041,0x192138)
-      props.box(.021,.117,-.167,.203,.109,.064,0x324461)
-      props.box(.023,.132,-.204,.191,.014,.006,0x59cacc)
-      props.box(-.047,.114,-.209,.011,.038,.011,0xdfebec,.21)
-    }else if(i===1){
+    if(i===1){
       props.box(0,.219,-.191,.227,.122,.074,0x182437)
       props.box(0,.255,-.231,.209,.019,.01,0xcbd7e8)
       props.round(0,.21,-.251,.058,.06,0x202b34,12,'z')
       props.round(0,.21,-.291,.046,.024,0x487584,12,'z')
       props.round(0,.21,-.305,.033,.013,0x253747,12,'z')
-    }else{
+    }else if(i===2){
       props.box(0,.185,-.157,.277,.276,.051,0x8e553c)
       props.box(0,.23,-.186,.23,.123,.013,0x86513c)
       props.box(0,.181,-.197,.032,.028,.011,0xdeb768)
     }
-    props.build(torso,lit,'Personal effects')
+    if(i!==0)props.build(torso,lit,'Personal effects')
     return {outfit,torso,head,left:limbs[0],right:limbs[1]}
   })
   // The case appears on the extended palm during the return animation.
@@ -617,8 +556,8 @@ function resident(scene){
   received.round(0,.026,0,.064,.009,0xffffff,16)
   received.round(0,.033,0,.054,.005,0x334451)
   for(const s of [-1,1])received.round(s*.023,.037,0,.017,.024,white,9)
-  const caseMesh=received.build(outfits[0].right.elbow,neon,'Returned earbuds')
-  caseMesh.position.set(-.004,-.294,-.085)
+  const caseMesh=received.build(outfits[0].right.hand,lit,'Returned earbuds')
+  caseMesh.position.set(.001,-.078,-.044)
   caseMesh.scale.z=.683
   const badge=new Batch(),mint=0x45ffe6
   badge.box(0,0,0,.724,.724,.06,dark,pi/4)
@@ -675,7 +614,7 @@ function resident(scene){
     root.visible=!!npc && Math.hypot(viewer.x-npc.x,viewer.z-npc.z)<123
     if(!root.visible)return
     const dx=viewer.x-npc.x,dz=viewer.z-npc.z,distance=Math.hypot(dx,dz)
-    const index=npc.x>0?0:npc.x<-180?2:1
+    const index=npc.appearance==='runner'?0:npc.appearance==='driver'?2:1
     root.position.set(npc.x,.074,npc.z)
     const rest=-(npc.heading||0)
     const gaze=handover?Math.atan2(-2.25,-.85):-Math.atan2(dx,-dz)
@@ -696,9 +635,26 @@ function resident(scene){
     left.elbow.rotation.set(.496-.049*idle,.043,.077)
     right.shoulder.rotation.set(-.046+.034*idle+.337*wave+.999*reach-.923*fold,-.217*reach,.137+1.183*wave-.184*reach)
     right.elbow.rotation.set(.295+.007*wave+1.03*reach+.805*fold,-.29*wave,-.047+wave*(1.497+.33*Math.sin(8.7*t))-.283*fold)
-    caseMesh.visible=p>.325
-    caseMesh.rotation.x=-(torso.rotation.x+right.shoulder.rotation.x+right.elbow.rotation.x)
-    caseMesh.scale.setScalar(.92*fade(p,.325,.425));caseMesh.scale.z*=.701
+    if(index===0){
+      const look=fade(p,.22,.45)*(1-fade(p,.75,.96))
+      torso.rotation.x-=.054+.014*Math.sin(t*3.7)
+      torso.rotation.y+=.127-.092*reach
+      torso.rotation.z+=.039-.066*reach
+      torso.position.x=-.015+.011*idle
+      head.rotation.x+=.064-.106*look
+      head.rotation.y+=-.127+.092*reach-.14*look
+      head.rotation.z-=.049
+      runnerLook.animateHead(head,{t,distance,look,nod})
+      left.shoulder.rotation.x-=.19
+      left.elbow.rotation.x+=.359
+      left.hand.rotation.y=-1.09
+      right.hand.rotation.y=1.15*(1-Math.max(wave,reach))
+      right.hand.rotation.x=-.107+(1.17-(torso.rotation.x+right.shoulder.rotation.x+right.elbow.rotation.x))*reach
+      left.bend(0);right.bend(fade(p,.27,.46))
+    }
+    caseMesh.visible=p>.325&&index===0
+    caseMesh.rotation.x=-pi/2
+    caseMesh.scale.setScalar(.86*fade(p,.325,.41));caseMesh.scale.z*=.729
     cast.visible=scene.userData.weather==='day'||scene.userData.weather==='sunset'
     const sun=scene.userData.weather==='day'?.69:1
     cast.position.set(-.943*sun,.023,1.752*sun)
@@ -774,11 +730,11 @@ function missingEarbuds(scene){
   }
 }
 
-export function buildDistrict(scene,solids){
+export function buildDistrict(scene,solids,atlasSun){
   const panels=new T.MeshBasicMaterial({map:artwork(),side:T.DoubleSide})
   const glass=reflections()
   const fronts=places.map((p,i)=>storefront(scene,solids,panels,i,glass))
-  const citizen=resident(scene),earbuds=missingEarbuds(scene)
+  const citizen=resident(scene,atlasSun),earbuds=missingEarbuds(scene)
   return function update(model,t){
     const viewer=model.player
     for(const front of fronts)front(viewer,t)
