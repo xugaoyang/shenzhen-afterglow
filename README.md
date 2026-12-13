@@ -1,6 +1,6 @@
 # 鹏城余晖 · Shenzhen Afterglow
 
-[直接开始游戏](https://shenzhen-afterglow.gaoyang1943.chatgpt.site)（私有试玩，需登录所有者账号）
+[直接开始游戏](https://xugaoyang.github.io/shenzhen-afterglow/) · 手机建议横屏游玩
 
 从滨海大道出发，开一辆橙色跑车沿海岸追赶落日。你可以参加计时挑战、下车逛深圳湾公园，或者去海边拍一张春笋的明信片。
 
