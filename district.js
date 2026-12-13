@@ -68,7 +68,7 @@ function artwork(){
       rect(x-46,50,92,34,'#00645d')
       label(x===367?'热食':x===90?'鲜食':'饮品',x,66,23,76)
     }
-    const x=side?514:62
+    const x=side?535:41
     rect(x,73,193,206,'#fcf4cc')
     rect(x+6,79,181,194,side?'#006959':'#d34930')
     label(side?'冰咖啡':'早餐搭档',x+97,113,39,160)
@@ -142,7 +142,7 @@ function artwork(){
   designs.forEach(({lit,ink,brand,blade,label:action},i)=>{
     c.save();c.translate(0,i*664)
     rect(0,0,2048,663,ink)
-    c.shadowColor=lit;c.shadowBlur=14
+    c.shadowColor=lit;c.shadowBlur=6
     label(places[i].name,768,59,109,i===2?840:650)
     label(brand,768,129,25,735,lit,700)
     c.shadowBlur=0
@@ -164,21 +164,62 @@ function artwork(){
     for(let side=0;side<2;side++){
       c.save();c.translate(side*768,168);c.beginPath();c.rect(0,0,768,384);c.clip()
       ;[miniMart,workshop,lobby][i](side)
-      rect(0,0,768,384,'#15284e38')
-      for(const x of [42,368])line([[x,404],[x+216,-20]],65,'#b6edff20')
-      for(const x of [73,398])line([[x,404],[x+216,-20]],12,'#cdf2ff27')
+      rect(0,0,768,384,i===0?'#1820396b':'#19233733')
       c.restore()
     }
-    rect(1554,168,494,384,'#183849')
-    for(let j=0;j<7;j++){
-      rect(1554+j*77,168,21,384,'#476371')
-      rect(1554+j*77,327,21,225,'#243d4e')
+    // The door is backed by a sight line down the aisle. The foreground
+    // joinery, signage and goods are in 3D in front of this back wall.
+    c.save();c.translate(1554,168);c.beginPath();c.rect(0,0,494,384);c.clip()
+    const poly=(p,col)=>{
+      c.beginPath();p.forEach(([x,y],j)=>j?c.lineTo(x,y):c.moveTo(x,y))
+      c.closePath();c.fillStyle=col;c.fill()
     }
-    for(const x of [1658,1938]){
-      rect(x-77,206,154,13,'#ffeeb6');halo(x,220,123,'#fff6cd8a')
+    rect(0,0,494,384,i===0?'#ddd9bf':i===1?'#344c65':'#efcca2')
+    const van=[247,189], along=(x,y,f)=>[247+(x-247)*f,189+(y-189)*f]
+    for(let j=0;j<6;j++){
+      const f=1-j*.12
+      line([along(179,-10,f),along(179,-10,f-.08)],7*f,'#fffde4')
+      line([along(315,-10,f),along(315,-10,f-.08)],7*f,'#fffde4')
     }
-    rect(1554,363,494,39,ink);rect(1554,358,494,5,lit)
-    for(const x of [1658,1938])label(['欢迎光临','接待中心','住户入口'][i],x,382,22,169)
+    poly([[0,324],van,[494,324],[494,384],[0,384]],['#b6bdb0','#425165','#a38168'][i])
+    for(let k=-6;k<=6;k++)line([[247+k*138,384],van],1,'#343d4833')
+    for(let k=0;k<=7;k++)line([along(-115,384,1-k*.1),along(609,384,1-k*.1)],1,'#343d4844')
+    for(const x of [0,494]){
+      for(let y=79;y<=328;y+=20){
+        const col=i===2?'#a38056':i===1?'#213146':['#5b6c68','#edc976','#997855','#c7ba8f'][y%7%4]
+        poly([[x,y],[x,y+20],van],col)
+        line([[x,y],van],2,'#eee6d3')
+      }
+    }
+    rect(142,106,210,142,i===0?'#eadfb8':i===1?'#182a3d':'#ac7345')
+    rect(142,111,210,36,ink)
+    label(places[i].name,247,130,20,182)
+    rect(153,197,188,51,ink);rect(149,190,196,7,'#fff3d5')
+    rect(212,174,39,16,'#192f39')
+    label(['收银台','接待中心','住户入口'][i],247,220,15,144)
+    if(!i){
+      for(const x of [0,494]){
+        const at=(y,p)=>along(x,y,p)
+        for(let j=0;j<4;j++){
+          const a=185+j*43
+          for(let k=0;k<14;k++){
+            const f=1-k*.04,col=['#c68355','#a3ad66','#8b6a47','#ac7e81','#dcbb79'][Math.floor(k/4+j+1)%5]
+            poly([at(a,f),at(a+40,f),at(a+40,f-.04),at(a,f-.04)],col)
+            line([at(a+10,f-.01),at(a+10,f-.032)],5*f,'#f5ddab')
+          }
+          line([at(a+41,1),at(a+41,.44)],5,'#ffb54c')
+        }
+      }
+    }
+    c.restore()
+    const shelfNames=['鲜食便当','饮品','果茶','咖啡','今日烘焙','人气零食']
+    for(let k=0;k<6;k++){
+      const x=510+k*255
+      rect(x,562,248,40,ink)
+      label(i===0?shelfNames[k]:i===1?['轮胎','耗材','零件','机油','保养','调校'][k]:'深圳湾公寓',x+124,581,29,235)
+      rect(x,610,248,47,'#fffbea')
+      label(['青梅','椰奶','蜜桃','柠檬','乌龙','海盐'][k],x+124,632,33,161,ink)
+    }
     rect(10,565,483,94,lit);rect(15,570,473,84,ink)
     label(action,270,611,62,326)
     line([[58,630],[89,595],[120,630]],11,lit)
@@ -213,6 +254,19 @@ class Batch {
     this.face(e,a,d0,k,col);this.face(b,f,g,c,col)
     this.face(d0,c,g,k,col);this.face(e,f,b,a,col)
   }
+  // A revolved profile, used for merchandise, tyre walls and furnishings.
+  round(x,y,z,r,h,col,n=12,axis='y',rTop=r){
+    const p=(j,s)=>{
+      const a=j*tau/n,rad=s>0?rTop:r,u=rad*Math.cos(a),v=rad*Math.sin(a)
+      return axis==='y'?[x+u,y+h*s,z-v]:[x+u,y+v,z+h*s]
+    }
+    const origin=axis==='y'?[x,y+h*.5,z]:[x,y,z+h*.5]
+    for(let j=0;j<n;j++){
+      const a=p(j,-.5),b=p(j+1,-.5),c=p(j+1,.5),d=p(j,.5)
+      this.face(a,b,c,d,col)
+      if(rTop>0)this.face(d,c,origin,origin,col)
+    }
+  }
   ring(x,y,z,r,w,color,n=40){
     const p=(i,d)=>[x+Math.sin(tau*i/n)*d,y,z+Math.cos(tau*i/n)*d]
     for(let i=0;i<n;i++)this.face(p(i,r-w),p(i,r),p(i+1,r),p(i+1,r-w),color)
@@ -230,7 +284,58 @@ class Batch {
 }
 const lit=new T.MeshLambertMaterial({vertexColors:true,side:T.DoubleSide})
 const neon=new T.MeshBasicMaterial({vertexColors:true,side:T.DoubleSide})
-function storefront(scene,solids,signs,index){
+// A reflection strip is shared by all windows. Reproject its UVs as the
+// observer moves to keep the reflected skyline behind the window surface.
+function reflections(){
+  if(typeof document==='undefined')return null
+  const sheet=document.createElement('canvas')
+  sheet.width=1024;sheet.height=256
+  const c=sheet.getContext('2d')
+  const sky=c.createLinearGradient(0,0,0,256)
+  ;['#729fc8','#aacee2','#fee6bb','#607585','#353d4a'].forEach((col,i)=>sky.addColorStop([0,.31,.55,.57,1][i],col))
+  c.fillStyle=sky;c.fillRect(0,0,1024,256)
+  for(let j=0;j<31;j++){
+    const top=77+33*Math.sin(5*j)+18*Math.sin(j*.9)
+    c.fillStyle='#597287';c.fillRect(j*33,top,29,152-top)
+    c.fillStyle='#a9c5cd'
+    for(let h=top+5;h<144;h+=6)c.fillRect(j*33+2,h,25,2)
+  }
+  c.fillStyle='#d9cdaf';c.fillRect(0,192,1024,2)
+  for(let x=30;x<1024;x+=156){
+    c.fillStyle='#394a49';c.fillRect(x,60,5,115)
+    for(let i=0;i<13;i++){
+      c.save();c.translate(x,60);c.rotate(i*2.4);c.scale(1,.55)
+      c.beginPath();c.moveTo(0,0);c.quadraticCurveTo(12,13,39+i,5)
+      c.quadraticCurveTo(16,3,0,0);c.fill();c.restore()
+    }
+  }
+  const tex=new T.CanvasTexture(sheet);tex.colorSpace=T.SRGBColorSpace
+  tex.wrapS=T.RepeatWrapping
+  return tex
+}
+function addGlass(front,half,map){
+  const g=new Batch()
+  for(const [a,b,z] of [[-half+.34,-1.48,.43],[-1.25,1.25,.095],[1.48,half-.34,.43]]){
+    g.face([a,.34,z],[b,.34,z],[b,3.25,z],[a,3.25,z],0xffffff,[0,0,2048,2048])
+  }
+  const pane=g.build(front,new T.MeshBasicMaterial({map,transparent:true,depthWrite:false,side:T.DoubleSide,
+    forceSinglePass:true}),'Reflected street')
+  const {uv,position}=pane.geometry.attributes
+  return (viewer,weather)=>{
+    const x=front.position.z-viewer.z,z=Math.max(.4,viewer.x-front.position.x)
+    const night=weather==='night'||weather==='rain'
+    const mat=pane.material
+    mat.color.setHex(night?0x91b7e5:weather==='day'?0xcdedff:0xffecde)
+    mat.opacity=(night?.114:.207)+.25*Math.min(1,Math.abs(x/z)*.52)
+    for(let j=0;j<position.count;j++){
+      const u=position.getX(j),y=position.getY(j)
+      uv.setXY(j,.5+u*.03+.27*Math.atan2(u-x,z),.479+.149*(y-1.63))
+    }
+    uv.needsUpdate=true
+  }
+}
+
+function storefront(scene,solids,signs,index,reflectionsMap){
   const place=places[index], style=designs[index]
   const {wall,width,depth,color,edge,trim}=style
   const home=index===2,garage=index===1
@@ -244,78 +349,187 @@ function storefront(scene,solids,signs,index){
   const panel=(x,y,z,w,h,uv)=>{
     art.face([x-w/2,y,z],[x+w/2,y,z],[x+w/2,y+h,z],[x-w/2,y+h,z],0xffffff,uv)
   }
-  const canopy=home?1.19:1.38
-  const brass=home?0xd8af74:0xbbc9d5
-  shell.box(0,2.79,-depth/2,width,5.46,depth,color)
-  solid(0,-depth/2,width,depth+.22)
-  shell.box(0,.211,.058,width,.28,.18,dark)
-  shell.box(0,4.51,.211,width,1.92,.465,dark)
-  panel(0,3.605,.453,width-.14,1.81,tile(2,2,1531,149))
-  shell.box(0,3.414,canopy/2,width,.283,canopy,color)
-  shell.box(0,5.492,.274,width+.05,.085,.74,dark)
-  lamps.box(0,3.516,canopy+.01,width,.037,.04,edge)
-  lamps.box(0,3.348,canopy+.01,width,.081,.04,trim)
-  for(let i=-half+1;i<half;i+=1.96)lamps.box(i,3.268,.797,.57,.043,.093,white)
+  const canopy=home?1.35:1.72
+  const brass=home?0xd8af74:0xafbcc2
+  const timber=garage?0x496276:home?0x824829:0x985633
+  const rear=-1.49,glass=.43
+  const goods=new Batch(),labels=new Batch()
+  const tag=(x,y,z,w,h,i,subtitle=false)=>{
+    const u=tile(512+i*255,subtitle?611:564,244,subtitle?44:36)
+    labels.face([x-w/2,y,z],[x+w/2,y,z],[x+w/2,y+h,z],[x-w/2,y+h,z],white,u)
+  }
+  // The recessed shell leaves a 1.9 m display between street and back wall.
+  shell.box(0,2.79,rear-.1,width,5.46,.156,color)
+  solid(0,-depth/2+.22,width,depth+.49)
+  shell.box(0,.219,-.53,width,.26,2.07,dark)
+  shell.box(0,.341,-.51,width-.12,.025,1.96,brass)
+  shell.box(0,4.446,-.541,width,2.01,2.042,dark)
+  for(const side of [-1,1])shell.box((half-.195)*side,2.81,-.53,.39,5.45,2.04,color)
+  panel(0,3.695,.501,width-.18,1.634,tile(2,2,1531,149))
+  shell.box(0,3.427,.074,width,.28,3.31,timber)
+  shell.box(0,3.32,.025,width,.055,3.267,home?0x4f3424:0x263d45)
+  for(let j=0;j<10;j++){
+    shell.box(0,3.275,.511+.119*j,width,.065,.081,timber)
+  }
+  shell.box(0,3.427,canopy,width,.249,.11,color)
+  shell.box(0,5.462,.303,width+.05,.122,.74,dark)
+  lamps.box(0,3.516,canopy+.064,width,.032,.023,edge)
+  lamps.box(0,3.346,canopy+.064,width,.04,.023,trim)
+  for(let i=-half+1;i<half;i+=1.96){
+    lamps.box(i,3.232,1.107,.38,.032,.103,white)
+    lamps.box(i,3.231,-.83,.14,.053,1.114,white)
+  }
   // A hanging, double-sided blade sign reads from either direction of travel.
   const anchor=home?-3.41:-4.38
-  shell.box(anchor,4.69,1.57,.199,1.226,2.77,dark)
+  shell.box(anchor,4.54,1.76,.18,1.02,2.484,dark)
   for(const side of [-1,1]){
-    const sx=anchor-.11*side,p=(u,y)=>[sx,y,1.57+u*side*1.346]
-    art.face(p(-1,4.12),p(1,4.12),p(1,5.259),p(-1,5.259),0xffffff,tile(1556,2,489,151))
+    const sx=anchor-.101*side,p=(u,y)=>[sx,y,1.76+u*side*1.19]
+    art.face(p(-1,4.071),p(1,4.071),p(1,5.014),p(-1,5.014),0xffffff,tile(1556,2,489,151))
   }
-  lamps.box(anchor,4.69,2.97,.171,1.16,.029,edge)
-  // Recessed entrance doors, illuminated jambs and metal pull handles.
-  panel(0,.13,.037,2.53,3.09,tile(1556,171,489,378))
-  shell.box(0,1.68,.092,.063,3.19,.108,brass)
+  lamps.box(anchor,4.541,3.014,.175,1.007,.031,edge)
+  // Twin sliding doors with a metal track and safety markings.
+  panel(0,.183,rear,2.801,3.108,tile(1556,171,489,378))
+  shell.box(0,1.68,.103,.05,3.197,.08,brass)
+  shell.box(0,3.104,.207,2.78,.238,.29,dark)
+  lamps.box(0,3.088,.359,.22,.031,.01,edge)
+  shell.box(0,.186,.031,2.69,.118,.294,brass)
   for(const s of [-1,1]){
-    shell.box(s*1.37,1.683,.119,.237,3.19,.281,home?0x342332:dark)
-    lamps.box(s*1.32,1.66,.266,.05,3.122,.025,edge)
-    shell.box(s*.156,1.28,.183,.041,.927,.054,brass)
-    for(const y of [.852,1.692])shell.box(s*.156,y,.122,.037,.036,.11,brass)
-    shell.box(s*(half-.203),1.7,.132,.42,3.24,.325,color)
-    lamps.box(s*(half-.326),1.65,.3,.062,3.06,.03,trim)
-    const span=half-1.88, center=s*(1.483+span*.5)
-    panel(center,.34,.02,span,2.91,tile(s===-1?3:770,171,762,378))
-    if(!home){
-      for(const d of [-1,0,1]){
-        const x=center+d*span/4
-        shell.box(x,1.785,.057,.073,2.925,.118,dark)
-      }
-    }else{
-      // Door-side bronze slats, twin lanterns and stylised boxwood planters.
-      for(let n=0;n<9;n++)shell.box(s*(4.51+n*.095),1.67,.168,.051,3.2,.146,brass)
-      for(let n=0;n<2;n++){
-        const x=s*(2.36+1.213*n)
-        shell.box(x,2.86,.37,.026,.735,.026,brass)
-        lamps.box(x,2.432,.37,.231,.287,.224,0xffe6a4)
-        shell.box(x,2.268,.37,.247,.04,.248,brass)
-      }
-      shell.box(3.79*s,.4,.52,2.35,.648,.817,0x6f5842)
-      lamps.box(3.79*s,.681,.52,2.36,.035,.843,0xffb86f)
-      solid(3.79*s,.52,2.35,.826)
-      for(let n=0;n<13;n++){
-        const x=s*(2.766+n*.167)
-        shell.box(x,.894,.55,.355,.422+.19*Math.cos(n*2.64),.494,n%2?0x268571:0x156b54,n*.1-.63)
-      }
+    shell.box(s*1.37,1.683,-.51,.237,3.194,2.063,home?0x342332:dark)
+    lamps.box(s*1.32,1.66,.536,.039,3.122,.025,edge)
+    shell.box(s*.156,1.28,.209,.041,.927,.054,brass)
+    for(const y of [.852,1.692])shell.box(s*.156,y,.158,.037,.036,.11,brass)
+    shell.box(s*.637,1.411,.106,1.208,.123,.02,color)
+    lamps.box(s*.637,1.511,.106,1.208,.019,.02,trim)
+    for(let j=0;j<4;j++){
+      const x=s*(.433+.213*j)
+      lamps.box(x,1.414,.124,.124,.024,.01,white)
     }
-    if(garage){
-      for(let i=0;i<12;i++){
-        const x=s*(1.649+i*.691)
-        shell.box(x,.223,.163,.311,.204,.037,trim,-.55)
+    lamps.box(s*(half-.326),1.72,.523,.051,3.065,.031,trim)
+    const span=half-1.88,center=s*(1.483+span*.5)
+    panel(center,.34,rear,span,2.91,tile(s===-1?3:770,171,762,378))
+    const windowCount=home?2:garage?3:5
+    for(let j=1;j<windowCount;j++){
+      const x=center+span*(j/windowCount-.5)
+      shell.box(x,1.783,glass,.067,2.928,.108,dark)
+      shell.box(x-.024,1.783,glass+.061,.014,2.928,.015,brass)
+    }
+    shell.box(center,2.881,glass,span,.066,.088,dark)
+    shell.box(center,.354,glass,span,.088,.095,dark)
+    if(home){
+      for(let n=0;n<8;n++)shell.box(s*(4.57+n*.102),1.67,.568,.057,3.2,.162,brass)
+      for(let n=0;n<2;n++){
+        const x=s*(2.31+1.217*n)
+        goods.round(x,2.968,-.33,.018,.58,brass)
+        goods.round(x,2.503,-.33,.182,.366,0xffe1a0,14,'y',.106)
+        goods.round(x,2.31,-.33,.18,.033,brass)
       }
+      // Reception desk and lounge beneath the hanging lamps.
+      goods.box(3.193*s,.625,-.633,2.598,.564,.716,0x88583c)
+      goods.box(3.193*s,.941,-.633,2.633,.071,.77,0xf5dbab)
+      if(s===1){
+        goods.box(3.82,1.337,-.633,.748,.456,.061,0x35252a)
+        goods.box(3.82,1.109,-.633,.131,.267,.094,brass)
+      }else{
+        for(let j=0;j<4;j++)goods.box(-2.25-.626*j,1.134,-.929,.605,.43,.197,[0xde995f,0xffdca9,0xc2b29c,0x528887][j],j%2?.04:-.04)
+      }
+      for(const x of [s*2.86,s*4.66]){
+        goods.round(x,.413,.952,.248,.659,0x655041,16,'y',.341)
+        goods.round(x,.74,.952,.378,.069,0xbfa484,16)
+        for(let j=0;j<18;j++){
+          const a=j*2.4,y=1.05+.236*Math.sin(j*3.85)
+          const leaf=(w,h,r)=>[x+Math.cos(a)*r-Math.sin(a)*w,h,.952+Math.sin(a)*r+Math.cos(a)*w]
+          goods.face(leaf(0,.761,0),leaf(-.087,y,.223),leaf(0,y+.074,.42),leaf(.087,y,.222),[0x478055,0x296652,0x87a362][j%3])
+        }
+        solid(x,.952,.704,.704)
+      }
+    }else if(garage){
+      // Roller doors, bench and an alloy-wheel display behind the glazing.
+      for(let j=0;j<4;j++)goods.box(center,2.524+.21*j,.28,span,.205,.132,j%2?0x435967:0x364751)
+      for(let i=0;i<12;i++)lamps.box(s*(1.649+i*.691),.213,.527,.311,.204,.037,trim,-.55)
       for(let n=0;n<3;n++){
         const x=s*(half-1.27),y=.215+n*.293
-        shell.box(x,y,.72,.994,.266,.933,0x121523)
-        shell.box(x,y+.013,.72,1.02,.126,.956,0x323441)
-        shell.box(x,y+.013,1.211,.103,.123,.02,trim)
+        goods.round(x,y,1.04,.473,.277,0x171b26,20)
+        for(const dy of [-.074,0,.074])goods.round(x,y+dy,1.04,.48,.025,0x282d39,20)
+        goods.box(x,y+.013,1.524,.088,.117,.018,trim)
       }
-      solid(s*(half-1.27),.72,1.02,.96)
+      solid(s*(half-1.27),1.04,1.02,.96)
+      for(let j=0;j<3;j++){
+        const x=s*(2.986+j*2.583)
+        if(s>0){
+          goods.box(x,1.134,-.629,2.469,1.565,.614,0x1d2b36)
+          for(const k of [-1,1]){
+            const a=x+k*.566
+            goods.round(a,1.219,-.248,.49,.207,0x121927,16,'z')
+            goods.round(a,1.219,-.122,.366,.071,0xdfe6f1,16,'z')
+            goods.round(a,1.219,-.071,.324,.035,0x121927,16,'z')
+            for(let d=0;d<4+j;d++)
+              goods.box(a,1.219,-.043,.638,.055,.023,j===1?0xf0a451:0xbfd0db,d*pi/(4+j))
+          }
+        }else{
+          goods.box(x,.858,-.668,2.44,.98,.861,0xb34229)
+          for(let r=0;r<3;r++){
+            goods.box(x,.534+r*.301,-.214,2.316,.284,.084,0xd94b35)
+            goods.box(x,.61+r*.301,-.16,1.657,.056,.033,0x39434a)
+          }
+          goods.box(x,1.365,-.668,2.46,.069,.89,0xc1ccd1)
+          for(let n=0;n<5;n++){
+            const b=x-.81+.414*n
+            goods.box(b,1.666,-.591,.313,.513,.28,n%2?0x155883:0xd69833)
+            goods.box(b+.051,1.944,-.59,.12,.067,.15,0x243347)
+          }
+        }
+        tag(x,2.195,-.101,1.212,.234,j+(s>0?3:0))
+      }
       for(const y of [.58,2.81,4.69]){
         for(let k=0;k<7;k++)shell.box(s*(half+.042),y+k*.063-.18,-2.72,.088,.04,4.55,dark)
       }
       lamps.box(s*(half+.01),3.36,-2.36,.06,.068,4.69,edge)
+    }else{
+      // Window seats sit next to the entry, just as they do in the room.
+      const seat=3.24*s
+      goods.box(seat,.995,-.129,2.931,.078,.689,0xb98857)
+      for(const dx of [-1,1]){
+        const x=seat+.752*dx
+        goods.box(seat+1.282*dx,.649,-.11,.088,.641,.421,0x173839)
+        goods.round(x,.49,-.714,.062,.346,0x25323b)
+        goods.round(x,.71,-.714,.282,.093,trim,12)
+        goods.round(x,1.152,-.09,.074,.224,0xfaf3ca,8,'y',.093)
+        goods.round(x,1.267,-.09,.099,.035,0x463533,8)
+        goods.round(x,2.961,-.301,.014,.625,0x31232a,6)
+        goods.round(x,2.642,-.301,.248,.283,color,12,'y',.091)
+        goods.round(x,2.505,-.301,.224,.045,0xfff2ad,12)
+      }
+      for(let j=0;j<2;j++){
+        const x=s*(6.443+3.357*j),base=0x0d5452
+        goods.box(x,1.084,-.941,3.127,1.479,.385,base)
+        goods.box(x,.458,-.44,3.164,.234,.94,base)
+        for(const sign of [-1,1])goods.box(x+sign*1.578,1.12,-.484,.064,1.531,.951,0x193b42)
+        for(let row=0;row<4;row++){
+          const y=.605+.337*row
+          goods.box(x,y,-.433,3.159,.044,.941,0xd1d2b7)
+          goods.box(x,y,.05,3.159,.057,.027,trim)
+          for(let n=0;n<10;n++){
+            const k=(j+row*2+Math.floor(n/3)+(s<0?1:0))%6
+            const h=.229+.021*((row+j+n*7)%3),a=x-1.382+.307*n
+            const color=[0x8fa95d,0xe0c695,0xb1565e,0xe49a4d,0xa96743,0x516d8e][k]
+            goods.box(a,y+h/2+.025,-.201,.259,h,.301,color)
+            if(row%2)goods.box(a,y+h+.042,-.205,.125,.04,.114,0xe0e0c0)
+            tag(a,y+.128,-.039,.247,.069,k,true)
+            if(n%3===1)goods.box(a,y,.072,.15,.051,.014,white)
+          }
+        }
+        goods.box(x,1.945,-.381,3.159,.068,.893,base)
+        const hanger=s*(5.473+3.356*j)
+        for(const dir of [-1,1])goods.box(hanger+dir*.412,2.946,-.014,.021,.548,.018,dark)
+        tag(hanger,2.351,-.011,1.424,.348,s>0?j+3:j)
+      }
     }
   }
+  const detail=new T.Group()
+  front.add(detail)
+  goods.build(detail,neon,'Window merchandise')
+  labels.build(detail,signs,'Shelf labels')
+  const reflect=addGlass(front,half,reflectionsMap)
   // Merge into the city's night-time light and wet pavement reflection pass.
   const lights=scene.userData.shopLights
   if(lights){
@@ -343,7 +557,11 @@ function storefront(scene,solids,signs,index){
   const pulse=glow.build(front,new T.MeshBasicMaterial({vertexColors:true,side:T.DoubleSide,
     transparent:true,depthWrite:false,forceSinglePass:true}),'Threshold')
   return (viewer,t)=>{
-    front.visible=Math.hypot(viewer.x-place.x,viewer.z-place.z)<213
+    const d=Math.hypot(viewer.x-place.x,viewer.z-place.z)
+    front.visible=d<213
+    if(!front.visible)return
+    detail.visible=d<(scene.userData.software?28:62)
+    reflect(viewer,scene.userData.weather)
     pulse.material.opacity=.73+.25*Math.sin(3*t)
   }
 }
@@ -356,47 +574,52 @@ function resident(scene){
     const m=new T.Mesh(geo,lit)
     m.position.set(x,y,z);parent.add(m);return m
   }
-  // The runner, photographer and mechanic have distinct outfits and props.
   const outfits=[1,4,2].map((style,i)=>{
-    const [body,leg,arm]=figure(style)
+    const [body,face,leg,calf,arm,forearm]=figure(style,true)
     const outfit=new T.Group();actor.add(outfit)
-    const torso=mesh(outfit,body,0,.869,0)
-    const left=mesh(torso,arm,-.241,.434,-.014)
-    const right=mesh(torso,arm,.241,.434,-.014)
+    const torso=mesh(outfit,body,0,.867,0)
+    const head=mesh(torso,face,0,.555,-.03)
+    const limbs=[]
     const props=new Batch()
     for(const side of [-1,1]){
-      const foot=mesh(outfit,leg,side*.10,.869,0)
-      foot.rotation.z=side*.041
-      if(i===0){
-        props.box(side*.11,.311,-.166,.029,.34,.019,0xe9fea0,.14*side)
-        props.box(side*.126,.701,.001,.041,.063,.05,0x97ffff)
-      }else if(i===1){
-        props.box(side*.091,.35,-.173,.024,.333,.018,0x172735,.136*side)
-        props.box(side*.131,.199,-.21,.055,.13,.089,0x3d4956)
-      }else{
-        props.box(side*.132,.286,-.145,.092,.456,.037,0xb67b32,.105*side)
-        props.box(side*.094,.677,-.103,.094,.052,.022,0x384351)
-        props.box(side*.123,.741,.001,.028,.067,.124,0x9f9b95)
-      }
+      const shoulder=mesh(torso,arm,side*.211,.434,-.014)
+      const elbow=mesh(shoulder,(side>0&&forearm.userData.opposite)||forearm,0,-.274,0)
+      limbs.push({shoulder,elbow})
+      const thigh=mesh(outfit,leg,side*.094,.867,0)
+      const shin=mesh(thigh,calf,0,-.397,0)
+      thigh.rotation.z=.048*side;thigh.rotation.x=.069+side*.056
+      shin.rotation.x=-.103;shin.rotation.y=side*-.082
+      if(i===1)props.box(side*.106,.333,-.154,.016,.274,.012,0x2c2728,-.18*side)
+      if(i===2)props.box(side*.098,.322,-.146,.018,.318,.031,0xddad72,.226*side)
     }
     if(i===0){
-      props.box(0,.124,-.164,.366,.091,.055,0x192138)
-      props.box(.041,.112,-.191,.231,.126,.093,0x394e68)
-      props.box(.041,.137,-.242,.213,.014,.014,0x3ffbdf)
+      props.box(0,.113,-.128,.316,.072,.041,0x192138)
+      props.box(.021,.117,-.167,.203,.109,.064,0x324461)
+      props.box(.023,.132,-.204,.191,.014,.006,0x59cacc)
+      props.box(-.047,.114,-.209,.011,.038,.011,0xdfebec,.21)
     }else if(i===1){
-      props.box(0,.208,-.211,.264,.16,.084,0x182437)
-      props.box(0,.245,-.233,.193,.047,.062,0xcbd7e8)
-      props.box(0,.191,-.277,.122,.125,.104,0x29354a)
-      props.box(0,.191,-.334,.083,.083,.028,0x548688)
+      props.box(0,.219,-.191,.227,.122,.074,0x182437)
+      props.box(0,.255,-.231,.209,.019,.01,0xcbd7e8)
+      props.round(0,.21,-.251,.058,.06,0x202b34,12,'z')
+      props.round(0,.21,-.291,.046,.024,0x487584,12,'z')
+      props.round(0,.21,-.305,.033,.013,0x253747,12,'z')
     }else{
-      props.box(0,.2,-.172,.34,.273,.052,0x986334)
-      props.box(0,.202,-.201,.217,.119,.024,0xb78449)
-      props.box(0,.69,-.119,.123,.016,.015,dark)
-      props.box(0,.646,-.119,.087,.019,.014,0x746660)
+      props.box(0,.185,-.157,.277,.276,.051,0x8e553c)
+      props.box(0,.23,-.186,.23,.123,.013,0x86513c)
+      props.box(0,.181,-.197,.032,.028,.011,0xdeb768)
     }
     props.build(torso,lit,'Personal effects')
-    return {outfit,torso,left,right}
+    return {outfit,torso,head,left:limbs[0],right:limbs[1]}
   })
+  // The case appears on the extended palm during the return animation.
+  const received=new Batch()
+  received.round(0,0,0,.054,.044,0xd3e4eb,16,'y',.064)
+  received.round(0,.026,0,.064,.009,0xffffff,16)
+  received.round(0,.033,0,.054,.005,0x334451)
+  for(const s of [-1,1])received.round(s*.023,.037,0,.017,.024,white,9)
+  const caseMesh=received.build(outfits[0].right.elbow,neon,'Returned earbuds')
+  caseMesh.position.set(-.004,-.294,-.085)
+  caseMesh.scale.z=.683
   const badge=new Batch(),mint=0x45ffe6
   badge.box(0,0,0,.724,.724,.06,dark,pi/4)
   for(const x of [-1,1])for(const y of [-1,1])
@@ -405,33 +628,90 @@ function resident(scene){
     badge.box(0,.088,side*.043,.108,.345,.025,mint)
     badge.box(0,-.186,side*.043,.111,.098,.025,white)
   }
-  const icon=badge.build(root,neon,'Street request')
-  const floor=new Batch();floor.ring(0,.029,0,.692,.043,mint)
-  floor.build(root,neon,'Meet here')
-  const shadow=new T.Mesh(new T.CircleGeometry(.341,14).rotateX(-east),
-    new T.MeshBasicMaterial({color:0x091123,transparent:true,opacity:.36,depthWrite:false}))
-  shadow.position.set(-.07,.024,.097);root.add(shadow)
-  return function animate(npc,viewer,t){
+  const hintMat=new T.MeshBasicMaterial({vertexColors:true,transparent:true,depthWrite:false})
+  const icon=badge.build(root,hintMat,'Street request')
+  const floor=new Batch();floor.ring(0,.029,0,.642,.029,mint)
+  const circle=floor.build(root,hintMat.clone(),'Meet here')
+  circle.material.side=T.DoubleSide
+  // Two soft occlusion patches attached to the shoes, and a directional
+  // silhouette on the paving, suppressed in the absence of sunlight.
+  function shadow(cast){
+    let map=null
+    if(typeof document!=='undefined'){
+      const sheet=document.createElement('canvas')
+      sheet.width=80;sheet.height=cast?224:80
+      const c=sheet.getContext('2d')
+      if(cast){
+        c.strokeStyle=c.fillStyle='#fff'
+        c.filter='blur(2px)';c.lineCap='round'
+        const stroke=(w,...points)=>{
+          c.lineWidth=w;c.beginPath();c.moveTo(...points[0])
+          for(const p of points.slice(1))c.lineTo(...p)
+          c.stroke()
+        }
+        stroke(36,[40,62],[40,113]);stroke(23,[40,32],[40,48])
+        for(const s of [-1,1]){
+          stroke(13,[40+s*9,112],[40+s*13,207])
+          stroke(10,[40+s*16,58],[40+s*24,92],[40+s*23,119])
+        }
+      }else{
+        const g=c.createRadialGradient(40,40,3,40,40,40)
+        g.addColorStop(0,'white');g.addColorStop(.49,'#ffffffac');g.addColorStop(1,'#ffffff00')
+        c.fillStyle=g;c.fillRect(0,0,80,80)
+      }
+      map=new T.CanvasTexture(sheet)
+    }
+    const geo=new T.PlaneGeometry(cast?.865:.292,cast?4.46:.508).rotateX(-east)
+    return new T.Mesh(geo,new T.MeshBasicMaterial({map,color:0x0c1527,transparent:true,opacity:cast?.28:.66,depthWrite:false}))
+  }
+  const occlusion=shadow(false),cast=shadow(true)
+  root.add(cast)
+  for(const s of [-1,1]){
+    const toe=s<0?occlusion:occlusion.clone()
+    toe.position.set(s*.136,.027,-.065-s*.048);actor.add(toe)
+  }
+  const fade=T.MathUtils.smoothstep
+  return function animate(npc,viewer,t,handover,postcard){
     root.visible=!!npc && Math.hypot(viewer.x-npc.x,viewer.z-npc.z)<123
     if(!root.visible)return
     const dx=viewer.x-npc.x,dz=viewer.z-npc.z,distance=Math.hypot(dx,dz)
     const index=npc.x>0?0:npc.x<-180?2:1
     root.position.set(npc.x,.074,npc.z)
-    actor.rotation.y=distance<11?-Math.atan2(dx,-dz):-(npc.heading||0)
+    const rest=-(npc.heading||0)
+    const gaze=handover?Math.atan2(-2.25,-.85):-Math.atan2(dx,-dz)
+    const offset=Math.atan2(Math.sin(gaze-rest),Math.cos(gaze-rest))
+    const attention=1-fade(distance,7,15)
+    actor.rotation.y=rest+offset*attention
     outfits.forEach(({outfit},i)=>outfit.visible=i===index)
-    const {torso,left,right}=outfits[index]
-    const wave=.5+.5*Math.sin(1.84*t)
-    torso.position.y=.866+.009*Math.sin(t*3.12)
-    torso.rotation.y=.097*Math.sin(2*t)
-    torso.rotation.z=.035*Math.cos(t*2.2)
-    left.rotation.set(.17+.08*Math.sin(t*3.6),0,-.156)
-    right.rotation.set(.21,0,1.94+.535*wave+.36*Math.sin(7*t))
-    icon.position.y=2.706+.085*Math.sin(3*t)
+    const {torso,head,left,right}=outfits[index]
+    const p=handover?.progress||0,reach=fade(p,0,.36),fold=fade(p,.52,.82)
+    const nod=Math.sin(pi*fade(p,.66,.96))
+    const wave=handover?0:fade(distance,2.85,5.4)*(1-fade(distance,10,17))
+    const idle=Math.sin(2*t)
+    torso.position.y=.867+.0035*idle
+    torso.rotation.set(-.128*(reach-fold),.091+.031*idle-.07*wave,.018*Math.sin(t*1.7)-.034*wave)
+    head.rotation.set(.032*idle-.173*(reach-fold)-.194*nod,
+      -.091+(1-attention)*(1-fade(distance,12,23))*T.MathUtils.clamp(offset,-.81,.81),.031*Math.cos(t*1.67))
+    left.shoulder.rotation.set(-.184+.031*idle,.055,-.132)
+    left.elbow.rotation.set(.496-.049*idle,.043,.077)
+    right.shoulder.rotation.set(-.046+.034*idle+.337*wave+.999*reach-.923*fold,-.217*reach,.137+1.183*wave-.184*reach)
+    right.elbow.rotation.set(.295+.007*wave+1.03*reach+.805*fold,-.29*wave,-.047+wave*(1.497+.33*Math.sin(8.7*t))-.283*fold)
+    caseMesh.visible=p>.325
+    caseMesh.rotation.x=-(torso.rotation.x+right.shoulder.rotation.x+right.elbow.rotation.x)
+    caseMesh.scale.setScalar(.92*fade(p,.325,.425));caseMesh.scale.z*=.701
+    cast.visible=scene.userData.weather==='day'||scene.userData.weather==='sunset'
+    const sun=scene.userData.weather==='day'?.69:1
+    cast.position.set(-.943*sun,.023,1.752*sun)
+    cast.rotation.y=pi-.492;cast.scale.z=sun
+    icon.visible=!handover&&!postcard&&distance>3.34
+    circle.visible=!handover&&!postcard&&distance>3.05
+    icon.material.opacity=fade(distance,3.34,6.75)
+    circle.material.opacity=.73*fade(distance,3.05,5.65)
+    icon.position.y=2.329+.061*Math.sin(3*t)
     icon.rotation.y=Math.atan2(dx,dz)
-    icon.scale.setScalar((.84+.05*Math.sin(t*3))*Math.min(2.16,1+Math.max(0,distance-11)*.041))
+    icon.scale.setScalar((.48+.023*Math.sin(t*3))*Math.min(3.4,1+Math.max(0,distance-7)*.095))
   }
 }
-
 // An open charging case, with the two earpieces floating just above their
 // sockets. Baked bevel colours also read clearly in the software renderer.
 function missingEarbuds(scene){
@@ -496,12 +776,13 @@ function missingEarbuds(scene){
 
 export function buildDistrict(scene,solids){
   const panels=new T.MeshBasicMaterial({map:artwork(),side:T.DoubleSide})
-  const fronts=places.map((p,i)=>storefront(scene,solids,panels,i))
+  const glass=reflections()
+  const fronts=places.map((p,i)=>storefront(scene,solids,panels,i,glass))
   const citizen=resident(scene),earbuds=missingEarbuds(scene)
   return function update(model,t){
     const viewer=model.player
     for(const front of fronts)front(viewer,t)
-    citizen(model.eventNpc,viewer,t)
+    citizen(model.handover?.npc||model.eventNpc,viewer,t,model.handover,model.postcard)
     earbuds(model,t)
   }
 }

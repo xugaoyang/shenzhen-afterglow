@@ -1,6 +1,9 @@
 import assert from 'node:assert/strict'
 import {test} from 'node:test'
-import {Scene} from 'three'
+import {Scene,PerspectiveCamera} from 'three'
+import {figure} from './citizens.js'
+import {buildBay} from './bay.js'
+import {vehicleShade} from './waterfront.js'
 import {X,Z,spawn,jobs,tokens,taxiRoutes,clamp,delta,dist,drive,hitsSolid,onRoad,overlaps,route,snap} from './game.js'
 import {begin,chooseRoute,completed,direction,ghostFrame,kitReady,loadCareer,navigation,
   paintLock,recordFrame,score,settle,stars,stress,TRACE_STEP} from './career.js'
@@ -530,4 +533,83 @@ test('Rain increases stopping distance and cornering slip except for the all-ter
      assert.ok(turn(true)>turn(false))
    }
  }
+})
+
+test('Walking and crowd figures share geometry by outfit and keep valid joint meshes',()=>{
+  const triangles=parts=>parts.reduce((n,g)=>n+g.index.count/3,0)
+  for(let style=1;style<=4;style++){
+    const person=figure(style,true,true),crowd=figure(style,false,true)
+    assert.strictEqual(figure(style,true,true),person)
+    assert.equal(person.length,6)
+    assert.equal(crowd.length,3)
+    assert.ok(triangles(crowd)<triangles(person))
+    for(const g of [...person,person[5].userData.opposite,...crowd]){
+      const {position,color,normal}=g.attributes
+      assert.equal(position.count,color.count)
+      assert.equal(position.count,normal.count)
+      assert.ok(position.array.every(Number.isFinite))
+      assert.ok(normal.array.every(Number.isFinite))
+      assert.ok(g.index.array.every(i=>i<position.count))
+    }
+  }
+})
+
+test('The promenade keeps both earphone routes and the concert drop-off open',()=>{
+  const scene=new Scene(),solids=[],update=buildBay(scene,solids)
+  const camera=new PerspectiveCamera()
+  for(const choice of [.25,.75]){
+    const {npc,points:[target]}=encounter(0,()=>choice)
+    for(let x=npc.x;x<target.x;x+=.25)assert.ok(!hitsSolid(x,npc.z,.33,solids))
+    for(let z=Math.min(npc.z,target.z);z<=Math.max(npc.z,target.z);z+=.25)
+      assert.ok(!hitsSolid(target.x,z,.33,solids))
+  }
+  for(const point of taxiRoutes.live)
+    assert.ok(!hitsSolid(point.x,point.z,point.kind==='walk'?.33:1.01,solids))
+  assert.ok(hitsSolid(-60,-120,.33,solids))
+  const bike=scene.getObjectByName('共享单车')
+  camera.position.copy(bike.position)
+  update(0,camera)
+  assert.ok(bike.visible)
+  camera.position.set(-60,2,-120)
+  update(1,camera)
+  assert.ok(!bike.visible)
+  assert.ok(scene.getObjectByName('春茧').visible)
+})
+
+test('A moving car casts a heading-dependent, finite silhouette only in sunlight',()=>{
+  const scene=new Scene(),camera=new PerspectiveCamera(),shade=vehicleShade(scene)
+  const mesh=scene.children[0],car=spawnCar()
+  camera.position.set(car.x,2,car.z)
+  scene.userData.period=1
+  for(const vehicle of [0,1,2]){
+    car.vehicle=vehicle
+    let prev
+    for(let i=0;i<16;i++){
+      car.heading=i*Math.PI/8
+      shade(car,camera,true)
+      assert.ok(mesh.visible)
+      const g=mesh.geometry,n=g.drawRange.count
+      assert.ok(n>=6&&n<=g.index.count&&n%3===0)
+      const pos=g.attributes.position.array.slice(0,n+6)
+      assert.ok(pos.every(Number.isFinite))
+      assert.notDeepEqual(pos,prev)
+      prev=pos
+    }
+  }
+  for(const period of [2,3]){
+    scene.userData.period=period
+    shade(car,camera,false)
+    assert.equal(mesh.visible,false)
+  }
+})
+
+test('An optional shop invitation and postcard survive reloads without changing the wallet',()=>{
+  const previous=citySave({season:2,streetCount:1,credits:420})
+  assert.equal(previous.rainStory,undefined)
+  for(const status of ['helping','unlocked']){
+    const save=reload({...previous,rainStory:status})
+    assert.equal(save.rainStory,status)
+    assert.equal(wallet(save),420)
+  }
+  assert.equal(reload({...previous,rainStory:'invalid'}).rainStory,undefined)
 })

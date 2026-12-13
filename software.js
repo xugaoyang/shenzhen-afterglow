@@ -26,7 +26,7 @@ export function softwareRenderer(canvas){
  const horizon=makeHorizon()
  const near=.105
  let w=0,h=0,fx,im,depth,pixels,ox,oy
- let tex,opacity,add,foggy,lit,city,mat,vr,vg,vb,normals
+ let tex,opacity,cutout,add,foggy,lit,city,mat,vr,vg,vb,normals
  let blocks=new WeakMap(),weather='',period=0,activeScene,useLighting=false
  let fogR=255,fogG=194,fogB=160,fogRate=.0048
  const skyLight=new T.Color(),groundLight=new T.Color(),directLight=new T.Color()
@@ -103,6 +103,8 @@ export function softwareRenderer(canvas){
          const offset=4*(((tu-Math.floor(tu))*tw|0)+tw*((tv-Math.floor(tv))*th|0))
          rr*=map[offset]/255;gg*=map[offset+1]/255;bb*=map[offset+2]/255
          blend*=map[offset+3]/255
+         if(blend<cutout)continue
+         if(cutout>0&&!mat.transparent)blend=1
        }
        rr+=fr;gg+=fg;bb+=fb
        const k=p*4
@@ -145,7 +147,7 @@ export function softwareRenderer(canvas){
    }
    if(lit){
      v1.fromArray(pos,3*a);v2.fromArray(pos,3*b).sub(v1);v3.fromArray(pos,3*c).sub(v1)
-     if(mat.shininess===90&&normals){
+     if(normals&&(mat.shininess===90||mat.userData.smoothCPU||mat.isMeshStandardMaterial)){
        norm.fromArray(normals,3*a).add(v2.fromArray(normals,3*b)).add(v3.fromArray(normals,3*c)).transformDirection(m)
      }else norm.crossVectors(v2,v3).transformDirection(m)
      v1.applyMatrix4(m).sub(eye).normalize().negate()
@@ -178,6 +180,8 @@ export function softwareRenderer(canvas){
  }
  function draw(mesh,camera){
    if(mesh.renderOrder===1000||mesh.name==='Shenzhen Bay • water')return
+   // Frustum reject before generating the per-weather facade cache.
+   if(mesh.frustumCulled&&!mesh.isInstancedMesh&&!frustum.intersectsObject(mesh))return
    const geo=mesh.geometry,attrs=geo.attributes
    mat=mesh.material
    if(!geo.boundingSphere)geo.computeBoundingSphere()
@@ -195,16 +199,17 @@ export function softwareRenderer(canvas){
      flags=new Uint8Array(len)
    }
    tex=texture(city?.texture||mat.map?.image)
+   cutout=mat.alphaTest||0
    add=mat.blending===T.AdditiveBlending
    opacity=mat.isShaderMaterial&&!city ? .19 : Math.min(mat.opacity,1)
    foggy=mat.fog!==false||!!city
-   lit=mat.isMeshLambertMaterial||mat.isMeshPhongMaterial
+   lit=mat.isMeshLambertMaterial||mat.isMeshPhongMaterial||mat.isMeshStandardMaterial
    const instance=mesh.instanceColor?.array,n=mesh.isInstancedMesh?mesh.count:1
    for(let j=0;j<n;j++){
      if(mesh.isInstancedMesh){
        mesh.getMatrixAt(j,local);m.multiplyMatrices(mesh.matrixWorld,local)
      }else m.copy(mesh.matrixWorld)
-     if(mesh.frustumCulled){
+     if(mesh.isInstancedMesh&&mesh.frustumCulled){
        sphere.copy(geo.boundingSphere).applyMatrix4(m)
        if(!frustum.intersectsSphere(sphere))continue
      }
@@ -242,7 +247,7 @@ export function softwareRenderer(canvas){
  }
  const trans=[]
  function render(scene,camera,t,moving){
-   const scale=Math.min(1.25,Math.sqrt((moving?338000:1036800)/(innerWidth*innerHeight)))
+   const scale=Math.min(1,Math.sqrt((moving?245000:806400)/(innerWidth*innerHeight)))
    const width=Math.round(innerWidth*scale),height=Math.round(innerHeight*scale)
    if(w!==width||h!==height){
      w=canvas.width=width;h=canvas.height=height

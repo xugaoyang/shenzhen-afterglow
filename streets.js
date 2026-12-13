@@ -1,3 +1,4 @@
+import {buildGreenery} from './greenery.js'
 import {trafficSignal} from './game.js'
 import {buildNightLights} from './afterdark.js'
 import * as THREE from 'three';
@@ -33,7 +34,6 @@ export function buildStreets(scene, solids) {
     if (!cache.has(hex)) cache.set(hex,new THREE.Color(hex));
     return cache.get(hex);
   }
-  const tint = (hex,level) => color(hex).clone().multiplyScalar(level);
   const batches=[];
   class Batch {
     constructor() { this.p=[]; this.c=[]; this.uv=[]; this.ix=[]; }
@@ -81,7 +81,7 @@ export function buildStreets(scene, solids) {
         ap=p; bp=q;
       }
     }
-    add(name,mat,instances) {
+    add(name,mat,instances,maxDistance=Infinity) {
       if (!this.ix.length) return;
       const g=new THREE.BufferGeometry();
       g.setAttribute('position',new THREE.Float32BufferAttribute(this.p,3));
@@ -103,7 +103,7 @@ export function buildStreets(scene, solids) {
         // Keep the immutable transforms apart from the compact draw buffer.
         m.frustumCulled=false;
         m.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
-        batches.push({mesh:m,bounds,source:m.instanceMatrix.array.slice(),order:instances.map((_,i)=>i)});
+        batches.push({mesh:m,bounds,maxDistSq:maxDistance*maxDistance,source:m.instanceMatrix.array.slice(),order:instances.map((_,i)=>i)});
       } else m=new THREE.Mesh(g,mat);
       m.name=name;
       root.add(m);
@@ -159,12 +159,23 @@ export function buildStreets(scene, solids) {
   }
   aggregate(pavingCtx,[[32,.055],[512,.12]]);
   const lawnCtx=makeCanvas(256,256);
-  lawnCtx.fillStyle='#718b46'; lawnCtx.fillRect(0,0,256,256);
-  aggregate(lawnCtx,[[8,.13],[48,.1],[256,.22]]);
+  lawnCtx.fillStyle='#7b9a4e'; lawnCtx.fillRect(0,0,256,256);
+  aggregate(lawnCtx,[[8,.12],[48,.06],[256,.097]]);
   for(let i=0;i<2800;i++){
     lawnCtx.fillStyle=random()<.5?'#314e2380':'#d4ce5780';
     lawnCtx.fillRect(random()*256,random()*256,1,2);
   }
+  // Thin blades that catch the light, with a private seed so that changing
+  // turf density does not move a tree or alter any existing collision point.
+  const layoutSeed=seed;
+  for (let i=0;i<10900;i++){
+    const x=random()*256,y=random()*256;
+    lawnCtx.strokeStyle=random()<.5?'#314b2024':'#c8ce5b37';
+    lawnCtx.lineWidth=.44+random()*.53;
+    lawnCtx.beginPath();lawnCtx.moveTo(x,y);
+    lawnCtx.lineTo(x+random()*3-1.35,y+.81+random()*2.4);lawnCtx.stroke();
+  }
+  seed=layoutSeed;
   const asphalt=new Batch(), paving=new Batch(), grass=new Batch(), paint=new Batch(), props=new Batch();
   const asphaltMat=basic({map:texture(roadCtx)});
   const skyLight={value:0};
@@ -217,6 +228,28 @@ export function buildStreets(scene, solids) {
   }
   const lampPositions=[], trees=[], palms=[], planters=[], hedges=[];
   const shade=new Batch(), tactile=new Batch();
+  const fittings=new Batch(),drain=makeCanvas(512,256);
+  // Cast-iron grilles at the gutter and round service covers in the road.
+  drain.fillStyle='#4a4950';drain.fillRect(3,3,250,250);
+  drain.strokeStyle='#787a7c';drain.lineWidth=4;drain.strokeRect(10,10,236,236);
+  drain.fillStyle='#1a202a';
+  for(let i=0;i<9;i++)for(const r of [23,136]){
+    drain.fillRect(r,23+i*25,97,13);
+    drain.fillStyle='#6a6a6d';drain.fillRect(r,36+i*25,97,3);drain.fillStyle='#1a202a';
+  }
+  drain.beginPath();drain.arc(384,128,124,0,tau);drain.fill();
+  for (const r of [114,105,84,67,50,38]){
+    drain.strokeStyle=r===114?'#64616a':'#514e53';
+    drain.lineWidth=r===114?13:6;drain.beginPath();drain.arc(384,128,r,0,tau);drain.stroke();
+  }
+  for(let k=0;k<36;k++){
+    const a=k*tau/36;
+    drain.beginPath();drain.moveTo(384+46*cos(a),128+46*sin(a));
+    drain.lineTo(384+105*cos(a),128+105*sin(a));drain.lineWidth=3.6;drain.stroke();
+  }
+  drain.fillStyle='#9a8f7e';drain.textAlign='center';drain.textBaseline='middle';
+  drain.font='bold 29px sans-serif';drain.fillText('雨水',384,128);
+
   function shadowLine(x,z,tx,tz,w) {
     const radius=w*.5/Math.hypot(tx-x,tz-z),dx=(tz-z)*radius,dz=(x-tx)*radius;
     shade.quad([x+dx,.092,z+dz],[tx+dx,.092,tz+dz],[tx-dx,.092,tz-dz],[x-dx,.092,z-dz],0x252339);
@@ -240,6 +273,13 @@ export function buildStreets(scene, solids) {
         for(const t of [34.8,-7]) laneArrow(p,sign*center,t*sign,sign,center<3&&edge*sign!==1,turn);
       }
       p.block(9.57*sign,.025,0,.14,.13,101,curbCol);
+      for(const t of [-38,-12,14,38]){
+        const s=9.335*sign,pt=(dx,dz)=>p.point(s+dx,.012,t+dz);
+        fittings.quad(pt(-.14,-.43),pt(.14,-.43),pt(.14,.43),pt(-.14,.43),0xffffff,.498,.999,.001,.001);
+      }
+      const hatch=(dx,dz)=>p.point(sign*5.58+dx,.012,sign*23+dz);
+      fittings.quad(hatch(-.4,-.4),hatch(.4,-.4),hatch(.4,.4),hatch(-.4,.4),0xffffff,1,1,.5,0);
+
       const [mx,,mz]=p.point(13.26*sign,0,0);
       tactile.plane(mx,.08,mz,rot?101:.42,rot?.42:101,0xffffff,1,230,rot);
       // Yellow-black warning strips near junction corners.
@@ -294,6 +334,7 @@ export function buildStreets(scene, solids) {
   props.box(9.59,.04,0,.18,.16,619,curbCol);
   paint.plane(9.05,.009,0,.12,619,stripe);
   asphalt.add('Asphalt',asphaltMat);
+  const drains=fittings.add('Storm drains',basic({map:texture(drain,false),alphaTest:.45,polygonOffset:true,polygonOffsetFactor:-1,polygonOffsetUnits:-1}));
   const footpaths=paving.add('Granite footpaths',basic({map:texture(pavingCtx)}));
   const roadPaint=paint.add('Lane guidance',basic({polygonOffset:true,polygonOffsetFactor:-1,polygonOffsetUnits:-1}));
 
@@ -308,17 +349,18 @@ export function buildStreets(scene, solids) {
 
   // Long narrow waterfront gardens are broken by paths to the sea.
   const breaks = [-325,-276,-240,-216,-180,-120,-60,0,60,120,180,240,300,325];
-  const seats=[];
+  const seats=[],verges=[];
   for(let i=1;i<breaks.length;i++) {
     const a=breaks[i-1]+5, b=breaks[i]-5, mid=(a+b)/2;
     lawn(19.37,mid,8.7,b-a);
+    for(let f=a+2.43;f<b-2.4;f+=5)verges.push([19.37,.085,f,1,verges.length%2?PI:0]);
     props.box(15.08,.09,mid,.16,.14,b-a,0xd6c2a6);
     props.box(23.64,.09,mid,.16,.14,b-a,0xd6c2a6);
     for(let z=a+3;z<b-1;z+=15) {
-      const palmAt=[21+random()*1.1,.07,z,.69+random()*.24,random()*tau];
+      const palmAt=[21+random()*1.1,.07,z===158?z+5:z,.69+random()*.24,random()*tau];
       if (Math.abs(z-113)>2) {
         palms.push(palmAt);
-        postAt(palmAt[0],z,.2);
+        postAt(palmAt[0],palmAt[2],.2);
       }
       hedges.push([16.35,.07,z,.8+random()*.27,0]);
     }
@@ -346,120 +388,88 @@ export function buildStreets(scene, solids) {
   for(let n=0;n<3;n++) seat.box(-.03*n,.625+n*.14,0,.068,.122,2.36,0xbf7957);
   for(const end of [-.94,.94]){
     seat.box(.32,.24,end,.47,.43,.095,dark);
+    seat.rod([.47,.47,end],[.46,.685,end],.029,.031,metal,6);
+    seat.rod([.46,.685,end],[.413,.726,end],.031,.029,metal,6);
+    seat.rod([.413,.726,end],[.007,.726,end],.029,.029,metal,6);
+    for(let j=0;j<5;j++)seat.box(.08+j*.129,.487,end,.018,.01,.018,metal);
+    seat.box(.32,.102,end,.51,.057,.176,metal);
     seat.box(-.026,.64,end,.074,.65,.09,dark);
   }
   for (const [x,,z] of seats) shadowLine(x+.21,z,x-.44,z+1.24,2.19);
-  for (const [x,,z,scale] of hedges) shade.plane(x-.48,.098,z+.79,2.0*scale,7.3*scale,0x324835);
-  seat.add('Waterfront seating',lit(),seats);
+
+  seat.add('Waterfront seating',lit(),seats,114);
   const planter=new Batch();
   planter.plane(0,.016,0,1.57,3.85,0xcac4bb);
   planter.plane(0,.022,0,1.38,3.64,0x564b42);
   planter.add('Tree wells',lit(),planters);
-  // Triangular facets for leafy subtropical street trees and bougainvillea.
-  function leafy(batch,x,y,z,rx,ry,rz,base,n=7) {
-    const ring=[],upper=[];
-    for (let i=0;i<n;i++) {
-      const t=i*tau/n;
-      ring.push([x+rx*cos(t),y-ry*(.1+random()*.45),z+rz*sin(t)]);
-      upper.push([x+.79*rx*cos(t+.35),y+ry*(.26+random()*.46),z+.79*rz*sin(t+.35)]);
-    }
-    const high=[x,y+ry,z], low=[x,y-ry,z];
-    for (let i=0;i<n;i++) {
-      const j=(i+1)%n;
-      batch.tri(high,upper[j],upper[i],tint(base,1.16+random()*.3));
-      batch.quad(upper[i],upper[j],ring[j],ring[i],tint(base,.81+random()*.36));
-      batch.tri(low,ring[i],ring[j],tint(base,.58+random()*.28));
-    }
-  }
-  const tree=new Batch();
-  tree.rod([0,0,0],[.07,4.55,0],.225,.105,0x775547,5);
-  for(let i=0;i<3;i++){
-    const x=cos(i*2.1), z=sin(i*2.1);
-    tree.rod([0,2.12,0],[1.36*x,3.97,1.36*z],.134,.057,0x735547,4);
-    leafy(tree,x*1.28,4.41+.27*i,1.28*z,1.75,1.51,1.85,[0x537c46,0x597c3f,0x699246][i],6);
-  }
-  leafy(tree,0,5.9,0,2.34,1.67,2.29,0x6e9446);
-  tree.add('Banyans',lit(),trees);
-  const hedge=new Batch();
-  for(let i=-2;i<=2;i++) {
-    leafy(hedge,random()*.64,.51,i*1.54,1.28,.68,1.47,0x789044,6);
-    if(i%2===0) leafy(hedge,random()*.49,.94,i*1.54,.86,.43,.95,0xde5477,5);
-  }
-  hedge.add('Bougainvillea',lit(),hedges);
-
-  // A palm has drooping folded leaves and gaps between pairs of leaflets.
-  const palm=new Batch();
-  const palmPt=h=>[.55*(h/8)**2,h,.22*sin(h/3)];
-  for(let j=0;j<8;j++) {
-    const h=j*.975,r=.24-.012*j;
-    palm.rod(palmPt(h),palmPt(h+.975),r,r-.017,j%2?0x98785d:0x9f8063,6);
-  }
-  palm.rod(palmPt(6.98),palmPt(7.89),.18,.338,0x6b673c,7);
-  for(let leaf=0;leaf<14;leaf++){
-    const theta=leaf*2.4, reach=2.4+random()*1.27;
-    const height=leaf<8?1.55:3.35;
-    const drop=leaf<8?2.75:2.65;
-    const base=[0x44734c,0x48704b,0x597e49,0x699548,0x487e52,0x75984d][leaf%6];
-    const pt=(t,side,cut=1)=>{
-      const width=.485*Math.pow(Math.max(0,sin(t*PI)),.6)*side*cut;
-      return [.54+cos(theta)*t*reach-sin(theta)*width,
-        7.8+height*t-drop*t*t-Math.abs(width)*.61,
-        .1+sin(theta)*t*reach+cos(theta)*width];
-    };
-    for(let j=0;j<6;j++){
-      const a=j/6,b=(j+1)/6;
-      for(const side of [-1,1]) {
-        const start=pt(a,0),end=pt(b,0);
-        const outer=pt(Math.min(1,a+.075),side,j===0?.35:.82);
-        const tip=pt(Math.min(1,b+.04),side);
-        const shade=tint(base,(side===1?1.18:.88)*(.82+.39*random()));
-        palm.quad(start,outer,tip,end,shade);
-      }
-    }
-  }
-  palm.add('Palms',lit({side:THREE.DoubleSide}),palms);
-  // Contact shadows are baked in plan view. Offset their silhouettes to
-  // match the setting sun without rendering a scene-wide shadow map.
+  const updateGarden=buildGreenery({Batch,makeCanvas,texture,trees,palms,hedges,planters,verges,software:scene.userData.software});
+  // Project the silhouettes farther at sunset. Switching daylight only
+  // touches these two buffers, not the individual trees or shadow textures.
+  const treeShadows=[];
+  const swayTime={value:0};
   function shadowTexture(isPalm) {
     const ctx=makeCanvas(512,512);
     ctx.fillStyle='#18182d'; ctx.strokeStyle='#18182d';
     ctx.translate(256,256);
     if(isPalm) {
       ctx.beginPath();ctx.arc(0,0,24,0,tau);ctx.fill();
-      for(let i=0;i<16;i++){
+      for(let i=0;i<18;i++){
         ctx.rotate(2.4);
         const r=128+random()*104;
         ctx.lineWidth=4;
         ctx.beginPath();ctx.moveTo(0,0);ctx.lineTo(r,0);ctx.stroke();
-        for(let j=0;j<17;j++) {
-          const a=j/17, w=sin(a*PI)*34;
+        for(let j=0;j<31;j++) {
+          const a=j/31, w=sin(a*PI)**.69*(27+random()*9);
           for (const side of [-1,1]) {
-            ctx.beginPath();ctx.moveTo(r*a,0);ctx.lineTo(r*a+24,side*w);
-            ctx.lineTo(r*a+11,0);ctx.fill();
+            ctx.beginPath();ctx.moveTo(r*a,0);ctx.lineTo(r*a+w*.76,side*w);
+            ctx.lineTo(r*a+7,0);ctx.fill();
           }
         }
       }
     } else {
-      for(let i=0;i<196;i++){
-        const t=random()*tau,r=random()*185;
-        ctx.beginPath();ctx.arc(r*cos(t),r*sin(t),20+random()*33,0,tau);ctx.fill();
+      for(let i=0;i<65;i++){
+        const t=random()*tau,r=Math.sqrt(random())*191,x=r*cos(t),y=r*sin(t);
+        ctx.lineWidth=5;ctx.beginPath();ctx.moveTo(0,0);ctx.lineTo(x,y);ctx.stroke();
+        for(let j=0;j<51;j++){
+          const a=random()*tau,d=random()*50;
+          ctx.beginPath();ctx.ellipse(x+d*cos(a),y+d*sin(a),5+random()*9,3+random()*6,a,0,tau);ctx.fill();
+        }
       }
     }
     return texture(ctx,false);
   }
   function castShadows(instances,isPalm) {
     const crowns=new Batch(), trunks=new Batch();
+    const opts={transparent:true,opacity:.37,depthWrite:false,side:THREE.DoubleSide,forceSinglePass:true};
+    const surface=basic({...opts,map:shadowTexture(isPalm)});
+    surface.onBeforeCompile=shader=>{
+      shader.uniforms.swayTime=swayTime;
+      shader.vertexShader='uniform float swayTime;\n'+shader.vertexShader.replace('#include <begin_vertex>',`
+        #include <begin_vertex>
+        transformed.x += .044*sin(swayTime*1.9+position.z*.59);
+        transformed.z += .038*cos(swayTime*1.3+position.x*.8);`);
+    };
     for(const [x,,z,scale] of instances){
       const dx=-.47*scale,dz=.88*scale,l=isPalm?13.3:8.5;
-      const y=.093;
-      const p=(a,b)=>[x+dx*a+dz*b,y,z+dz*a-dx*b];
+      const p=(a,b)=>[x+dx*a+dz*b,.093,z+dz*a-dx*b];
       const w=isPalm?4.5:3.79;
       crowns.quad(p(l+w*1.7,-w),p(l+w*1.7,w),p(l-w*1.7,w),p(l-w*1.7,-w),0xffffff);
       trunks.quad(p(0,-.22),p(0,.22),p(l,.12),p(l,-.12),0x262438);
     }
-    const opts={transparent:true,opacity:.38,depthWrite:false,side:THREE.DoubleSide,forceSinglePass:true};
-    crowns.add('Leaf shadows',basic({...opts,map:shadowTexture(isPalm)}));
-    trunks.add('Trunk shadows',basic(opts));
+    const crown=crowns.add('Leaf shadows',surface),trunk=trunks.add('Trunk shadows',basic(opts));
+    for(const m of [crown,trunk]){
+      const pos=m.geometry.attributes.position;
+      const sunset=pos.array.slice(),day=sunset.slice();
+      for(let i=0;i<instances.length;i++){
+        const [x,,z]=instances[i];
+        for(let k=0;k<4;k++){
+          const j=i*12+k*3,a=(day[j]-x)*(-.47)+(day[j+2]-z)*.88;
+          day[j]+=a*.47*.39;day[j+2]-=a*.88*.39;
+        }
+      }
+      treeShadows.push(noon=>{pos.array.set(noon?day:sunset);pos.needsUpdate=true});
+      m.frustumCulled=false;
+    }
   }
   castShadows(trees,false); castShadows(palms,true);
   const pier=new Batch(),rails=[];
@@ -614,9 +624,11 @@ export function buildStreets(scene, solids) {
     roadPaint.material.color.setHex(rain?0x91b0cf:dark?0xa1a8db:0xffffff);
     footpaths.material.color.setHex(rain?0x384e67:dark?0x454e72:0xffffff);
     tactileTiles.material.color.copy(footpaths.material.color);
-    lawns.material.color.setHex(dark?0x395b80:0xffffff);
+    drains.material.color.copy(roadPaint.material.color);
+    lawns.material.color.setHex(dark?0x395b80:day?0xfafffa:0xe5c8af);
     leds.material.color.setHex(day?0x9a9ba9:0xffffff);
     for(const shadow of shadows)shadow.visible=!dark;
+    if(!dark)for(const apply of treeShadows)apply(day);
   }
 
   // A single instanced mesh spans the entire district. Cull each instance
@@ -624,16 +636,19 @@ export function buildStreets(scene, solids) {
   const frustum=new THREE.Frustum(), projectionView=new THREE.Matrix4();
   return function updateStreets(camera,t=0) {
     lighting(scene.userData.weather||'sunset');
+    updateGarden(weather,t);
+    swayTime.value=t;
     camera.updateMatrixWorld();
     projectionView.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse);
     frustum.setFromProjectionMatrix(projectionView);
     for(const p of phases)p.state=trafficSignal(p.x,p.z,t,p.axis);
     nightLights(camera,weather==='night'||weather==='rain');
-    for(const {mesh,bounds,source,order,signal} of batches) {
+    for(const {mesh,bounds,source,order,signal,maxDistSq} of batches) {
       let n=0,changed=false;
       const out=mesh.instanceMatrix.array;
       for(let i=0;i<bounds.length;i++) {
-        if((signal&&phases[i].state!==signal)||!frustum.intersectsSphere(bounds[i])) continue;
+        if((signal&&phases[i].state!==signal)||!frustum.intersectsSphere(bounds[i])||
+          bounds[i].center.distanceToSquared(camera.position)>maxDistSq) continue;
         if(order[n]!==i) {
           changed=true;
           for(let k=0;k<16;k++) out[n*16+k]=source[i*16+k];

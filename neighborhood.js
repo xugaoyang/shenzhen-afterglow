@@ -16,6 +16,7 @@ export function restoreCity(s){
  if(!Number.isFinite(s.spent)||s.spent<0)s.spent=0
  if(!weatherOrder.includes(s.weather))s.weather='sunset'
  s.streetCount=s.streetCount||0
+ if(!['helping','unlocked'].includes(s.rainStory))delete s.rainStory
  if(!Array.isArray(s.visits))s.visits=[]
  return s
 }

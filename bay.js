@@ -1,4 +1,7 @@
+import {parkFurniture} from './waterfront.js'
+import {buildCocoon} from './cocoon.js'
 import * as THREE from 'three';
+import {swellTile,waterFragment} from './tide.js';
 
 const TAU = Math.PI * 2;
 const { sin, cos, PI, max, min, abs } = Math;
@@ -56,8 +59,15 @@ function batch() {
 
 function water(scene) {
   const clock = {value:0};
+  const waves=new THREE.DataTexture(swellTile(),256,256);
+  waves.wrapS=waves.wrapT=THREE.RepeatWrapping;
+  waves.magFilter=THREE.LinearFilter;
+  waves.minFilter=THREE.LinearMipMapLinearFilter;
+  waves.generateMipmaps=true;
+  waves.anisotropy=2;
+  waves.needsUpdate=true;
   const material = new THREE.ShaderMaterial({
-    uniforms:{clock},
+    uniforms:{clock,waves:{value:waves},bayPeriod:{value:0}},
     vertexShader:`
       varying vec3 world;
       void main() {
@@ -66,56 +76,7 @@ function water(scene) {
         gl_Position = projectionMatrix * viewMatrix * p;
       }
     `,
-    fragmentShader:`
-      varying vec3 world;
-      uniform float clock;
-      float hash(vec2 p) {
-        vec3 q = fract(vec3(p.xyx) * vec3(.1031,.11369,.13787));
-        q += dot(q, q.yzx + 19.19);
-        return fract((q.x + q.y) * q.z);
-      }
-      float noise(vec2 p) {
-        vec2 i = floor(p), f = fract(p);
-        f = f*f*(3.-2.*f);
-        return mix(mix(hash(i),hash(i+vec2(1.,0.)),f.x),
-                   mix(hash(i+vec2(0.,1.)),hash(i+vec2(1.,1.)),f.x),f.y);
-      }
-      void main() {
-        vec3 delta = world-cameraPosition;
-        float dist = length(delta);
-        vec2 view = normalize(delta.xz+vec2(.001));
-        vec2 sun = normalize(vec2(.47,-.88));
-        float light = max(dot(sun,view),0.);
-        vec2 p = vec2(dot(world.xz,vec2(-sun.y,sun.x)),dot(world.xz,sun));
-        // Reduce ripple frequency at grazing angles to keep the highlights stable.
-        vec2 uv = p * vec2(.26,1.8);
-        float swell = noise(uv*.33 + vec2(.07,-.31)*clock);
-        vec2 small = uv + vec2(.24,.72)*clock + vec2(1.8,2.5)*swell;
-        float detail = 1.-smoothstep(.6,4.,length(fwidth(small)));
-        float ripple = mix(swell, noise(small), .65*detail);
-        float n = ripple-.5;
-        float facing = dot(view,vec2(-sun.y,sun.x)) + n*.14;
-        float amber = exp(-6.*facing*facing)*light;
-        float shine = exp(-125.*facing*facing)*light;
-        float foam = smoothstep(.62,.86,ripple);
-        float distanceTint = smoothstep(.0,1.,dist/420.);
-        vec3 rgb = mix(vec3(.075,.37,.46), vec3(.58,.61,.75),sqrt(distanceTint));
-        rgb += n * vec3(.22,.24,.22) + .09*foam;
-        rgb = mix(rgb,vec3(.98,.57,.51), amber*(.22+.39*distanceTint+.37*n));
-        rgb = mix(rgb,vec3(1.,.74,.47),shine*(.4+.45*ripple));
-        rgb += vec3(1.,.81,.52)*smoothstep(.26,.45,n+.34*shine+.11*amber)
-               *(.3+.93*shine)*(.28+.72*detail);
-        // Dark water under the viaduct and glints at the stone seawall.
-        float bridge = abs(world.z+355.+.13*(world.x-34.)-n*3.);
-        rgb *= .80+.20*smoothstep(5.,13.,bridge);
-        float coast = world.x-34.+n*.8;
-        rgb *= .68+.32*smoothstep(.0,2.,coast);
-        rgb += vec3(.42,.58,.58)*(1.-smoothstep(.0,.6,coast))*foam;
-        rgb = mix(rgb,vec3(.97,.72,.66),smoothstep(300.,1450.,dist));
-        gl_FragColor = vec4(pow(clamp(rgb,0.,1.),vec3(2.2)),1.);
-        #include <colorspace_fragment>
-      }
-    `
+    fragmentShader:waterFragment
   });
   const plane = new THREE.Mesh(new THREE.PlaneGeometry(4500,9000),material);
   plane.rotation.x = -PI/2;
@@ -125,42 +86,100 @@ function water(scene) {
   return clock;
 }
 
-function horizon(scene, rand) {
-  const land = batch();
-  // Several distinct ridgelines. The colors include aerial perspective.
-  function polar(a, r, y) { return [34+r*sin(a),y,-r*cos(a)]; }
-  const coast = [
-    [1450,159,0xd996a3,0xffc6a1],
-    [1070,105,0x9e83a8,0xe3a3a4],
-    [825,70,0x746f96,0xb693a4]
-  ];
-  coast.forEach(([radius, peak, upper, lower], k) => {
-    let last;
-    for (let i=-27; i<=297; i++) {
-      const a = i*PI/270, t = a+2.1*k;
-      const r = radius + 24*sin(t*14) + 14*cos(t*23);
-      const fade = min(1, (i+27)/27, (297-i)/27);
-      const h = fade*peak*max(.08,.64 + .23*sin(10*t)+.16*sin(23*t)+.09*sin(49*t)+.09*rand());
-      const pts = [polar(a,r-72,-3),polar(a,r,h)];
-      if (last) {
-        const warm = Math.exp(-((a-.57)**2)*11);
-        const tint = mix(upper,0xffb088,warm*.38+rand()*.04);
-        land.quad(last[0],pts[0],pts[1],last[1],lower,tint);
-      }
-      last = pts;
+// The relief is baked at a much finer resolution than the silhouettes would
+// permit with triangles. Three curved strips sit at different distances, so
+// the nearer foothills occlude more distant peaks as the player travels.
+function ridgeline(scene,layer,radius,peak,rand){
+  const steps=108, pos=[],uv=[],width=3072,height=136;
+  let map;
+  if(typeof document!=='undefined'){
+    const canvas=document.createElement('canvas');
+    canvas.width=width;canvas.height=height;
+    const ctx=canvas.getContext('2d'), image=ctx.createImageData(width,height), pixels=image.data;
+    const field=new Float32Array(width+1);
+    for(let i=0;i<field.length;i++)field[i]=rand()-.5;
+    function noise(x){
+      const k=Math.floor(x),f=x-k;
+      return lerp(field[k%width],field[(k+1)%width],f*f*(3-2*f));
     }
-  });
+    const line=new Float32Array(width);
+    for(let i=0;i<width;i++){
+      const a=PI*(1.2*i/width-.1), t=a+2.1*layer;
+      const edge=min(1,i/180,(width-1-i)/180);
+      const mass=.56+.21*sin(10*t)+.155*sin(23*t)+.07*sin(49*t);
+      const detail=.11*noise(i/21)+.074*noise(i/9)+.035*noise(i/3)+.021*field[i];
+      line[i]=edge*max(.09,min(.995,mass+detail));
+    }
+    // Windward folds, soft ridges, low coastal haze and treeline texture.
+    for(let y=0;y<height;y++){
+      const h=1-(y+.5)/height;
+      for(let i=0;i<width;i++){
+        if(h>line[i])continue;
+        const x=i+23*(1-h)+5*noise(i/37+h*.8);
+        const valley=abs(noise(x/44)+.45*noise(x/12)+.21*noise(x/6));
+        const rib=.52*noise(x/13)+.33*noise(x/6)+.15*noise(x/2);
+        const light=valley*.26+rib*.28+rand()*.045;
+        const front=1-h/max(.025,line[i]);
+        const tone=min(255,163+104*light+49*front**1.8+20*(1-h));
+        const offset=(y*width+i)*4;
+        pixels[offset]=tone+front*9;
+        pixels[offset+1]=tone+front*5;
+        pixels[offset+2]=tone+10;
+        pixels[offset+3]=255;
+      }
+    }
+    ctx.putImageData(image,0,0);
+    map=new THREE.CanvasTexture(canvas);
+    map.colorSpace=THREE.SRGBColorSpace;
+  }
+  const angle=i=>PI*(1.2*i/steps-.1);
+  function point(i,v){
+    const a=angle(i),r=radius+18*sin(a*11)+14*cos(a*18);
+    const h=map?peak:peak*(.52+.22*cos(a*11)+.12*sin(a*23));
+    pos.push(34+r*sin(a),v?h:-4,-r*cos(a));
+    uv.push(i/steps,.005+v*.99);
+  }
+  for(let i=0;i<steps;i++){
+    point(i,0);point(i+1,0);point(i+1,1);
+    point(i,0);point(i+1,1);point(i,1);
+  }
+  const geo=new THREE.BufferGeometry();
+  geo.setAttribute('position',new THREE.Float32BufferAttribute(pos,3));
+  geo.setAttribute('uv',new THREE.Float32BufferAttribute(uv,2));
+  const mat=new THREE.MeshBasicMaterial({fog:false,side:THREE.DoubleSide,alphaTest:.38,map:map||null});
+  const object=new THREE.Mesh(geo,mat);
+  object.name='Bay ridge '+layer;
+  scene.add(object);
+}
 
-  // A narrow strip of distant buildings, interrupted by the hills.
-  for (const [start, count, rad] of [[.08,22,705],[.76,16,660],[1.18,25,704],[1.94,31,673],[2.68,20,688]]) {
-    for (let i=0; i<count; i++) {
-      const [x,,z] = polar(start+i*.011,rad+rand()*42,0);
-      const height = 5 + (8 + 47*rand()**2)*sin(i*PI/count);
-      const w = 6+rand()*12, color = mix(0x635e84,0xc68f9a,rand()*.72);
-      land.block(x,-2,z,w,height,w,0xb396a3,color);
-      if (height>22) {
-        land.block(x-w*.43,1,z,w*.15,height-3,w*1.025,0xd99c90,0xf6b28e);
-        land.block(x,height-2,z,w*.55,2.3,w*.6,color);
+function horizon(scene,rand){
+  ridgeline(scene,0,1380,173,rand);
+  ridgeline(scene,1,1040,113,rand);
+  ridgeline(scene,2,823,76,rand);
+  const land=batch();
+  function polar(a,r){return [34+r*sin(a),-r*cos(a)]}
+  // Continuous narrow shoreline in front of the hills, with clusters of
+  // high-rises, glass curtain walls, roofs and smaller outlying buildings.
+  for(let i=-20;i<224;i++){
+    const a=i*PI/204,b=(i+1)*PI/204;
+    const point=(v,h)=>[34+622*sin(v),h,-622*cos(v)];
+    land.quad(point(a,-3),point(b,-3),point(b,2+rand()*1.5),point(a,2+rand()*1.5),0x7d8fa0,0x8a929c);
+  }
+  for(const [start,count,rad] of [[.11,23,711],[.75,22,654],[1.1,36,730],[1.82,51,708],[2.68,25,695]]){
+    for(let i=0;i<count;i++){
+      const [x,z]=polar(start+i*.012,rad+rand()*44);
+      const h=7+(12+49*rand()**2)*sin(i*PI/count);
+      const w=5+rand()*10,d=w*(.72+rand()*.57);
+      const tint=mix(0x667d99,0xc9c7bf,rand()*.84);
+      land.block(x,-2,z,w,h,d,0x8091a7,tint);
+      const face=z>0?-1:1;
+      const highlight=rand()<.37?0xcbdbc9:0xb9bec7;
+      land.quad([x-w*.5,0,z+d*.505*face],[x+w*.5,0,z+d*.505*face],
+        [x+w*.5,h-2,z+d*.505*face],[x-w*.5,h-2,z+d*.505*face],0x818e9c,highlight);
+      if(h>25){
+        land.block(x-w*.4,-1,z,w*.15,h-2,d*1.06,0x8a918f,0xe7ded1);
+        land.block(x,h-2,z,w*.67,1.3+rand()*4.7,d*.71,tint,0xc6c3c0);
+        if(rand()>.68)land.strut([x,h,z],[x,h+8,z],.41,0x928b9d,.27);
       }
     }
   }
@@ -198,12 +217,23 @@ function bridge(scene) {
     for (const s of [-1,1]) {
       b.quad(deck(x,s*5,-2.8),deck(next,s*5,-2.8),deck(next,s*6.5),deck(x,s*6.5),0x736581,0xcf9991);
       b.quad(deck(x,s*6.5),deck(next,s*6.5),deck(next,s*6.5,1),deck(x,s*6.5,1),0xffd8ae);
+      b.quad(deck(x,s*6.52,-.45),deck(next,s*6.52,-.45),
+        deck(next,s*6.52,-.12),deck(x,s*6.52,-.12),0x68687a);
+      b.strut(deck(x,s*6.5,1.56),deck(next,s*6.5,1.56),.115,0xeae2dc);
+      for(let i=0;i<4;i++)
+        b.strut(deck(x+i*6,s*6.5,.91),deck(x+i*6,s*6.5,1.6),.09,0x9c8a85);
       b.strut(deck(x,s*5,1),deck(x,s*5,4.6),.14,0xc5a19e);
       b.strut(deck(x,s*5,4.6),deck(x,s*3.6,4.6),.25,0xffebbc);
     }
     if (x<=82 || (x>=226 && x<=274) || x>=418) {
-      b.block(x,-2,z(x),2.5,level(x),6,0x605b78,0xb4939a);
-      b.block(x,level(x)-4.4,z(x),5,1.8,9,0x796e89);
+      const pier=z(x),h=level(x);
+      b.block(x,-2,pier,5.1,2.1,8.5,0x444357,0x8e8799);
+      b.block(x,-.1,pier,2.5,h-5.1,5.9,0x665d74,0xa198a4);
+      for(const s of [-1,1]){
+        b.strut([x+s*.48,h-7,pier+2],[x+s*3,h-3.15,pier+2.5],.92,0xa99b9e,1.46);
+      }
+      b.block(x-1.16,-.04,pier+2.92,.23,h-5,.18,0xc2afb8);
+      b.block(x,h-3.98,pier,8.2,1.38,8.95,0x796e89,0x978799);
     }
   }
   // Inclined sculptural masts and mirrored cable fans.
@@ -216,12 +246,20 @@ function bridge(scene) {
       const foot = [x,h+5,z(x)+s*7.5];
       b.strut(base,foot,4,0xc3a8a6,3.1);
       b.strut(foot,top,3.2,0xfde3c6,1.45);
+      const toward=[foot[0]-1.43,foot[1],foot[2]+1.8];
+      b.strut(toward,[top[0]-.76,top[1],top[2]+.86],.48,0xfff8df,.24);
+      b.block(x,h+2.12,z(x)+s*7.5,6.34,.88,5.84,0xc4acac);
       b.strut([x-dir*1.7,h+4,z(x)+s*8.2],[top[0]-dir*.6,top[1],top[2]+s*.5],1.25,0xaea1b3,.6);
       if (s===1) {
         for (let j=1; j<=13; j++) {
           const u = .27+j*.052;
           const anchor = foot.map((v,i) => lerp(v,top[i],u));
-          for (const side of [-1,1]) b.strut(anchor,deck(x+side*(8+6.5*j),6,1),.30,0xffe2c0);
+          for (const side of [-1,1]){
+            const end=deck(x+side*(8+6.5*j),6,1);
+            b.strut(anchor,end,.28,0xffe6c9);
+            const collar=end.map((v,i)=>lerp(v,anchor[i],.056));
+            b.strut(end,collar,.43,0xa7a1a8,.32);
+          }
         }
       }
     }
@@ -294,108 +332,122 @@ function sign(scene, x, y, z, yaw, width, primary, secondary, isPort=false) {
   scene.add(plate);
 }
 
-function stadium(scene, solids) {
-  const framework = batch(), skin = batch();
-  // The oval opening sits off-center within the longer outer shell.
-  const rim = (a,t,offset=0) => {
-    const b = cos(t*PI*.5), r = sin(t*PI*.5), side = cos(a);
-    const x = (14 + 17.5*b + offset)*side*(1-.07*sin(a));
-    const z = (16 + 26*b + offset)*sin(a) - 8*(1-b);
-    const y = 2.25+side*side*2.45 + r*(12.95-1.5*side*side) + 1.3*sin(a);
-    return [x-60,y,z-120];
-  };
-  const footprint = (a,h,k) => [-60+31.5*cos(a)*(1-.07*sin(a))*k,h,-120+42*sin(a)*k];
-  const panels=64, step=TAU/panels;
-  const ring = (a, h, w=0) => [-60+(14+w)*cos(a),h,-128+(16+w)*sin(a)];
-  for(let i=0; i<panels; i++) {
-    const a=i*step, b=a+step;
-    const f=(angle,h,k) => footprint(angle,h,k);
-    const low = (angle,k) => {
-      const p=f(angle,0,k); p[1]=rim(angle,0)[1]+1.7; return p;
-    };
-    // Glazed lobby, bright eaves and a tiered plinth.
-    const glass = i%7===2 || i%7===3 ? 0xd68a59 : 0x52738b;
-    skin.quad(f(a,.24,.926),f(b,.24,.926),low(b,.926),low(a,.926),glass,0x19314d);
-    skin.quad(f(a,.05,1.06),f(b,.05,1.06),f(b,.25,.926),f(a,.25,.926),0xa99e9e,0xe4d0ba);
-    framework.strut(f(a,.26,.927),low(a,.927),.095,0x778493);
-    if (i%2===0 && i>2 && i<panels-2) {
-      framework.strut(f(a,.26,.96),rim(a,0),.24,0xbec8d3,.34);
-    }
-    for(let j=0;j<3;j++){
-      const angle = a+j*step/3;
-      framework.strut(f(angle,.22,.927),low(angle,.927),.042,0xc6c9cb);
-    }
-    framework.strut(rim(a,0),rim(b,0),.28,0xfff3d8);
-    framework.strut(rim(a,1),rim(b,1),.42,0xf1ebe1);
-    skin.quad(ring(a,.1),ring(b,.1),rim(b,1),rim(a,1),0x132139,0x5d7085);
+// Polished tubular handrail, foot plates and a few rescue stations. Share
+// geometry along the seawall. Only posts near the player draw their fittings.
+function promenade(scene){
+  const rail=batch(),mount=batch(),ring=batch();
+  const chrome=[0xd6e6ee,0xe2efed,0xbad9e6,0x97c4de,0x90b6d0,0xaccddc,0xe3efef,
+    0xfff9ea,0x8da3ad,0x617a8b,0x577387,0x698393,0x7c93a2,0x99a69e,0xb5bdb4,0x7b8e97];
+  function tube(a,z){return [33.6+.099*cos(a),1.062+.084*sin(a),z]}
+  for(let i=0;i<chrome.length;i++){
+    const a=TAU*i/chrome.length,b=TAU*(i+1)/chrome.length;
+    for(let z=-360;z<360;z+=40)
+      rail.quad(tube(a,z),tube(a,z+40),tube(b,z+40),tube(b,z),chrome[i],chrome[(i+1)%chrome.length]);
+  }
+  scene.add(rail.mesh('Bay chrome'));
+  mount.block(0,.08,0,.28,.062,.26,0x344556,0x7b8d9d);
+  mount.block(0,.142,0,.15,.08,.17,0x667684,0xbcc5c7);
+  mount.block(0,.92,0,.148,.084,.162,0x647988,0x9ba8b2);
+  for(const s of [-1,1]){
+    mount.block(-.094,.142,s*.082,.038,.018,.038,0xb8c2c7);
+    mount.block(-.063,.933,s*.038,.019,.023,.02,0x39445a);
+  }
+  const fitting=mount.mesh('Rail fittings',true);
+  const posts=new THREE.InstancedMesh(fitting.geometry,fitting.material,30);
+  posts.frustumCulled=false;scene.add(posts);
 
-    // Offset alternate courses by half a panel for a continuous diagrid.
-    const rows = 10;
-    for(let j=0; j<rows; j++) {
-      const t=j/rows, u=(j+1)/rows;
-      const tint = mix(0x3b5b76,0xe9e6de,Math.min(1,t*1.27));
-      const end = mix(0x4c6885,0xeeece8,Math.min(1,u*1.27));
-      const surface=(angle,v) => {
-        const p=rim(angle,v,-.29);
-        p[1]-=.16+.15*v; return p;
-      };
-      skin.quad(surface(a,t),surface(b,t),surface(b,u),surface(a,u),tint,end);
-      const angle = a + (j%2)*step/2;
-      for (const side of [-1,1]) {
-        framework.strut(rim(angle,t),rim(angle+side*step/2,u),.145,0xfffcf2);
-      }
+  function donut(a,b){
+    const r=.29+.077*cos(b);
+    return [-.23+.077*sin(b),.617+r*cos(a),r*sin(a)];
+  }
+  for(let i=0;i<40;i++){
+    const a=(i-.5)*TAU/40,b=(i+.5)*TAU/40;
+    const pigment=(i+1)%10<3?0xfff6df:0xff4a10;
+    for(let j=0;j<10;j++){
+      const c=TAU*j/10,d=TAU*(j+1)/10;
+      ring.quad(donut(a,c),donut(a,d),donut(b,d),donut(b,c),pigment);
     }
+    const rope=k=>[-.227,.615+(.369+.036*sin(k*4)**2)*cos(k),(.369+.036*sin(k*4)**2)*sin(k)];
+    ring.strut(rope(a),rope(b),.011,0xedc991);
   }
-  for(let i=0;i<14;i++){
-    const dz=(i+.5)*6-42;
-    const r=Math.sqrt(1-(dz/42)**2);
-    solids.push({x:-60,z:-120+dz,w:62*r*(1-.07*dz/42),d:6});
+  ring.block(-.11,.275,0,.06,.67,.17,0x39566b,0xeff8fa);
+  ring.block(-.148,.255,0,.36,.038,.22,0x426789);
+  ring.block(-.144,.981,0,.30,.041,.072,0x8498ac);
+  const saver=ring.mesh('Lifebuoys',true);
+  const rings=new THREE.InstancedMesh(saver.geometry,saver.material,3);
+  rings.frustumCulled=false;scene.add(rings);
+  const matrix=new THREE.Matrix4();
+  let previous;
+  return camera=>{
+    if(!camera)return;
+    const {x,z}=camera.position;
+    const section=Math.round(z/3.2);
+    const show=x>-28;
+    posts.visible=rings.visible=show;
+    if(!show||previous===section)return;
+    previous=section;
+    for(let i=0;i<30;i++)posts.setMatrixAt(i,matrix.makeTranslation(33.6,0,(section-15+i)*3.2));
+    for(let j=0;j<3;j++)rings.setMatrixAt(j,matrix.makeTranslation(33.6,0,1.6+64*(Math.round(section/20)-1+j)));
+    posts.instanceMatrix.needsUpdate=rings.instanceMatrix.needsUpdate=true;
   }
-  for (const s of [-1,1]) {
-    framework.block(-26.6,0,-120+9*s,.36,4.2,.48,0x59697c);
-    framework.block(-60+6*s,0,-77,.42,3.35,.42,0x59697c);
-    solids.push({x:-26.6,z:-120+9*s,w:.36,d:.48},{x:-60+6*s,z:-77,w:.42,d:.42});
-  }
-  framework.block(-28.1,3.85,-120,5.6,.45,20.5,0xd8d9d7);
-  skin.block(-31.4,.2,-120,2.2,3.48,18,0x252c42);
-  skin.block(-28,.15,-120,4.8,.13,17.9,0x8d8691);
-  for (let i=-4; i<4; i++) {
-    const z=-120+(i+.5)*2.1;
-    skin.block(-30.24,.28,z,.18,2.85,2.01,0x39506b,0x85969e);
-    skin.block(-30.12,1.65,z,.08,.116,2.01,0xffbc78);
-    framework.block(-30.08,.94,z+(i%2===0?.83:-.83),.1,.8,.075,0xbec8d3);
-    skin.block(-30.24,3.2,z,.2,.14,1.77,0xffd096);
-  }
-  skin.block(-28.1,3.68,-120,5.64,.17,20.55,0xffc782);
-  framework.block(-26.3,4.26,-120,.38,3.05,18.9,0xa0aab6);
-  sign(scene,-26.08,5.78,-120,PI/2,18.8,'深 圳 湾 体 育 中 心','SHENZHEN  BAY  SPORTS  CENTER');
-  framework.block(-60,3,-78.4,14.2,.36,5.5,0xb8c4c8);
-  skin.block(-60,2.91,-78.4,14.3,.1,5.55,0xffc782);
-  framework.block(-60,3.3,-76.45,13,2.13,.4,0xa0aab6);
-  sign(scene,-60,4.35,-76.22,0,12.95,'春  茧   ·   南  门','SPRING COCOON    /    SOUTH GATE');
-  scene.add(skin.mesh('Spring Cocoon • glass'), framework.mesh('Spring Cocoon • lattice',true));
 }
 
 function boats(scene) {
-  const sails = batch();
-  function sailboat(x,z,k,flip) {
-    const p=(u,h,v=0) => [x+u*k*flip,-.86+h*k,z+v*k];
-    for (const s of [-1,1]) {
-      sails.quad(p(-4,-.4,s),p(3,-.4,s),p(5.2,.87,s),p(-4.6,.87,s),0x314864,0xe8ddd9);
-      sails.quad(p(-4.6,.87,s),p(5.2,.87,s),p(4.8,1.1,s),p(-4.6,1.1,s),0xffebce);
+  const sails=batch(),wash=batch();
+  function sailboat(x,z,k,flip){
+    const p=(u,h,v=0)=>[x+u*k*flip,-1.08+h*k,z+v*k];
+    const base=flip===1?0xf27948:0x127ba0;
+    // Hull contact and a narrow wake, shared by both renderers.
+    wash.quad(p(-5,.016,-1.3),p(5.5,.016,-.26),p(5.5,.016,.26),p(-5,.016,1.3),0x192f4a);
+    for(let j=0;j<9;j++){
+      const side=j%2?1:-1;
+      const r=side*(.75+.19*j);
+      const x=3.4-1.6*j;
+      wash.quad(p(x-.95,.04,r),p(x+2,.04,r-side*.25),
+        p(x+1.43,.04,r-side*.02),p(x-1.25,.04,r+side*.19),0xc5e6ed);
     }
-    sails.quad(p(-4.6,1.1,-1),p(-4.6,1.1,1),p(5,1.1,1),p(5,1.1,-1),0xb88876);
-    sails.strut(p(0,1),p(0,13),.088*k,0x6e5266);
-    sails.quad(p(-4.9,1.8),p(-.23,1.8),p(-.23,12.5),p(-3.6,6.2,.4),0xf6a478,0xfff1c2);
-    sails.quad(p(.16,1.5),p(4.2,1.6),p(1.8,7.4,.48),p(.16,11.8),0xd8d0d8,0xfff5d8);
-    sails.quad(p(-4.9,1.8,.02),p(-.23,1.8,.02),p(-.23,2.5,.02),p(-4.7,2.5,.09),0xe47657);
+    for(const s of [-1,1]){
+      const hullAt=(u,h)=>p(-4.5+u*9.55+h*(u-.42),h,
+        (.9+.47*sin(u*PI)-.89*u**4)*s*(.8+.2*h));
+      for(let j=0;j<8;j++){
+        const a=j/8,b=(j+1)/8;
+        const strip=(l,u,c,d=c)=>sails.quad(hullAt(a,l),hullAt(b,l),hullAt(b,u),hullAt(a,u),c,d);
+        strip(-.18,.2,0x21374a,0x365e76);
+        strip(.2,.88,0x969fac,0xfff4d9);
+        strip(.88,1.04,0x364864);
+        strip(1.04,1.18,0xfff5dc);
+      }
+      sails.quad(p(-2.35,1.17,.83*s),p(1.35,1.17,.83*s),p(.47,1.60,.68*s),p(-1.9,1.60,.68*s),0x4a5564);
+      sails.strut(p(-2,1.63,.66*s),p(.55,1.63,.66*s),.076*k,0xf8eed2);
+    }
+    sails.strut(p(0,1),p(0,13.85),.095*k,0x493d4b);
+    sails.strut(p(-4.7,2),p(0,2),.068*k,0x746755);
+    sails.strut(p(-4.62,1.1),p(0,12.97),.026*k,0xf9e1c6);
+    sails.strut(p(0,11.94),p(5.13,1.01),.026*k,0xffead9);
+    sails.quad(p(0,13.1),p(-1.55,13.44),p(-1.52,13.54),p(0,13.87),0xf7493a);
+    // Two curved cloth panels with a reef stripe and an asymmetric belly.
+    for(const s of [-1,1]){
+      const panel=(u,v)=>p(s*(.13+u*(4.32*(1-v)+.49*sin(v*PI))),
+        2.1+v*(s<0?10.7:9.5),.85*sin(u*PI)*sin(v*2.18+1)*(1-v*.66));
+      for(let i=0;i<5;i++)for(let j=0;j<10;j++){
+        const a=i*.2,b=(i+1)*.2,c=j*.1,d=(j+1)*.1;
+        const tint=s<0?(j===0||j===6?base:0xfcd9a2):0xfaefdb;
+        const shade=.04+.2*i/4-.038*sin(j*2.0);
+        sails.quad(panel(a,c),panel(b,c),panel(b,d),panel(a,d),mix(tint,0x2e4d77,shade),mix(tint,0x2e4d77,shade*.73));
+      }
+    }
   }
   sailboat(106,70,1.16,1);
   sailboat(168,-84,1.38,-1);
   sailboat(142,262,.94,-1);
   sailboat(331,-212,1.55,1);
   sailboat(376,364,1.23,-1);
-  scene.add(sails.mesh('Bay regatta'));
+  const wake=wash.mesh('Sail wake');
+  wake.material.transparent=true;
+  wake.material.depthWrite=false;
+  wake.material.opacity=.44;
+  wake.material.forceSinglePass=true;
+  scene.add(sails.mesh('Bay regatta'),wake);
 
   const hull=batch();
   for(const side of [-1,1]){
@@ -455,9 +507,13 @@ export function buildBay(scene, solids) {
   horizon(scene,rand);
   bridge(scene);
   port(scene);
-  stadium(scene,solids);
-  const moveBoat=boats(scene), fly=birds(scene);
-  function updateBay(t) {
+  const fixtures=parkFurniture(scene,solids,batch);
+  const hall=buildCocoon(scene,solids,batch,sign);
+  const moveBoat=boats(scene), fly=birds(scene),updatePromenade=promenade(scene);
+  function updateBay(t,camera) {
+    if(camera)fixtures(camera);
+    hall(camera);
+    updatePromenade(camera);
     time.value=t;
     moveBoat(t);
     fly(t);

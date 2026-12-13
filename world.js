@@ -1,7 +1,8 @@
+import {vehicleShade} from './waterfront.js'
 import {buildConcert} from './concert.js'
 import {buildGhost} from './ghost.js'
 import {buildGuide} from './guide.js'
-import {skidMarks} from "./skid.js"
+import {skidMarks} from './skid.js'
 import * as T from 'three'
 import {softwareRenderer} from './software.js'
 import {buildStreets} from './streets.js'
@@ -37,7 +38,7 @@ function beacons(scene){
     g.position.set(p.x,1.22,p.z);scene.add(g)
     return g
   })
-  return function update(p,goal,collected,t,framing){
+  return function update(p,goal,collected,t,framing,postcard){
     gate.visible=!!goal&&!framing
     if(goal){
       const size=['walk','photo'].includes(goal.kind)?3:goal.kind==='stop'?6.5:9.6
@@ -45,7 +46,7 @@ function beacons(scene){
       gate.scale.set(size,2.2+Math.sin(t*3)*.35,size)
     }
     discs.forEach((g,i)=>{
-      g.visible=!collected.includes(i)&&dist(tokens[i],p)<150
+      g.visible=!postcard&&!collected.includes(i)&&dist(tokens[i],p)<150
       g.position.y=1.2+.15*Math.sin(t*2.5+i);g.rotation.y=t*1.9
     })
   }
@@ -56,6 +57,7 @@ export function makeWorld(canvas,model){
  const scene=new T.Scene(),solids=[],camera=new T.PerspectiveCamera(56,1,.09,2100)
  const gl=canvas.getContext('webgl2',{antialias:true,powerPreference:'high-performance',alpha:false})
  const renderer=gl?new T.WebGLRenderer({canvas,context:gl,antialias:true}):softwareRenderer(canvas)
+ scene.userData.software=!gl
  const sky=buildSky(scene)
  const updateWater=buildBay(scene,solids)
  const updateStreets=buildStreets(scene,solids)
@@ -87,7 +89,7 @@ export function makeWorld(canvas,model){
  scene.userData.heroCar=car
  const markers=beacons(scene)
  const atmosphere=buildAtmosphere(scene,sky)
- const stamp=skidMarks(scene)
+ const stamp=skidMarks(scene),shade=vehicleShade(scene)
  const architecture=solids.filter(o=>Math.max(o.w,o.d)>5&&Math.min(o.w,o.d)>1)
  let scale=1,ratio=1
  function resize(){
@@ -154,6 +156,14 @@ export function makeWorld(canvas,model){
      camera.lookAt((guest.x+car.x)/2,1,(guest.z+car.z)/2)
      camera.fov=62;camera.updateProjectionMatrix()
    }
+   if(model.handover){
+     const {npc,progress}=model.handover
+     const ease=progress*progress*(3-2*progress)
+     camera.position.set(npc.x+2.25-.17*ease,1.54+.03*ease,npc.z+.85-.17*ease)
+     camera.fov=ratio<1?63:44
+     camera.lookAt(npc.x,1.26-.08*Math.sin(progress*Math.PI),npc.z)
+     camera.updateProjectionMatrix()
+   }
    if(model.showcase){
      // Look past the rear quarter of the car towards the water.
      const portrait=ratio<1.06
@@ -169,10 +179,11 @@ export function makeWorld(canvas,model){
    updateDistrict(model,t)
    updateCity?.(camera,t)
    update(paused?0:dt,t,car,player,model.guest)
-   guide(sequence||model.searching?{goal:null}:model,t);ghost(model,t);concert(model,t)
+   guide(sequence||model.searching||model.postcard?{goal:null}:model,t);ghost(model,t);concert(model,t,camera)
    if(!paused)stamp(car,onRoad(car))
-   updateWater(t)
-   markers(player,goal,save.collected,t,framing||sequence||model.searching)
+   shade(car,camera,onRoad(car))
+   updateWater(t,camera)
+   markers(player,goal,save.collected,t,framing||sequence||model.searching||model.postcard,model.postcard)
    updateStreets?.(camera,t)
    if(gl)renderer.render(scene,camera)
    else renderer.render(scene,camera,t,Math.abs(player.speed)>1&&!paused)

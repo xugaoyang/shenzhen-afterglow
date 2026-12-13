@@ -1,7 +1,7 @@
 import * as T from 'three'
 
 // The same light sources and fog are read by the software renderer.
-// Period 0 retains the original sky, lighting, sea and paint reflections.
+// Period 0 retains the original sky, lighting and paint reflections.
 const skies={
   sunset:{period:0,alt:.145,fog:0xffc2a0,density:.0016,key:0xffdfad,strength:2.15,sky:0xfff5f1,ground:0x8e889c,fill:1.74},
   day:   {period:1,alt:.32,fog:0xb8e3f9,density:.00115,key:0xfff9e4,strength:2.45,sky:0xd7efff,ground:0x9eaac5,fill:2.02},
@@ -11,31 +11,6 @@ const skies={
 
 function generator(seed){
   return ()=>(seed=(Math.imul(seed,1664525)+1013904223)>>>0)/4294967296
-}
-
-// Retain the original wave field and shader clock, but reflect a cool midday
-// sky or the moon and intermittent columns of light from the distant shore.
-function adaptWater(material,period){
-  material.uniforms.bayPeriod=period
-  material.fragmentShader='uniform float bayPeriod;\n'+material.fragmentShader.replace('gl_FragColor =',`
-    float glitter=smoothstep(.26,.45,n+.34*shine+.11*amber)
-                 *(.3+.93*shine)*(.28+.72*detail);
-    if(bayPeriod==1.){
-      rgb=mix(vec3(.028,.51,.61),vec3(.38,.69,.87),sqrt(distanceTint));
-      rgb+=n*vec3(.16,.29,.27)+vec3(.76,.8,.9)*glitter+vec3(.22,.18,.0)*shine*(.625+.45*n);
-    }else if(bayPeriod>=2.){
-      float band=.55+.45*cos(facing*44.+n*3.);
-      float reflected=band*band*band*smoothstep(-.2,.46,n)*(.17+.42*sqrt(distanceTint));
-      float moon=(bayPeriod>2.5?.38:1.)*(shine*(.22+.23*n)+glitter*.68);
-      rgb=vec3(.037,.088,.182)+vec3(.086,.113,.23)*sqrt(distanceTint);
-      rgb+=vec3(.05,.1,.15)*n+vec3(.56,.84,1.)*moon+vec3(.53,.27,.74)*reflected;
-    }
-    if(bayPeriod>0.){
-      rgb*=.8+.2*smoothstep(5.,13.,bridge);
-      rgb*=.68+.32*smoothstep(.0,2.,coast);
-      rgb+=vec3(.27,.46,.58)*(1.-smoothstep(.0,.6,coast))*foam;
-    }
-    gl_FragColor =`)
 }
 
 // The car's clear coat uses a local sky approximation. Shift its horizon and
@@ -185,7 +160,7 @@ export function buildAtmosphere(scene,sky){
   const {light,fill}=scene.userData.lighting
   const period=sky.material.uniforms.period, rain=showers(scene), lights=nightLights(scene)
   const water=scene.getObjectByName('Shenzhen Bay • water')
-  if(water)adaptWater(water.material,period)
+  if(water)water.material.uniforms.bayPeriod=period
   const paints=new Set()
   scene.traverse(object=>{
     const m=object.material
@@ -195,13 +170,18 @@ export function buildAtmosphere(scene,sky){
     }
   })
   const bayColors=[
-    ['Across the bay',0xb9efff,0x3c4778,0x506382],
+    ['Across the bay',0xc5f1ff,0x37476f,0x425677,0xffcfcc],
+    ['Bay ridge 0',0xb9d9ef,0x61537f,0x57678b,0xfcb5a9],
+    ['Bay ridge 1',0x91bfd4,0x463e68,0x495571,0xd6969f],
+    ['Bay ridge 2',0x6b98b0,0x292944,0x334264,0x9987a6],
     ['Shenzhen Bay Bridge',0xebfaff,0x6288ca,0x647fa4],
     ['Shenzhen Bay Port',0xffffff,0x8f9acc,0x8aa4c5],
     ['Spring Cocoon • glass',0xebfaff,0x8793e8,0x828eb8],
+    ['Bay chrome',0xe4f6ff,0x6676aa,0x68728a,0xf7e1cd],
+    ['Sail wake',0xffffff,0x507293,0x586985,0xf5e3d9],
     ['Bay regatta',0xeaffff,0x8baff5,0x87a5c0],
     ['Bay commuter',0xffffff,0x989beb,0x91abc2]
-  ].map(([name,...tones])=>[scene.getObjectByName(name)?.material,0xffffff,...tones])
+  ].map(([name,day,night,rain,sunset=0xffffff])=>[scene.getObjectByName(name)?.material,sunset,day,night,rain])
   let last
   return function update(model,t,camera){
     const weather=Object.hasOwn(skies,model.weather)?model.weather:'sunset'

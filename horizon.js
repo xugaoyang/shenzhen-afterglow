@@ -1,3 +1,5 @@
+import {swellTile} from './tide.js';
+
 // Software background. The upper hemisphere packs into one square by rotating
 // an octahedral normal map 45 degrees, so even straight-up views have no seam.
 const SIZE=768, {min,max,abs,floor,sqrt,exp}=Math;
@@ -109,53 +111,65 @@ function bakeSky(noise,period,clouds){
   return sky;
 }
 
-// Lookup colors by distance, signed offset from the sun and wave height.
-// The repeating ripple field scrolls at two rates in world coordinates.
-function bakeSea(noise,period){
-  const ripples=new Uint8Array(65536), colors=new Uint32Array(32*128*32);
-  for(let y=0;y<256;y++) for(let x=0;x<256;x++){
-    const value=noise(x/16,y/16,15);
-    ripples[(y<<8)+x]=min(15,value*16);
-  }
-  for(let d=0;d<32;d++){
-    const dist=80*(d+.5)/(31.5-d);
-    const fade=sqrt(smooth(0,420,dist)), haze=smooth(300,1450,dist);
-    const detail=1-smooth(80,350,dist);
-    for(let a=0;a<128;a++) for(let k=0;k<32;k++){
-      const angle=(a-64)/64;
-      const n=(k-15)*.037, x=.19*angle/(1-.81*abs(angle))+n*.14;
-      const light=sqrt(max(0,1-x*x));
-      const amber=light*exp(-6*x*x),shine=light*exp(-125*x*x);
-      const foam=smooth(.12,.36,n)*.09;
-      const sun=amber*(.22+.39*fade*fade+.37*n), gold=shine*(.625+.45*n);
-      const gleam=smooth(.28,.53,n+.31*shine+.10*amber)*(.3+.92*shine)*(.28+.72*detail);
-      const index=(d<<12)+(a<<5)+k;
-      if(period===1){
-        colors[index]=rgb(max(0,.028+.35*fade+n*.16+gleam*.76+gold*.22),
-          .51+.18*fade+n*.29+gleam*.8+gold*.18,.61+.26*fade+n*.27+gleam*.9);
-        continue;
+// Table by eye elevation, azimuth from the sun and the local wave slope
+// towards the camera. Sample the same wave gradients as the GPU, but cache
+// the expensive lighting terms for the software renderer.
+function bakeSea(period){
+  const colors=new Uint32Array(32*64*64);
+  const day=period===1,dark=period>=2,rain=period===3;
+  const sun=day?.32:dark?.228:.145;
+  const deep=day?[.027,.367,.401]:rain?[.059,.108,.152]:dark?[.032,.081,.142]:[.052,.255,.302];
+  const air=day?[.75,.886,.924]:rain?[.31,.389,.456]:dark?[.421,.261,.491]:[.905,.57,.521];
+  const zenith=day?[.18,.594,.82]:rain?[.053,.104,.172]:dark?[.065,.14,.332]:[.296,.488,.66];
+  const ridge=day?[.213,.412,.536]:dark?[.058,.09,.178]:[.291,.293,.429];
+  const light=day?[.85,.97,1]:dark?[.61,.838,1]:[1,.708,.378];
+  const glimmer=[1,.806,.553],tone=[0,0,0];
+  for(let row=0;row<32;row++){
+    const u=(row+.5)/32;
+    const y=u*.135/(1-.865*u);
+    const far=1-smooth(.008,.078,y);
+    for(let col=0;col<64;col++){
+      const v=col/63,az=v*.148/(1-.852*v);
+      const toward=exp(-4.1*az*az);
+      const distant=exp(-335*az*az)*far;
+      for(let i=0;i<64;i++){
+        const slope=(i-32)*.0057;
+        const reflected=y+2*slope;
+        const high=smooth(.02,dark?.27:.57,reflected);
+        const f=.085+.87*(1-min(1,max(0,y+slope)))**3.65;
+        const m=az*az+(reflected-sun)**2;
+        const shine=(rain?.088:dark?.67:1)*(1.62*exp((day?-1550:-1040)*m)+
+          .23*exp(-19*m)+.44*exp(-151*m)+.47*distant);
+        const land=.77*(1-smooth(-.018,.128,reflected));
+        const shade=.93+max(-.25,min(.25,slope*2));
+        for(let j=0;j<3;j++){
+          let sky=mix(air[j],zenith[j],high);
+          if(!period)sky=mix(sky,glimmer[j],toward*(.83-.55*high));
+          const mirror=mix(sky,ridge[j],land);
+          tone[j]=mix(mix(deep[j]*shade,mirror,f),ridge[j],.26*far)+light[j]*shine;
+        }
+        colors[(row<<12)|(col<<6)|i]=rgb(tone[0],tone[1],tone[2]);
       }
-      if(period>=2){
-        const ln=period===2?1:.38;
-        const ripple=sinBand(x,n,fade);
-        const moon=ln*(shine*(.22+.23*n)+gleam*.68);
-        colors[index]=rgb(.037+.086*fade+.05*n+.56*moon+.53*ripple,
-          .088+.113*fade+.10*n+.84*moon+.27*ripple,
-          .182+.23*fade+.15*n+moon+.74*ripple);
-        continue;
-      }
-      const red=mix(mix(.075+.505*fade+n*.22+foam,.98,sun),1,gold)+gleam;
-      const green=mix(mix(.37+.24*fade+n*.24+foam,.57,sun),.74,gold)+.81*gleam;
-      const blue=mix(mix(.46+.29*fade+n*.22+foam,.51,sun),.47,gold)+.52*gleam;
-      colors[(d<<12)+(a<<5)+k]=rgb(mix(max(0,red),.97,haze),mix(green,.72,haze),mix(blue,.66,haze));
     }
   }
-  return {ripples,colors};
+  return colors;
 }
 
-function sinBand(angle,n,distance){
-  const v=.55+.45*Math.cos(angle*44+n*3);
-  return v*v*v*smooth(-.2,.46,n)*(.17+.42*distance);
+// A compact bilinear tap for the first few metres, fading the high frequencies
+// in the distance. Pairwise weighted sums retain both components in one word.
+const average=(a,b)=>(a&b)+(((a^b)&0xfefefe)>>1);
+function wave(tile,x,y){
+  const i=floor(x),j=floor(y),a=i&255,b=(i+1)&255,c=j&255,d=(j+1)&255;
+  const p=(a+c*256)*4,q=(b+c*256)*4,r=(a+d*256)*4,s=(b+d*256)*4;
+  const u=x-i,v=y-j;
+  const dx=mix(mix(tile[p],tile[q],u),mix(tile[r],tile[s],u),v);
+  const dz=mix(mix(tile[p+1],tile[q+1],u),mix(tile[r+1],tile[s+1],u),v);
+  return (dx+.5)|((dz+.5)<<8);
+}
+
+function tint(color,amount,r,g,b){
+  return 0xff000000 | (mix(color&255,r,amount)|0) |
+      (mix((color>>8)&255,g,amount)<<8) | (mix((color>>16)&255,b,amount)<<16);
 }
 
 // Only the moon's high-contrast rim needs filtered texels at display size.
@@ -175,8 +189,9 @@ export function makeHorizon(){
   const noise=noiseField(),clouds=new Float32Array(SIZE*SIZE),cache=[];
   let cached;
   return function drawHorizon(ctx,camera,t,imageData,period=0){
-    if(!cache[period])cache[period]={sky:bakeSky(noise,period,clouds),...bakeSea(noise,period)};
-    const {sky,ripples,colors}=cache[period];
+    if(!cache[period])cache[period]={sky:bakeSky(noise,period,clouds),colors:bakeSea(period)};
+    const {sky,colors}=cache[period];
+    const tile=swellTile(),time=period===3?t*1.32:t;
     if(!imageData){
       const {width,height}=ctx.canvas;
       if(!cached||cached.width!==width||cached.height!==height) cached=ctx.createImageData(width,height);
@@ -190,9 +205,71 @@ export function makeHorizon(){
     const left=(1-width)*.5;
     const ox=sx*left-m[8],oy=sy*left-m[9],oz=sz*left-m[10];
     const h=m[13]+1.1, toCoast=33-m[12];
-    const px=m[12]*.882+m[14]*.471,pz=m[12]*.471-m[14]*.882;
-    let index=0;
+    function sea(x,y,z){
+      const ray=-h/y, len=sqrt(x*x+z*z)+1e-6, dist=ray*len;
+      const side=x*.882+z*.471, along=x*.471-z*.882;
+      const px=m[12]+ray*x,pz=m[14]+ray*z;
+      const elevation=h/sqrt(dist*dist+h*h);
+      const row=min(31,32*elevation/(.135+.865*elevation)|0);
+      const u=px+time*.52,v=pz-time*.27;
+      const a=wave(tile,(px+time*1.04)*8.258,(pz+time*.20)*8.258);
+      let wx=((a&255)-128)*.00051,wz=((a>>8)-128)*.00051;
+      if(dist<70){
+        const b=wave(tile,(u*.8-v*.6)*25.6+54,(u*.6+v*.8)*25.6+54);
+        const k=(b&255)-128,l=(b>>8)-128;
+        const amp=.00069*(1-smooth(18,70,dist));
+        wx+=(k*.8+l*.6)*amp;wz+=(l*.8-k*.6)*amp;
+      }
+      if(dist<24){
+        const a=px+time*.14,b=pz+time*.28;
+        const c=wave(tile,(a*.28+b*.96)*77.34,(b*.28-a*.96)*77.34);
+        const k=(c&255)-128,l=(c>>8)-128;
+        const amp=.00057*(1-smooth(9,24,dist));
+        wx+=(k*.28-l*.96)*amp;wz+=(k*.96+l*.28)*amp;
+      }
+      const scale=dist>32?max(.087,32/dist):1;
+      const n=(x*wx+z*wz)*scale/len;
+      const across=abs(side+2*(elevation+n)*(wx*.882+wz*.471)*len*scale);
+      const col=along<0?63:min(63,63*across/(.148*len+.852*across)+.5|0);
+      const slope=max(0,min(63,n*175+32.5|0));
+      let pixel=colors[(row<<12)|(col<<6)|slope];
+      const r=elevation+n*2;
+      const offset=pz+355+.13*(px-34);
+      if(z+.13*x<-.01&&offset>0){
+        const reach=-offset/(z+.13*x);
+        const hit=px+x*reach;
+        if(hit>34&&hit<850){
+          const top=12+5*max(0,1-((hit-249)/207)**2);
+          const sy=r*reach*len-top-1.1;
+          const deck=abs(sy+.96)<2.2;
+          const station=abs(hit-250)-96;
+          const mast=abs(station-12*max(0,sy-4)/58)<2.8&&sy<62;
+          const pier=(hit<=88||hit>410||abs(hit-250)<30)&&abs((hit-22)%24-12)<1.75;
+          if(sy>-top-3&&(deck||mast||pier&&sy<0)){
+            pixel=period>=2?(deck||mast?tint(pixel,.51,73,140,200):tint(pixel,.74,8,12,27)):
+              tint(pixel,.48,45,64,86);
+          }
+        }
+      }
+      if(period>=2&&r>-.022&&r<.082){
+        const stripe=abs((side/len+1.1+wx*.13+wz*.16)*9.25%1-.5);
+        if(stripe<.21)pixel=tint(pixel,(.21-stripe)*1.4,148,111,174);
+      }
+      if(px<35.7){
+        const head=px-34.72-n*2-.23*Math.sin(pz*1.48+time*2.2);
+        if(abs(head)<.24&&wz>0)pixel=tint(pixel,(.24-abs(head))*2.3,164,192,193);
+      }
+      return pixel;
+    }
+    // At the high stationary resolution we can shade every other row of
+    // nearby water. Both visibility tests are linear in screen coordinates.
+    // Keep a one-row margin so the blend never reads land or sky pixels.
+    const rowMargin=abs((h*m[4]+toCoast*m[5])*dy)+1e-6;
+    const minAngle=max(.039,abs(m[5]*dy)+1e-6);
+    const interpolate=width*height>370000;
+    let index=0,from=-1,end=-1;
     for(let j=0;j<height;j++){
+      const defer=interpolate&&(j&1)&&j+1<height;
       const v=((height-1)*.5-j)*dy;
       let x=ox+m[4]*v,y=oy+m[5]*v,z=oz+m[6]*v;
       for(let i=0;i<width;i++,index++,x+=sx,y+=sy,z+=sz){
@@ -205,17 +282,28 @@ export function makeHorizon(){
         }else if(h*x+toCoast*y<0){
           // This ray hits the land mesh before it can intersect the water.
           pixels[index]=0xff785f25;
+        }else if(defer&&y < -minAngle&&h*x+toCoast*y>rowMargin){
+          if(from<0)from=index;
+          end=index;
         }else{
-          const ray=-h/y, len=sqrt(x*x+z*z), dist=ray*len;
-          const side=x*.882+z*.471, along=x*.471-z*.882;
-          // Allocate most of the azimuth samples to the sun's reflection.
-          const a=along<0?0:min(127,max(0,(64.5+64*side/(.19*len+.81*abs(side)))|0));
-          const d=(32*dist/(dist+80))|0;
-          const u=px+ray*side,w=pz+ray*along;
-          const p1=(floor(u*7+t*3.7)&255)+((floor(w*31-u*.88+t*11)&255)<<8);
-          const p2=(floor(u*2.75+t*1.14)&255)+((floor(w*11+u*.56-t*4.9)&255)<<8);
-          pixels[index]=colors[(d<<12)+(a<<5)+ripples[p1]+ripples[p2]];
+          // Long, horizontal highlights can be reconstructed along the
+          // scanline. Keep full vertical frequency so they move smoothly.
+          let color=sea(x,y,z);
+          pixels[index]=color;
+          while(i+4<width&&y+4*sy<0&&h*(x+4*sx)+toCoast*(y+4*sy)>0&&(!defer||y> -minAngle)){
+            x+=sx*4;y+=sy*4;z+=sz*4;i+=4;index+=4;
+            const next=sea(x,y,z);
+            const middle=average(color,next);
+            pixels[index-3]=average(color,middle);
+            pixels[index-2]=middle;
+            pixels[index-1]=average(middle,next);
+            pixels[index]=color=next;
+          }
         }
+      }
+      if(!defer&&from>=0){
+        for(let k=from;k<=end;k++)pixels[k]=average(pixels[k-width],pixels[k+width]);
+        from=-1;
       }
     }
     if(!imageData) ctx.putImageData(cached,0,0);

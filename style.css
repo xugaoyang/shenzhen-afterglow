@@ -366,3 +366,6 @@ kbd{display:inline-block;color:white;border:1px solid #fffb;border-bottom:2px so
  #forecast{top:calc(var(--top) + 37px);right:calc(var(--left) + 115px)}
  .coveractions{gap:4px}.coveractions button{padding:8px 2px}
 }
+
+#returnCase{position:fixed;right:var(--left);bottom:var(--bt);font-size:14px;color:white;background:var(--air);border-radius:30px;padding:11px 17px}
+#returnCase svg{width:14px;margin:-2px 0 0 6px}

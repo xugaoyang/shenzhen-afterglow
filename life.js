@@ -1,11 +1,15 @@
 import * as THREE from 'three';
 import {trafficSignal} from './game.js';
+import {coats,figure} from './citizens.js';
+export {figure};
 
 // The traffic fleet and pedestrians share a few small, vertex-painted meshes.
 // Coordinates within each model: +y up, nose toward -z, wheel contact at y=0.
 const PI = Math.PI, { sin, cos, min, max, abs, hypot } = Math;
 const trim = 0x192438, glass = 0x233b55, sky = 0x537c92, chrome = 0xb4c5cd;
 const matte = new THREE.MeshLambertMaterial({ vertexColors:true, side:THREE.DoubleSide });
+const clothing=matte.clone();
+clothing.userData.smoothCPU=true;
 const shine = new THREE.MeshPhongMaterial({ vertexColors:true, side:THREE.DoubleSide, shininess:42, specular:0x4b4956 });
 const glow = new THREE.MeshBasicMaterial({ vertexColors:true, side:THREE.DoubleSide });
 const color = new THREE.Color();
@@ -186,123 +190,21 @@ function motor(style) {
   return layers;
 }
 
-// Build local geometry about each joint. The runner has separate knee and elbow
-// joints. Walkers use a simpler silhouette to keep the crowd inexpensive.
-const coats=[0x1da9ad,0xef7e45,0xe6e3d4,0xf5bc4f,0x4273ad,0x12f9eb];
-export function figure(style) {
-  const hero=style===0, tee=style===2, fan=style===5, articulated=hero||fan;
-  const coat=coats[style];
-  const pants=[0x1d354b,0x3a5380,0x303855,0x684446,0x173848,0x48366c][style];
-  const skin=style===1?0xbd805f:0xeab288, hair=style===3?0x663632:0x282438;
-  const torso=new Parts(), head=new Parts(), arm=new Parts(), leg=new Parts(), forearm=new Parts(), calf=new Parts();
-  const orange=0xff7834, white=0xfff9e0;
-  torso.loft(pants,[[-.098,.288,.241],[.064,.355,.255],[.15,.301,.212]]);
-  torso.loft(coat,[[.033,.36,.264],[.124,.4,.283],[.338,.432,.312,-.014],[.478,.474,.287,-.022],[.541,.251,.218,-.024]]);
-  torso.loft(skin,[[.454,.143,.162,-.022],[.615,.155,.159,-.024]]);
-  head.loft(skin,[[0,.103,.114,-.037],[.057,.207,.193,-.016],[.154,.245,.219,-.011],[.265,.177,.155]],12,.91);
-  head.loft(hair,[[.087,.22,.117,.054],[.156,.255,.165,.028],[.221,.258,.254,-.016],[.282,.19,.195],[.294,.093,.114]],12);
-  if(style===3||style===4)head.loft(hair,[[-.138,.147,.084,.123],[.07,.231,.176,.102],[.213,.208,.117,.059]]);
-  for(const s of [-1,1]){
-    head.box(hair,.05*s,.129,-.119,.024,.025,.014);
-    head.box(skin,.118*s,.114,.005,.027,.054,.042);
-    if(hero){
-      head.box(hair,s*.053,.158,-.117,.05,.012,.013,0,0,s*.12);
-      head.box(0x141f36,s*.059,.126,-.125,.085,.047,.016,0,-s*.163);
-      head.box(0x598295,s*.059,.133,-.136,.072,.015,.004,0,-s*.163);
-      head.box(0x141f36,s*.111,.134,-.05,.014,.017,.134,0,-s*.1);
-    }
-  }
-  if (hero||style===1){
-    head.loft(hero?orange:coat,[[.203,.267,.272],[.241,.27,.263],[.3,.214,.228],[.33,.098,.129]],12);
-    head.loft(hero?orange:coat,[[.194,.272,.203,-.106],[.211,.272,.204,-.099]]);
-  }
-  if(fan){
-    // A high ponytail, headphones, a lanyard and a pink crossbody bag.
-    const pink=0xff4185;
-    head.loft(hair,[[-.152,.123,.07,.163],[.01,.18,.112,.182],[.181,.114,.104,.162],[.222,.077,.062,.121]],9);
-    head.box(pink,0,.184,.131,.128,.039,.068);
-    head.box(0xad354f,0,.047,-.107,.046,.01,.01);
-    head.box(pink,0,.292,-.022,.143,.026,.06);
-    for(const s of [-1,1]){
-      head.box(pink,.127*s,.207,-.02,.029,.164,.06,0,0,s*.23);
-      head.box(white,.142*s,.136,-.017,.067,.117,.112);
-      head.box(pink,.174*s,.136,-.017,.012,.088,.081);
-      torso.box(0x394167,s*.045,.418,-.176,.014,.251,.016,-.084,0,s*-.33);
-    }
-    torso.loft(white,[[.019,.374,.277],[.072,.39,.283]]);
-    torso.loft(0x0abaaf,[[.43,.338,.29,.04],[.505,.41,.347,.041],[.555,.296,.258,.028]]);
-    torso.box(0x4c375b,0,.322,-.187,.044,.616,.022,0,0,.618);
-    torso.box(pink,.15,.162,-.161,.202,.174,.091,0,.19,.106);
-    torso.box(white,.15,.188,-.212,.172,.021,.014,0,.19,.106);
-    torso.box(white,0,.272,-.207,.076,.102,.01);
-    torso.box(pink,0,.288,-.216,.076,.052,.01);
-    arm.loft(white,[[-.133,.141,.16],[-.192,.139,.154]]);
-    arm.loft(pink,[[-.193,.137,.146],[-.214,.133,.143]]);
-  }
-  if(hero){
-    head.box(trim,0,.127,-.128,.055,.01,.012);
-    head.box(0xb75f43,0,.048,-.109,.056,.009,.005);
-    head.box(white,0,.26,-.123,.063,.036,.019,.35);
-    head.box(trim,0,.229,.133,.111,.034,.015);
-    torso.loft(trim,[[.018,.354,.242],[.068,.389,.269]]);
-    torso.loft(orange,[[.434,.36,.31,.034],[.525,.39,.401,.037],[.578,.273,.279,.026]]);
-    torso.box(trim,0,.276,-.16,.021,.429,.019,-.099);
-    for (const s of [-1,1]){
-      torso.box(trim,s*.155,.404,-.134,.056,.251,.05,.04,0,s*.14);
-      torso.box(white,s*.155,.372,-.163,.044,.034,.011);
-      torso.box(orange,s*.073,.446,-.179,.014,.159,.014,.032,0,-s*.08);
-      torso.box(trim,s*.146,.445,.133,.058,.124,.046,-.104);
-    }
-    torso.loft(0x152338,[[.087,.294,.122,.184],[.117,.343,.16,.184],[.387,.327,.183,.175],[.471,.273,.147,.167],[.48,.163,.127,.169]]);
-    torso.loft(0x395373,[[.105,.252,.054,.259],[.138,.288,.078,.258],[.239,.286,.075,.255],[.26,.259,.064,.253]]);
-    torso.box(orange,0,.216,.296,.233,.018,.012);
-    torso.box(orange,0,.344,.271,.105,.074,.013,.053);
-    torso.box(white,0,.348,.28,.067,.018,.012,.056);
-    for (const s of [-1,1]) torso.box(trim,s*.122,.292,.263,.03,.113,.015);
-  }
-  leg.loft(pants,[[.045,.153,.172],[-.072,.187,.201],[-.215,.166,.167],[-.414,.12,.137]]);
-  arm.loft(coat,[[.054,.102,.122],[-.026,.143,.181],[-.194,.129,.135],[-.287,.119,.129]]);
-  if(hero){
-    arm.loft(white,[[-.107,.147,.17],[-.139,.141,.162]]);
-    arm.loft(orange,[[-.143,.14,.159],[-.201,.135,.146]]);
-  }
-  const shin=articulated?calf:leg, hand=articulated?forearm:arm, knee=articulated?0:-.396, elbow=articulated?0:-.274;
-  shin.loft(pants,[[knee+.061,.116,.134],[knee-.086,.146,.157,.008],[knee-.334,.101,.115],[knee-.366,.114,.134]]);
-  shin.loft(white,[[knee-.342,.085,.087],[knee-.406,.092,.096]]);
-  shin.loft(hero?trim:white,[[knee-.36,.117,.148],[knee-.41,.146,.246,-.04],[knee-.446,.146,.261,-.045]]);
-  shin.loft(white,[[knee-.439,.149,.276,-.046],[knee-.47,.147,.271,-.046]]);
-  if (hero) {
-    shin.box(orange,0,knee-.403,.08,.094,.045,.016);
-    for(const s of [-1,1]) shin.box(orange,s*.07,knee-.419,-.038,.009,.024,.116,.18);
-    leg.box(0x334e66,0,-.188,.05,.151,.119,.108);
-  }
-  hand.loft(tee?skin:coat,[[elbow+.047,.114,.123],[elbow-.063,.132,.13],[elbow-.218,.098,.099]]);
-  if(hero)hand.loft(trim,[[elbow-.19,.106,.119],[elbow-.23,.095,.106]]);
-  hand.loft(skin,[[elbow-.213,.076,.08],[elbow-.288,.093,.112],[elbow-.33,.068,.071]]);
-  if(articulated)return [torso,head,leg,calf,arm,forearm].map(p=>p.finish());
-  const merged=torso.finish(), headGeo=head.finish().translate(0,.567,-.042);
-  const whole=new THREE.BufferGeometry();
-  for(const name of ['position','normal','color']){
-    whole.setAttribute(name,new THREE.Float32BufferAttribute([...merged.attributes[name].array,...headGeo.attributes[name].array],3));
-  }
-  merged.dispose(); headGeo.dispose();
-  return [whole,leg.finish(),arm.finish()];
-}
-
-function runner(scene,fan=false) {
-  const [body,face,thigh,calf,sleeve,wrist]=figure(fan?5:0);
+function runner(scene,style=0) {
+  const fan=style===5,street=!fan&&style!==0;
+  const [body,face,thigh,calf,sleeve,wrist]=figure(style,true,street);
   const root=new THREE.Group(); scene.add(root);
   root.visible=false;
-  root.name=fan?'Encore • guest':'Player';
+  root.name=fan?'Encore • guest':street?'Pedestrian':'Player';
   function joint(parent,geo,x,y,z){
-    const m = new THREE.Mesh(geo,matte); m.position.set(x,y,z); parent.add(m);
+    const m = new THREE.Mesh(geo,clothing); m.position.set(x,y,z); parent.add(m);
     return m;
   }
-  const torso=joint(root,body,0,.863,0), head=joint(torso,face,0,.555,-.047);
+  const torso=joint(root,body,0,.863,0), head=joint(torso,face,0,.555,-.03);
   const limbs=[-1,1].map(s=>{
-    const hip=joint(root,thigh,s*.094,.863,0), shoulder=joint(torso,sleeve,s*.243,.434,-.014);
+    const hip=joint(root,thigh,s*.094,.863,0), shoulder=joint(torso,sleeve,s*.211,.434,-.014);
     shoulder.rotation.z=s*.108;
-    return {s,hip,knee:joint(hip,calf,0,-.397,0),shoulder,elbow:joint(shoulder,wrist,0,-.274,0)};
+    return {s,hip,knee:joint(hip,calf,0,-.397,0),shoulder,elbow:joint(shoulder,s>0?wrist.userData.opposite:wrist,0,-.274,0)};
   });
   if(fan){
     root.scale.set(.91,.963,.94);
@@ -319,27 +221,40 @@ function runner(scene,fan=false) {
     const wand=new THREE.Mesh(stick.finish(),glow);
     limbs[1].elbow.add(wand);
   }
+  root.userData.limbs=limbs;
   let phase=0;
   root.userData.pose=(dt,t,p)=>{
     root.visible=!!p && (fan?p.phase!=='riding':!p.driving&&!p.firstPerson);
     if(!root.visible)return;
     root.position.set(p.x,0,p.z); root.rotation.y=-p.heading;
-    const speed=abs(p.speed||0), walk=min(speed/1.8,1), run=min(1,max(0,(speed-2)/4));
-    phase+=dt*min(17,speed*4.4);
-    const bob=walk*((.009+run*.025)*cos(phase*2)-.013);
-    torso.position.y=.865+bob+.006*sin(t*2.34);
-    torso.rotation.x=-.044-.151*run;
-    torso.rotation.y=-.143*walk*sin(phase);
-    head.rotation.y=-torso.rotation.y+.069*sin(1.5*t);
-    head.rotation.x=.05+run*.09;
+    const speed=abs(street?p.stride:p.speed||0),walk=min(speed/1.24,1),run=min(1,max(0,(speed-2)/4));
+    if(street){
+      phase=p.phase;
+      root.scale.set(p.height*p.width,p.height,p.height);
+    }else phase+=dt*min(17,speed*4.27);
+    const pulse=sin(t*2.31+(street?p.width*11:0));
+    const reach=sin(phase)*walk;
+    let ground=0;
+    torso.rotation.set(-.036-.163*run,-.134*reach,.018*pulse+.035*reach);
+    head.rotation.set(.036+run*.09-.03*pulse,-torso.rotation.y+.113*sin(1.25*t+(street?p.width*27:0)),-torso.rotation.z*.74);
     for(const {s,hip,knee,shoulder,elbow} of limbs){
-      const swing=walk*s*sin(phase), lift=max(0,s*cos(phase))*walk;
-      hip.position.y=.865+bob;
-      hip.rotation.x=swing*(.47+run*.259)+.16*run;
-      knee.rotation.x=-.047-lift*(.58+run*.731);
-      shoulder.rotation.x=-swing*(.43+.315*run)-.15;
-      elbow.rotation.x=.233+walk*.368+run*.72;
+      const swing=reach*s,lift=max(0,s*cos(phase))*walk;
+      hip.rotation.x=swing*(.414+.243*run)+.054+lift*.349+run*.18;
+      hip.rotation.z=.024*s;
+      knee.rotation.x=-.112-lift*(.659+run*.68);
+      // Project heel and toe through both joint rotations. Use the support
+      // foot to solve pelvis height so the sole stays clear of the paving.
+      const thigh=hip.rotation.x,shin=thigh+knee.rotation.x;
+      const foot=.47*cos(shin)+max(.065*sin(shin),-.178*sin(shin));
+      ground=max(ground,.397*cos(thigh)+foot);
+      shoulder.rotation.x=-swing*(.397+.265*run)-.135+.028*pulse;
+      shoulder.rotation.z=s*(.098+.035*walk+.036*run);
+      elbow.rotation.x=.268+walk*.29+run*.683+.139*max(0,-swing);
+      elbow.rotation.z=-s*(.023+.119*run);
     }
+    ground=max(.867-.022*run,ground)+.033*run*reach*reach;
+    torso.position.y=ground+.004*pulse;
+    for(const limb of limbs)limb.hip.position.y=ground;
     if(fan){
       const {shoulder,elbow}=limbs[1], progress=min(1,max(0,p.progress||0));
       const wave=p.phase==='waiting'?1:p.phase==='boarding'?max(0,1-progress*6):0;
@@ -549,7 +464,7 @@ function crowd() {
     for(let i=0;i<count;i++){
       const a=(i+seed)*1.39;
       people.push({route,s:route.length*(i+.33+.18*sin(a))/count,next:base+(i+1)%count,
-        height:.952+.086*cos(a),style:(people.length*7+seed)%4,
+        height:.985+.069*cos(a),width:1+.082*sin(a*.75),style:(people.length*7+seed)%4,
         speed:1.17+.12*cos(a*2),phase:seed+i*.9});
     }
   }
@@ -569,7 +484,11 @@ function pavement(p){
 }
 
 export function buildLife(scene){
-  const avatar=runner(scene), fan=runner(scene,true), vehicles=fleet(), people=crowd(), labels=lettering();
+  const avatar=runner(scene), fan=runner(scene,5), vehicles=fleet(), people=crowd(), labels=lettering();
+  // Recycle articulated bodies for nearby pedestrians. The two coarser
+  // levels stay instanced, including on the software-rendered path.
+  const nearby=[[],[],[],[]],used=[0,0,0,0];
+  const resident=scene.getObjectByName('Street commissions');
   const batches=[];
   function batch(geo,mat,count){
     const mesh=new THREE.InstancedMesh(geo,mat,count);
@@ -586,20 +505,31 @@ export function buildLife(scene){
   }
   const figures=[1,2,3,4].map(style=>{
     const capacity=people.filter(p=>p.style===style-1).length;
-    return figure(style).map((g,i)=>batch(g,matte,capacity*(i===0?1:2)));
+    return figure(style,false,true).map((g,i)=>batch(g,matte,capacity*(i===0?1:2)));
   });
   // Keep the characteristic stride at distance with three shared draw calls.
   const jacket=new Parts(), head=new Parts(), stride=new Parts();
-  jacket.loft(0xffffff,[[.023,.363,.278],[.44,.486,.295],[.53,.255,.219]],6,.4);
-  for(const side of [-1,1])jacket.box(0xffffff,side*.238,.255,-.026,.119,.446,.142,0,0,side*.088);
-  head.box(0xe4ad7a,0,.645,-.046,.213,.215,.203);
-  head.box(0x262334,0,.789,-.025,.247,.131,.235);
-  stride.box(0x25384d,0,-.37,0,.144,.855,.158);
-  stride.box(0xe0dacc,0,-.808,-.032,.151,.101,.238);
+  jacket.loft(0xffffff,[[0,.353,.248],[.174,.324,.237],[.403,.444,.271],[.499,.21,.177]],6,.76);
+  for(const side of [-1,1])jacket.loft(0xffffff,[[-.093,.088,.081,-.06,side*.257],[.145,.113,.109,-.038,side*.241],[.377,.14,.154,0,side*.213],[.456,.106,.117,0,side*.192]],6);
+  head.loft(0xe4ad7a,[[.473,.11,.127],[.561,.133,.131,-.061],[.67,.194,.209,-.025],[.76,.177,.187,-.021]],6,.9);
+  head.loft(0x272637,[[.614,.185,.148,.02],[.733,.204,.217,-.024],[.783,.17,.189,-.017],[.822,.079,.063,-.006]],6);
+  stride.loft(0x25384d,[[-.816,.11,.112],[-.524,.124,.157,.007],[-.397,.124,.127],[-.141,.169,.183],[.058,.178,.206]],6);
+  stride.loft(0xe0dacc,[[-.866,.126,.236,-.052],[-.802,.125,.225,-.052],[-.773,.099,.128,-.01]],6);
   const distant=[jacket,head,stride].map((parts,i)=>batch(parts.finish(),matte,people.length*(i===2?2:1)));
   const tint=new THREE.Color();
-  const shadowMat=new THREE.MeshBasicMaterial({transparent:true,opacity:.32,color:0x101528,depthWrite:false});
-  const shadows=batch(new THREE.CircleGeometry(1,12).rotateX(-PI/2),shadowMat,vehicles.length+people.length+2);
+  // White falloff multiplied by the shadow colour. Planes are shared by
+  // shoes and tyres. A second batch projects limbs in the sun direction.
+  let map=null;
+  if(typeof document!=='undefined'){
+    const sheet=document.createElement('canvas');sheet.width=sheet.height=64;
+    const ctx=sheet.getContext('2d'),gradient=ctx.createRadialGradient(32,32,0,32,32,32);
+    gradient.addColorStop(0,'#ffffff');gradient.addColorStop(.45,'#ffffff9a');gradient.addColorStop(1,'#ffffff00');
+    ctx.fillStyle=gradient;ctx.fillRect(0,0,64,64);map=new THREE.CanvasTexture(sheet);
+  }
+  const plane=new THREE.PlaneGeometry(2,2).rotateX(-PI/2);
+  const shade=opacity=>new THREE.MeshBasicMaterial({map,transparent:true,opacity,color:0x101528,depthWrite:false});
+  const shadows=batch(plane,shade(.59),vehicles.length+(people.length+2)*3);
+  const cast=batch(plane,shade(.285),(people.length+2)*6);
   const root=new THREE.Matrix4(), bone=new THREE.Matrix4();
   function matrix(target,x,y,z,ry,rx=0,w=1,h=w,l=w){
     transform.position.set(x,y,z); transform.rotation.set(rx,ry,0,'YXZ');
@@ -608,6 +538,35 @@ export function buildLife(scene){
   }
   function shadow(p,y,w,d){
     shadows.setMatrixAt(shadows.count++,matrix(bone,p.x-.056,y+.024,p.z+.072,-p.heading,0,w,1,d));
+  }
+  function contact(actor,p){
+    const y=actor.position.y,scale=actor.scale.y;
+    const sun=scene.userData.weather==='day' ? .69 : scene.userData.weather==='sunset' ? 1 : 0;
+    // Orthographic projection of current shoulder, wrist and shoe positions
+    // keeps the ground silhouette moving through the walk cycle.
+    const dx=-1.08*sun,dz=2.01*sun;
+    function segment(ax,az,bx,bz,width){
+      const x=p.x+(ax+bx)*.5,z=p.z+(az+bz)*.5;
+      const length=hypot(bx-ax,bz-az)*.5+width;
+      cast.setMatrixAt(cast.count++,matrix(bone,x,y+.021,z,Math.atan2(bx-ax,bz-az),0,width,1,length));
+    }
+    if(sun){
+      segment(dx*.79,dz*.79,dx*1.34,dz*1.34,.343*scale);
+      segment(dx*1.42,dz*1.42,dx*1.55,dz*1.55,.154*scale);
+    }
+    const c=cos(p.heading),s=sin(p.heading);
+    for(const {s:side,hip,knee,shoulder} of actor.userData.limbs){
+      const thigh=hip.rotation.x,shin=thigh+knee.rotation.x;
+      const local=side*.115*actor.scale.x;
+      const toe=(-.397*sin(thigh)-.45*sin(shin)-.039)*scale;
+      const x=local*c-toe*s,z=local*s+toe*c;
+      shadows.setMatrixAt(shadows.count++,matrix(bone,p.x+x,y+.024,p.z+z,-p.heading,0,.148,1,.246));
+      if(sun){
+        segment(x,z,dx*.91+local*c,dz*.91+local*s,.143);
+        const hand=-.519*sin(shoulder.rotation.x);
+        segment(dx*.712+local*2.4*c-hand*s,dz*.712+local*2.4*s+hand*c,dx*1.26+local*2*c,dz*1.26+local*2*s,.114);
+      }
+    }
   }
   function update(dt,t,car,player,guest=null) {
     for(const b of batches)b.count=0;
@@ -624,15 +583,23 @@ export function buildLife(scene){
     avatar.userData.pose(dt,t,player);
     if(avatar.visible){
       avatar.position.y=pavement(player);
-      shadow(player,avatar.position.y,.36,.29);
+      contact(avatar,player);
     }
     fan.userData.pose(dt,t,guest);
     if(fan.visible){
       fan.position.y=pavement(guest);
-      shadow(guest,fan.position.y,.335,.274);
+      contact(fan,guest);
     }
+    used.fill(0);
     for(const p of people){
       p.route.sample(p,p.s);
+      if(resident?.visible){
+        const dx=p.x-resident.position.x,dz=p.z-resident.position.z;
+        // Pass alongside a waiting resident.
+        const shift=max(0,1-hypot(dx,dz)/3.6);
+        if(abs(cos(p.heading))>.7)p.x+=(dx<0?-1:1)*shift;
+        else p.z+=(dz<0?-1:1)*shift;
+      }
       const close=hypot(p.x-viewer.x,p.z-viewer.z);
       const gap=(people[p.next].s-p.s+p.route.length)%p.route.length;
       const nearFan=fan.visible && hypot(p.x-guest.x,p.z-guest.z)<1.03;
@@ -640,14 +607,22 @@ export function buildLife(scene){
       p.s=(p.s+dt*step)%p.route.length;
       p.phase+=dt*step*4.27;
       if(close>116||close<.53) continue;
-      const swing=step ? .455*sin(p.phase) : 0;
-      matrix(root,p.x,.07,p.z,-p.heading,0,p.height);
-      const hip=.87+abs(swing)*.06;
+      if(close<(scene.userData.software?6.5:9)){
+        const pool=nearby[p.style],index=used[p.style]++;
+        const actor=pool[index]??(pool[index]=runner(scene,p.style+1));
+        p.stride=step;
+        actor.userData.pose(dt,t,p);actor.position.y=.07;
+        contact(actor,p);
+        continue;
+      }
+      const swing=step ? .419*sin(p.phase) : 0;
+      matrix(root,p.x,.07,p.z,-p.heading,0,p.height*p.width,p.height,p.height);
+      const hip=.867*cos(swing)+.152*abs(sin(swing));
       function part(mesh,x,y,z,angle){
         matrix(bone,x,y,z,0,angle).premultiply(root);
         mesh.setMatrixAt(mesh.count++,bone);
       }
-      if(close>39){
+      if(close>28){
         const [coat,head,legs]=distant;
         coat.setColorAt(coat.count,tint.setHex(coats[p.style+1]));
         part(coat,0,hip,0,-.045);
@@ -658,10 +633,13 @@ export function buildLife(scene){
         part(body,0,hip,0,-.045);
         for(const side of [-1,1]){
           part(legs,side*.094,hip,0,side*swing);
-          part(arms,side*.239,hip+.433,-.034,-.79*side*swing+.105);
+          part(arms,side*.211,hip+.433,-.034,-.79*side*swing+.105);
         }
       }
       shadow(p,.07,.328,.279);
+    }
+    for(let i=0;i<nearby.length;i++){
+      for(let j=used[i];j<nearby[i].length;j++)nearby[i][j].visible=false;
     }
     for(const b of batches){
       b.visible=b.count>0;

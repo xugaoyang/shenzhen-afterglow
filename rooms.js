@@ -219,18 +219,46 @@ function kit(id){
 function shop(k){
   const {box,cylinder,soft,footprint,parts,signs:{text},glow,X,H,Z,finish}=k
   const teal=0x08776e,tangerine=0xff9033,cold=0xe8ffff
-  const flavors=[0xcb4846,0x328ab0,0xf1a13b,0x8cbe59,0xeb6e8d,0x664092]
-  const product=new Batch(),pack=paint(768,144)
+  const flavors=[0xbc4736,0x467889,0xef9339,0x698f3b,0xe37c7c,0x72537b]
+  const product=new Batch(),pack=paint(6*180,246)
   const brand=['山楂','海盐','香橙','青梅','蜜桃','葡萄']
   for(let j=0;j<6;j++){
-    const x=j*128
-    pack.fillStyle=css(flavors[j]);pack.fillRect(x,0,128,144)
-    pack.fillStyle='#ffefcd';pack.fillRect(x+7,12,114,46)
-    title(pack,brand[j],x+64,35,35,css(flavors[j]),103)
-    pack.fillStyle='#fff1c6';pack.beginPath();pack.arc(x+64,98,33,0,TAU);pack.fill()
-    pack.fillStyle=css(flavors[j]);pack.beginPath();pack.arc(x+64,99,23,0,TAU);pack.fill()
-    pack.fillStyle='#ffdd82';pack.beginPath();pack.ellipse(x+74,81,13,5,-.41,0,TAU);pack.fill()
-    pack.fillStyle='#fff2ce';pack.fillRect(x+15,138,98,3)
+    const bg=css(flavors[j]),paper='#f9edca'
+    pack.save();pack.translate(j*180,0)
+    fade(pack,0,0,180,246,bg,'#3e3232')
+    pack.fillStyle=bg;pack.fillRect(4,0,171,229)
+    const disc=(x,y,r,col)=>{
+      pack.fillStyle=col;pack.beginPath();pack.arc(x,y,r,0,TAU);pack.fill()
+    }
+    if(j%3===0){
+      pack.fillStyle=paper;pack.fillRect(0,21,180,197)
+      disc(90,148,44,bg);disc(92,143,34,'#f4c357')
+      title(pack,brand[j]+'干',90,68,38,bg,154)
+      title(pack,'FRUIT / 60 g',90,205,13,bg,119)
+    }else if(j%3===1){
+      pack.fillStyle=paper;pack.fillRect(10,0,42,216)
+      title(pack,brand[j][0],31,54,32,bg,38)
+      title(pack,brand[j][1],31,92,32,bg,38)
+      for(let k=0;k<3;k++){
+        const x=106+9*k
+        disc(x,119-19*k,33,'#804932');disc(x,116-19*k,32,'#dfa856')
+        for(let m=0;m<7;m++)disc(x+19*sin(6*m),116-19*k+18*cos(5*m),3,'#69371f')
+      }
+      title(pack,'曲奇',111,176,33,paper,89)
+    }else{
+      pack.fillStyle=paper;pack.fillRect(13,21,154,52)
+      title(pack,brand[j]+'汁',90,46,37,bg,139)
+      disc(89,148,45,paper);disc(89,148,38,bg)
+      for(let k=0;k<8;k++){
+        pack.beginPath();pack.moveTo(89,148);pack.lineTo(89+39*cos(k*PI/4),148+39*sin(k*PI/4))
+        pack.lineWidth=2;pack.strokeStyle=paper;pack.stroke()
+      }
+    }
+    title(pack,'PENGCHENG',90,232,13,paper,145)
+    const high=pack.createLinearGradient(0,0,180,0)
+    for(const [u,col] of [[0,'#170e184d'],[.14,'#fffadb43'],[.39,'#fff4ef04'],[.88,'#43221920'],[1,'#16071661']])high.addColorStop(u,col)
+    pack.fillStyle=high;pack.fillRect(0,0,180,246)
+    pack.restore()
   }
   // Ceiling grid, recessed battens and pools of reflected light.
   for(let j=-4;j<=4;j++){
@@ -241,6 +269,16 @@ function shop(k){
     box(0xaab6bf,x,H-.05,z,.48,.07,2.39)
     box(0xfffffb,x,H-.103,z,.391,.051,2.29,0,0,0,true)
     glow(x,z,1.52,2.4,'#fffce9a3')
+  }
+  // Sawn wood soffit strips and linear lights give the central aisle depth.
+  for(const s of [-1,1]){
+    for(let j=0;j<8;j++)box(j%3?0x8c5742:0x986247,s*(1.55+j*.135),H-.08,0,.094,.142,2*Z)
+    box(0xffe8b7,s*1.513,H-.163,0,.068,.032,2*Z,0,0,0,true)
+    box(0x29484a,s*2.584,H-.082,0,.077,.158,2*Z)
+    for(const z of [-3.37,-1.67,1.67,3.37]){
+      cylinder(0x305358,s*1.94,H-.219,z,.224,.154,.224)
+      cylinder(0xffedbd,s*1.94,H-.309,z,.191,.035,.191)
+    }
   }
   // Two facing chillers with glass-door dividers and stocked shelves.
   for(const s of [-1,1]){
@@ -279,12 +317,22 @@ function shop(k){
       for(const side of [-1,1]){
         box(tangerine,a+side*.512,y,.33,.039,.074,3.57)
         for(let j=0;j<15;j++){
-          const z=-1.303+.23*j,paint=flavors[(Math.floor(j/3)+row+(s>0?1:3))%6]
-          const px=a+side*.32,level=y+.15
-          box(paint,px,level,z,.293,.237,.2)
-          const idx=flavors.indexOf(paint)
-          plaque(product,px+.15*side,level,z,.193,.227,side*PI/2,[(idx+.01)/6,.01,(idx+.99)/6,.99])
-          if(j%3===1)box(0xfff8d2,a+side*.535,y,z,.012,.047,.17)
+          const z=-1.303+.23*j
+          const idx=(Math.floor(j/3)+row+(s>0?1:3))%6
+          const px=a+side*.32,h=[.191,.234,.197,.21,.22,.213][idx]
+          // Deliberate gaps break up the long grid of packages.
+          if((j+7*row+(s>0?13:4))%23===0)continue
+          const level=y+.03+h/2,d=.219+.033*((row+j)%3)
+          box(flavors[idx],px,level,z,d,h,.199)
+          plaque(product,px+(d/2+.002)*side,level,z,.194,h,side*PI/2,[(idx+.01)/6,.01,(idx+.99)/6,.99])
+          if(idx%3===2){
+            box(0xf6e5c4,px,y+h+.049,z,.083,.041,.085)
+            box(0x334839,px,y+h+.067,z,.093,.017,.092)
+          }
+          if(j%3===1){
+            box(0xfff8d2,a+side*.535,y,z,.012,.047,.17)
+            box(0x29414b,a+side*.543,y,z,.005,.012,.082)
+          }
         }
       }
       for(let j=0;j<4;j++){
@@ -311,6 +359,15 @@ function shop(k){
       cylinder(ink,a+s*.565,.261,Z-.875,.083,.528,.083)
       cylinder(tangerine,a+s*.565,.548,Z-.875,.453,.117,.453)
     }
+    // These match the pendant lamps, cups and counter seen from outside.
+    for(const dir of [-1,1]){
+      const x=a+dir*.597
+      cylinder(ink,x,3.037,Z-.358,.022,1.157,.022)
+      cylinder(teal,x,2.451,Z-.358,.434,.221,.434)
+      cylinder(0xfff1b6,x,2.331,Z-.358,.386,.037,.386)
+      cylinder(cream,x,1.049,Z-.516,.154,.208,.154)
+      cylinder(0x40352f,x,1.153,Z-.516,.173,.021,.173)
+    }
     text(a,2.118,Z-.091,1.726,.553,side>0?'鲜食 · 好时光':'咖啡 · 慢一点',teal,white,PI)
   }
   // Checkout, coffee bar and a backlit sign above the clerk.
@@ -330,10 +387,24 @@ function shop(k){
     box(0x263040,x,1.29,-3.155,.389,.577,.45)
     box(0x8da1ab,x,1.332,-2.919,.32,.312,.033)
     text(x,1.482,-2.884,.309,.104,['热美式','拿铁','冰美式'][j],0x55302b,cream)
-    cylinder(cream,x,1.112,-2.8,.15,.196,.15)
-    cylinder(0x422e27,x,1.212,-2.8,.155,.024,.155)
+    // Recessed dispenser, drip tray, paper sleeve and raised cup lid.
+    box(ink,x,1.395,-2.854,.234,.061,.176)
+    cylinder(0x98b5bb,x,1.327,-2.835,.061,.075,.061)
+    box(0x4f626a,x,1.015,-2.812,.343,.032,.246)
+    for(let i=-4;i<=4;i++)box(ink,x+.032*i,1.034,-2.812,.011,.009,.191)
+    cylinder(cream,x,1.126,-2.8,.14,.178,.14)
+    cylinder(j===1?tangerine:teal,x,1.131,-2.8,.143,.087,.143)
+    cylinder(0x422e27,x,1.216,-2.8,.155,.014,.155)
+    cylinder(0x5a3c2a,x,1.229,-2.8,.142,.016,.142)
+    cylinder(cream,x,1.233,-2.8,.113,.012,.113)
+    cylinder(ink,x,1.24,-2.753,.019,.004,.017)
   }
+  soft(0x354253,.55,1.014,-2.941,.407,.028,.281,.013)
   box(ink,.55,1.093,-2.927,.131,.20,.18)
+  soft(ink,.033,1.013,-2.87,.391,.027,.283,.011)
+  soft(0x263438,.033,1.069,-2.87,.159,.098,.216,.021,.13)
+  box(0x53ccc7,.033,1.117,-2.87,.132,.008,.173,.13)
+  box(0xffffff,.033,1.125,-2.87,.083,.005,.093,.13)
   soft(ink,.55,1.305,-2.931,.535,.345,.065,.03)
   text(.55,1.305,-2.891,.486,.264,'欢迎光临',0x155768,mint)
   for(const side of [-1,1])box(ink,1.61+side*.514,1.28,-3.114,.058,.56,.47)
@@ -342,14 +413,15 @@ function shop(k){
     for(let i=0;i<4;i++)soft(j%2?0xc27742:0xf1ac5c,1.228+i*.252,1.119+j*.201,-3.1,.216,.115,.311,.045)
   }
   text(1.61,1.608,-2.847,1.107,.226,'今日烘焙',0x9c4e32,cream)
-  const [body,legs,arms]=figure(1)
+  const [body,legs,arms]=figure(4)
   parts.object(body,white,-.063,.866,-3.743,1,1,1,0,PI)
   for(const s of [-1,1]){
     parts.object(legs,white,-.063+.094*s,.866,-3.743,1,1,1,0,PI)
-    parts.object(arms,white,-.063+.239*s,1.299,-3.704,1,1,1,.928,PI)
+    parts.object(arms,white,-.063+.209*s,1.299,-3.704,1,1,1,.549,PI)
   }
-  box(teal,-.063,1.162,-3.534,.39,.36,.057)
-  text(-.06,1.248,-3.501,.186,.084,'24H',teal)
+  soft(teal,-.063,1.162,-3.59,.316,.364,.045,.021)
+  for(const s of [-1,1])box(teal,-.063+s*.125,1.309,-3.621,.049,.193,.037,0,0,-s*.132)
+  text(-.06,1.248,-3.563,.164,.074,'24H',teal)
   return finish({x:0,z:-1.69})
 }
 

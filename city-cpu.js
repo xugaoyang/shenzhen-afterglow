@@ -1,4 +1,4 @@
-// Bake the three WebGL city textures into a single atlas for the CPU renderer.
+// Bake WebGL city textures into a single atlas for the CPU renderer.
 // Upper half: lettering. Lower half: two glass tints and shop interiors.
 const atlases = new WeakMap()
 function cityAtlas(material, weather) {
@@ -7,22 +7,28 @@ function cityAtlas(material, weather) {
   const cached = atlases.get(material)
   if (cached && cached.weather===weather) return cached.atlas
   const day=weather==='day', rain=weather==='rain', dark=rain||weather==='night'
-  const {panes, signs, displays} = material.uniforms
+  const {panes, signs, displays, environmentCard} = material.uniforms
   const atlas = document.createElement('canvas')
   atlas.width = atlas.height = 2048
   const ctx = atlas.getContext('2d')
   ctx.drawImage(signs.value.image, 0, 0)
   ctx.drawImage(displays.value.image, 1024, 1024)
-  ctx.fillStyle = 'rgba(149,167,192,.12)'
-  ctx.fillRect(1024,1024,1024,1024)
+  // A low-opacity skyline over the rear wall, behind the physical
+  // jambs. Bake once per weather to keep the per-pixel draw loop light.
+  ctx.globalAlpha=dark?.06:.135
+  for(let i=0;i<4;i++)ctx.drawImage(environmentCard.value.image,0,109,1024,147,1024,1024+i*256,1024,256)
+  ctx.globalAlpha=1
   if(dark){
     ctx.globalCompositeOperation='lighter'
-    ctx.globalAlpha=.27
+    ctx.globalAlpha=.14
     ctx.drawImage(signs.value.image,0,0)
+    ctx.globalAlpha=.29
     ctx.drawImage(displays.value.image,1024,1024)
     ctx.globalAlpha=1
     ctx.globalCompositeOperation='source-over'
   }
+  ctx.drawImage(environmentCard.value.image,0,67,1024,151,0,1024,512,512)
+  const reflected=ctx.getImageData(0,1024,512,512).data
   ctx.drawImage(panes.value.image, 0, 1024, 512, 512)
   const pixels = ctx.getImageData(0,1024,512,512)
   const data = pixels.data, source = data.slice()
@@ -31,21 +37,21 @@ function cityAtlas(material, weather) {
     for (let i=0;i<data.length;i+=4) {
       const r = source[i]/255, g = source[i+1]/255, b = source[i+2]/255
       if(dark){
-        const office=g<.05&&r>.77?1:0
-        data[i]   = 12+18*r+8*side+432*g+(rain?47:91)*office
-        data[i+1] = 19+23*r+12*side+306*g+121*office
-        data[i+2] = 33+37*r+14*side+16*b+138*g+161*office
+        const office=g<.05&&r>.792?1:0
+        data[i]   = 12+18*r+8*side+432*g+(rain?36:67)*office
+        data[i+1] = 19+23*r+12*side+306*g+89*office
+        data[i+2] = 33+37*r+14*side+16*b+138*g+134*office
         continue
       }
       if(day){
-        data[i]   = 38+101*r+63*g+32*b+47*side
-        data[i+1] = 84+124*r+58*g+19*b+29*side
-        data[i+2] = 122+122*r+30*g+13*b+22*side
+        data[i]   = 19+77*r+57*g+32*b+31*side+reflected[i]*.23
+        data[i+1] = 56+102*r+49*g+19*b+20*side+reflected[i+1]*.23
+        data[i+2] = 87+99*r+29*g+13*b+13*side+reflected[i+2]*.23
         continue
       }
-      data[i]   = 51 + 93*r + 210*g + 29*b + 63*side
-      data[i+1] = 78 + 90*r + 113*g + 26*b + 30*side
-      data[i+2] = 98 + 96*r +  39*g + 21*b + 12*side
+      data[i]   = 27 + 82*r + 197*g + 29*b + 44*side + reflected[i]*.274
+      data[i+1] = 56 + 79*r + 108*g + 24*b + 24*side + reflected[i+1]*.195
+      data[i+2] = 79 + 83*r +  37*g + 21*b + 9*side + reflected[i+2]*.18
     }
     ctx.putImageData(pixels,side*512,1024)
     ctx.putImageData(pixels,side*512,1536)
@@ -74,7 +80,7 @@ export function prepareCityShader(mesh,weather='sunset') {
     let color = 0xffffff
     if (k===1) {
       const sunlit = direct>.34 ? 1 : 0
-      const light = .8+.2*up
+      const light = (p[j+1]<1?.65:.82)+.2*up
       color = pack(light*(.88+.45*c[j]),light*(.86+.4*c[j+1]),light*(.85+.39*c[j+2]))
       // Keep whole panes, offset each facade and avoid crossing atlas seams.
       const cols = Math.min(16,16*(src[q+2]-src[q]))

@@ -1,4 +1,5 @@
 import {playKiosk} from './kiosk.js'
+import {makePostcard} from './postcard.js'
 import {places} from './district.js'
 import {fleet,weatherNames,weatherOrder,restoreCity,wallet,switchVehicle,encounter,newResident,updateErrand} from './neighborhood.js'
 import {makeCockpit} from './cockpit.js'
@@ -24,7 +25,7 @@ let run=null
 const store=()=>{try{localStorage.setItem(saveKey,JSON.stringify(save))}catch{}}
 const car={...spawn,vehicle:save.vehicle,wet:save.weather==="rain",kit:save.kit,width:2.04,length:4.68,speed:0,slip:0,steer:0,energy:100}
 const player={...spawn,driving:true,firstPerson:false,speed:0}
-const model={car,player,save,weather:save.weather,showcase:true,room:null,eventNpc:null,searching:false,angle:0,pitch:0,goal:null,framing:false,braking:false}
+const model={car,player,save,weather:save.weather,showcase:true,handover:null,room:null,eventNpc:null,searching:false,angle:0,pitch:0,goal:null,framing:false,braking:false}
 const audio=makeAudio()
 let world,job=null,stage=0,elapsed=0,started=false,lastHit=-10,mode='',time=0
 let noteEnd=0,steerLook=0,resetLook=0,drag=null,prevTime=0,radarTime=0,dirty=true
@@ -224,10 +225,11 @@ function menu(){
    return
  }
  const active=jobs[job]||errand
- open('menu',header('SHENZHEN   /   AFTERGLOW　·　0.3','鹏城余晖')+
+ open('menu',header('SHENZHEN   /   AFTERGLOW　·　0.4','鹏城余晖')+
  '<p class="hint">'+(active?'<strong>'+active.title+'</strong>　'+(errand?.guide||active.brief):'去街区地图找人聊聊，或在沿途收集六张黑胶唱片。')+'</p>'+
  row(btn('resume',icon('play')+'继续',true),btn('explore','街区'),btn('jobs','委托'),btn('map','地图'),btn('garage','车库'))+
  row(active?btn('retry','重新挑战'):'',active?btn('free','放弃挑战'):'',btn('recover',player.driving?'车辆脱困':'召车并上车'),btn('help','操作指南'),btn('title','主界面'))+
+ (!active&&save.rainStory==='unlocked'?row(btn('postcard',icon('view')+'拍明信片')):'')+
  '<p style="margin-top:18px">委托 '+completed(save)+' / 5　·　邂逅 '+save.streetCount+' 次　·　唱片 '+save.collected.length+' / 6　·　'+money(wallet(save))+'</p>')
 }
 function listJobs(){
@@ -400,6 +402,7 @@ function title(){
 }
 function clearActivity(){
  txt('notice','')
+ model.handover=null;$('returnCase').hidden=true
  if(model.room)leaveRoom()
  model.showcase=false;$('welcome').hidden=true;$('hud').hidden=false
  if(errand&&candidate===errand)candidate=encounter(errand.index)
@@ -410,11 +413,41 @@ function clearActivity(){
 }
 function explore(){
  const p=candidate.npc
+ // All v0.3 players who finished an encounter have already met the runner.
+ const sideStory=save.streetCount>0&&save.rainStory!=='unlocked'&&job===null&&!errand
  open('explore',header('SHENZHEN  /  '+save.visits.length+' OF 03','街区地图')+
  '<button class="contact" data-act="visit-npc">'+icon('talk')+'<span><b>'+candidate.title+'</b><p>'+p.area+' · '+p.name+'　+'+money(candidate.reward)+'</p></span>'+icon('arrow')+'</button>'+
  '<div class="places">'+places.map(o=>'<button data-act="visit-'+o.id+'">'+icon(o.id)+o.name+'<small>'+placeDetails[o.id][0]+'</small></button>').join('')+'</div>'+
  '<p class="fine">选个地点，自己导航或快速前往。停稳后点互动按钮，也可按 E。</p>'+
- row(btn('map','导航地图'),btn('jobs','城市委托'),btn('garage','我的车库')))
+ row(btn('map','导航地图'),btn('jobs','城市委托'),btn('garage','我的车库'))+
+ (sideStory?row(btn('invitation','阿泽的邀请 · 雨前最后一单')):''))
+}
+function invitation(){
+ open('invitation',header('阿泽  /  鹏城便利','雨前最后一单')+
+ '<p class="hint">“对街那家便利店是我姐开的。要下雨了，店里忙不过来，能去搭把手吗？”</p>'+
+ '<p>到收银台配对至少一单，再领工资。店员会送你一张深圳湾明信片，照片由你来拍。</p>'+
+ row(btn('resume','继续散步'),btn('walk-shop','沿街导航'),btn('help-shop','快速到店门口',true)))
+}
+function rewardCard(amount){
+ open('reward',header('雨前最后一单　/　+'+money(amount),'解锁湾区明信片')+
+ '<p class="hint">“谢谢你帮忙！我弟刚跑到桥边，说雨里的湾区灯火，拍下来特别好看。”</p>'+
+ '<p>自由漫游中调好视角，打开暂停菜单，选择「拍明信片」。也可以留在店里，稍后再去。</p>'+
+ row(btn('resume','留在店里'),btn('bay-rain','快速前往 · 雨夜海湾',true)))
+}
+function postcard(){
+ if(job!==null||errand||model.room||model.showcase||save.rainStory!=='unlocked')return
+ const area=district(player),light=weatherNames[model.weather]
+ // Read the WebGL frame synchronously before the drawing buffer is cleared.
+ model.postcard=true
+ try{
+   world.render(0,time,true)
+   captured=makePostcard($('screen'),area,light)
+ }finally{model.postcard=false}
+ feedback('camera')
+ open('postcard',header('SHENZHEN BAY   /   '+light,area+' · 明信片')+
+   '<img class="shot" alt="游戏内拍摄的湾区明信片" src="'+captured+'">'+
+   '<a href="'+captured+'" download="鹏城余晖-'+area+'-'+light+'.jpg">保存明信片</a>'+
+   row(btn('resume','继续取景',true)))
 }
 function visit(id){
  const npc=id==='npc',p=npc?contact():building(id)
@@ -480,8 +513,14 @@ function interact(){
      case 'shop':
        open('kiosk','')
        playKiosk($('panel'),amount=>{
+         const earned=amount>0&&save.rainStory==='helping'
+         if(earned)save.rainStory='unlocked'
          save.credits+=amount;store();updateQuest();resume()
-         if(amount){feedback('pickup');notify('兼职收入  +'+money(amount))}
+         if(amount){
+           feedback('pickup')
+           if(earned)rewardCard(amount)
+           else notify('兼职收入  +'+money(amount))
+         }
        });return
      case 'home':rest();return
    }
@@ -538,13 +577,31 @@ function tickStreet(dt,impact){
    save.nextResident=newResident(t.index);store()
    candidate=encounter(save.nextResident)
  }else candidate=encounter(t.index)
+ // The payout is already persisted. Playback and skipping share a single
+ // transition and the timer cannot run out after the case is returned.
+ if(!result.fail&&t.index===0){
+    release()
+    const npc=t.npc
+    Object.assign(player,{x:npc.x+2.25,z:npc.z+.85,speed:0,firstPerson:true,heading:Math.atan2(-2.25,.85)})
+    alignCam(player.heading)
+    model.eventNpc=npc;model.goal=null;model.path=[]
+    model.handover={npc,progress:0,result}
+    $('hud').hidden=true;$('returnCase').hidden=false
+    feedback('chime')
+    return
+ }
+ finishStreet(t,result)
+}
+function finishStreet(t,result){
  feedback(result.fail?'fail':'win')
  Object.assign(car,{speed:0,slip:0,boost:false,drift:false})
  if(player.driving)syncPlayer()
  clearActivity();updateQuest()
  open('streetresult',header('街头邂逅  /  '+t.title,result.fail||['“还好有你，跑步又有音乐了！”','“相机收到了，辛苦啦！”','“好车手，下回再来试车！”'][t.index])+
  (result.fail?'<p>'+t.guide+'</p>':'<div class="money">+'+money(result.reward)+'</div><p>用时 '+t.clock.toFixed(1)+' 秒'+(result.bonus?'　·　含漂移奖励 ¥150':'')+'　·　余额 '+money(wallet(save))+'</p>')+
- row(btn('resume','回到街头'),btn('garage','车库'),btn('visit-npc',result.fail?'再次挑战':'下一站 · '+candidate.title,true)))
+ (!result.fail&&t.index===0&&save.rainStory!=='unlocked'?
+   row(btn('resume','回到街头'),btn('visit-npc','下一站 · '+candidate.title),btn('invitation','雨前最后一单',true)):
+   row(btn('resume','回到街头'),btn('garage','车库'),btn('visit-npc',result.fail?'再次挑战':'下一站 · '+candidate.title,true))))
 }
 function carArt(i){
  const path=['M6 38L8 26 44 22 74 9 105 9 129 20 152 26 158 37 154 42H8Z','M9 40V15L18 6H89L115 24 145 28 152 37 149 43H13Z','M4 38V17L13 5H94L118 20 151 23 156 39 151 43H10Z'][i]
@@ -567,6 +624,10 @@ function chooseCar(i,confirm=false){
 }
 function command(act){
  if(mode==='kiosk')return
+ if(model.handover){
+   if(['skip','interact','menu'].includes(act))finishStreet(errand,model.handover.result)
+   return
+ }
  if(act.startsWith('sky-')||act==='climate'){
    const w=act==='climate'?weatherOrder[(weatherOrder.indexOf(save.weather)+1)%4]:act.slice(4)
    setWeather(w);store()
@@ -601,6 +662,19 @@ function command(act){
   case 'title':title();break
   case 'roam':free();break
   case 'explore':explore();break
+  case 'invitation':invitation();break
+  case 'walk-shop':case 'help-shop':
+    save.rainStory='helping';store()
+    travel('shop',act==='help-shop')
+    notify('进入鹏城便利，去收银台帮忙配一单货',3)
+    break
+  case 'bay-rain':
+    free();setWeather('rain');store()
+    Object.assign(player,{x:31.7,z:-125,heading:.86,speed:0,driving:false,firstPerson:true})
+    alignCam(player.heading);model.pitch=-.12;controlHints()
+    notify('拖动画面取景 · 在暂停菜单拍明信片',4)
+    break
+  case 'postcard':postcard();break
   case 'take':takeErrand();break
   case 'interact':interact();break
   case 'audio':changeSound(true);break
@@ -630,6 +704,10 @@ const keys=['ArrowLeft','ArrowRight','ArrowUp','ArrowDown','KeyW','KeyA','KeyS',
 function bind(){
  window.addEventListener('keydown',e=>{
    if(mode==='kiosk')return
+   if(model.handover){
+     if(['KeyE','Space','Escape','Enter'].includes(e.code)&&!e.repeat){e.preventDefault();command('skip')}
+     return
+   }
    if(mode==='title'&&e.code==='Enter'&&!e.target.closest('button')){e.preventDefault();audio.unlock();free();return}
    if(e.altKey||e.metaKey||e.ctrlKey||(!keys.includes(e.code)&&!keymap[e.code]))return
    e.preventDefault()
@@ -655,7 +733,7 @@ function bind(){
  })
  document.addEventListener('pointerdown',e=>{
    audio.unlock()
-   if(mode||run?.motion)return
+   if(mode||run?.motion||model.handover)return
    const b=e.target.closest('[data-key]')
    if(b){
      e.preventDefault();b.setPointerCapture(e.pointerId);b.classList.add('held')
@@ -688,7 +766,7 @@ function bind(){
     model.pitch=clamp(model.pitch-dy,-.57,player.firstPerson?1.35:.55)
  })
  window.addEventListener('blur',release)
- document.addEventListener('visibilitychange',()=>{if(document.hidden&&!mode)menu()})
+ document.addEventListener('visibilitychange',()=>{if(document.hidden&&!mode&&!model.handover)menu()})
  window.addEventListener('resize',()=>{dirty=true;radarTime=0})
  document.addEventListener('contextmenu',e=>{if(!mode)e.preventDefault()})
 }
@@ -754,6 +832,12 @@ function mission(dt){
 }
 function step(dt,ctrl){
  time+=dt
+ if(model.handover){
+   const cut=model.handover
+   cut.progress=Math.min(1,cut.progress+dt/2.1)
+   if(cut.progress>=1)finishStreet(errand,cut.result)
+   return
+ }
  if(model.room){walk(dt,ctrl);return}
  let eventCrash=0
  if(run?.motion){advanceGuest(dt);return}
@@ -890,6 +974,7 @@ function objective(){
  document.querySelector('#diamond svg').style.transform='rotate('+((outside?(diff>0?0:180):model.turn==='left'?180:model.turn==='right'?0:90)-45)+'deg)'
 }
 function hud(){
+ if(model.handover)return
  if(time>noteEnd)txt('notice','')
  if(!model.room&&radarTime<=time){
    radarTime=time+.062
