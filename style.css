@@ -248,3 +248,121 @@ kbd{display:inline-block;color:white;border:1px solid #fffb;border-bottom:2px so
 .composing #snap{bottom:15%}
 @media(max-width:570px) and (orientation:portrait){.composing #snap{bottom:24%}}
 @media(max-height:500px) and (orientation:landscape){.composing #snap{bottom:max(17px,env(safe-area-inset-bottom))}}
+
+/* The start screen is the live bay, rendered with a second camera angle. */
+:root{--lime:#e4ff57;--ink:#101921;--edge:max(5.4vw,env(safe-area-inset-left),env(safe-area-inset-right),20px)}
+#welcome{position:fixed;inset:0;isolation:isolate;overflow:hidden;background:linear-gradient(88deg,#061628f0,#0c1b31c4 20%,#111c3244 44%,transparent 68%),linear-gradient(0deg,#050c19be,transparent 21%,transparent 82%,#111a3220)}
+.brandline,.cover,#skySwitch,.showCar{position:absolute;left:var(--edge)}
+.brandline{display:flex;align-items:center;top:max(6vh,env(safe-area-inset-top),17px);gap:.5em;font:italic 900 clamp(11px,1vw,17px)/1.2 Arial;letter-spacing:.145em}
+.brandline span{color:#fffc;font-weight:500;letter-spacing:.18em}
+.brandline svg{width:2.5em;height:auto;color:var(--lime);margin-right:.18em}
+.cover{top:47%;transform:translateY(-50%);width:min(39vw,70vh,680px)}
+.cover h1{font-size:clamp(42px,min(8.25vw,14.5vh),143px);letter-spacing:.005em;line-height:1.17;transform:skew(-10deg) scaleY(1.03);transform-origin:0 60%;margin:.14em 0 .48em -.02em;color:white;font-weight:800;-webkit-text-stroke:.005em currentColor;white-space:nowrap;filter:drop-shadow(2px 4px 1px #08172e55)}
+.cover h1 em{color:var(--lime);font-style:normal}
+.edition{display:flex;gap:1em;align-items:center;font-weight:800;font-size:clamp(12px,min(1.15vw,2.4vh),20px);letter-spacing:.3em;margin-left:6px}
+.edition span{width:3.1em;height:1.5px;background:var(--lime)}
+.coveractions{display:grid;width:min(100%,26vw,44vh,410px);gap:7px;grid-template-columns:1fr 1fr}
+.coveractions button{display:flex;align-items:center;justify-content:center;font-size:clamp(14px,1.1vw,21px);font-weight:700;padding:.83em .32em;background:#19293cbd;gap:.55em;border-radius:5px;border:1px solid #cfe8fe52;white-space:nowrap;transition:background .2s,transform .2s}
+.coveractions button:hover,.weather button:hover{background:#375268bd;transform:translateY(-2px)}
+.coveractions button.go{grid-column:1/-1;padding:.85em .94em .85em .78em;font-size:clamp(18px,min(1.6vw,3.7vh),28px);font-weight:900;background:var(--lime);color:var(--ink);border:0;gap:.48em;justify-content:start;box-shadow:0 7px 20px #07112344}
+.coveractions button.go:hover{background:#efffa0}
+.go span{font-weight:650;letter-spacing:.1em;opacity:.74;font-size:.56em;margin-left:auto}
+.go svg:last-child{width:.83em;stroke-width:2.5}
+#skySwitch,.showCar{bottom:max(5.4vh,env(safe-area-inset-bottom),18px)}
+.weather{display:flex;gap:4px;padding:4px;border-radius:8px;width:max-content;background:#0714289e;border:1px solid #c8e1f735}
+.weather button{padding:.71em .99em;font-size:clamp(12px,1vw,16px);display:flex;gap:.5em;align-items:center;border-radius:5px;color:#eff6ff;font-weight:700;white-space:nowrap}
+.weather button[aria-pressed=true]{color:var(--ink);background:#f1f4f6}
+.weather svg{width:1.35em;height:1.35em}
+.showCar{display:flex;align-items:center;gap:15px;right:var(--edge);left:auto;text-shadow:0 2px 5px #000b;color:#fffc;font-size:13px;font-weight:bold;letter-spacing:.08em}
+.showCar em{font-size:16px;color:white;font-weight:900}
+.showCar span{border-left:1px solid #fff6;padding-left:15px}
+#quest{border-left-color:var(--lime);clip-path:none;border-radius:3px 10px 10px 3px;background:linear-gradient(103deg,#0b1c2af5,#162038db)}
+#qtype{color:var(--lime)}
+.emblem,#steps i.done{background:var(--lime)}
+#forecast{position:absolute;right:var(--left);top:calc(var(--top) + 54px);padding:7px 12px;display:flex;align-items:center;gap:7px;font-size:13px;font-weight:bold;background:#0d1b30d4;border-radius:24px}
+#forecast svg{color:var(--lime);width:18px;height:18px}
+#use{position:absolute;display:flex;gap:10px;align-items:center;bottom:18%;left:50%;transform:translateX(-50%);background:var(--lime);color:var(--ink);border-radius:8px;padding:.72em 1.1em;box-shadow:0 4px 16px #04122155;font-size:16px;font-weight:800;white-space:nowrap}
+#use kbd{background:#141c26;border-color:transparent}
+#use:not([hidden])~#prompt{display:none}
+.room #swap,.room #radar,.room #telemetry,.room #forecast,.room #ticket,.room nav [data-act=view],.room #touch [data-key=ShiftLeft]{visibility:hidden}
+.room #keys span:nth-child(n+2){display:none}
+.room #keys::after{content:'E   互动      ·      F   离开';white-space:pre}
+#panel h2{color:var(--lime)}
+#panel button.primary{background:var(--lime)}
+#panel small{color:var(--aqua)}
+#panel button:not(.round).primary:hover{background:#e9ff83}
+#panel .places,#panel .cars{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:12px auto}
+#panel .places button,#panel .cars button{display:flex;flex-direction:column;gap:6px;padding:14px 4px;background:#1d3349;border-radius:9px;position:relative}
+#panel .places button:hover,#panel .cars button:hover{background:#274663}
+#panel .places button svg{width:28px;height:28px;color:var(--aqua)}
+#panel .places small,#panel .cars small{letter-spacing:0;font-size:12px;line-height:1.35;color:#cbd7e6}
+#panel .cars i{font-weight:800;font-size:13px;color:var(--lime);font-style:normal}
+#panel .cars svg{width:min(94%,155px);height:50px}
+#panel .contact{display:flex;align-items:center;gap:15px;text-align:left;width:100%;justify-content:flex-start;background:linear-gradient(120deg,#4d2239,#282339);border:1px solid #f495b647}
+#panel .contact svg{color:#ff9fbe;font-size:21px}
+#panel .contact svg:last-child{margin-left:auto}
+#panel .contact p{font-weight:400;font-size:13px}
+#panel .contact b{color:#ffb7cc;font-size:17px}
+#panel .contact:hover{background:#5a2c40}
+#panel .weather{width:100%;margin-top:15px}
+#panel .weather button{flex:1;min-width:0;padding:10px 3px;font-size:14px}
+#panel .weather button[aria-pressed=true]{background:var(--lime)}
+#panel .buttons button{min-height:42px}
+#panel .buttons .secondary{background:none}
+#panel .money{color:var(--lime);font-size:26px;margin:12px 0;font-weight:900;font-style:italic}
+@media(max-height:510px),(max-width:840px){
+ .cover{width:max(41vw,256px)}
+ .coveractions{width:clamp(228px,29vw,305px)}
+ .coveractions button.go{padding:10px 13px;font-size:17px}
+ .coveractions button{font-size:13px;padding:10px 4px}
+ .brandline{font-size:10px}
+ .edition{font-size:11px}
+ .cover h1{font-size:clamp(45px,min(8.4vw,15vh),74px);margin-bottom:.36em}
+ .weather button{font-size:11px;padding:7px 10px}
+ .showCar em{font-size:14px}
+ .showCar{font-size:11px}
+ #panel .places,#panel .cars{margin:8px 0}
+ #panel .places button,#panel .cars button{gap:4px;padding:8px 5px}
+ #panel .places button svg{width:22px;height:22px}
+ #panel .cars svg{height:34px}
+ #panel .contact p,#panel .places small,#panel .cars small{font-size:11px}
+ #panel .contact b{font-size:14px}
+ #panel .buttons button{min-height:36px}
+}
+@media(pointer:coarse),(max-height:500px),(max-width:740px){
+ #forecast{top:calc(var(--top) + 45px);padding:5px 9px;font-size:11px}
+ #forecast svg{width:14px;height:14px}
+ #use{bottom:var(--bt);font-size:13px;padding:10px 12px;gap:5px}
+ #use kbd{display:none}
+ #use:not([hidden])~#ticket, #hud:has(#use:not([hidden])) #ticket{display:none}
+ #hud:has(#notice:not(:empty)) #ticket{visibility:hidden}
+}
+@media(max-width:570px){
+ #forecast{top:calc(var(--top) + 151px)}
+ #use{bottom:calc(var(--bt) + 140px)}
+ #panel .weather button{flex-direction:column;font-size:12px}
+ #panel .cars small{display:none}
+ #panel .cars button{font-size:12px}
+ #panel .contact{gap:9px}
+}
+@media(max-aspect-ratio: 105/100){
+ #welcome{background:linear-gradient(#04162cbe 0%,#0813276b 22%,transparent 39%,transparent 54%,#091121ef 80%,#071121 100%)}
+ .brandline{font-size:clamp(10px,2.65vw,15px);top:max(4vh,env(safe-area-inset-top),20px)}
+ .cover{top:max(12vh,env(safe-area-inset-top));transform:none;width:calc(100vw - 2 * var(--edge));bottom:max(15vh,100px)}
+ .cover h1{font-size:min(19.8vw,11.5vh);margin-top:8px}
+ .edition{font-size:clamp(12px,2.9vw,17px)}
+ .coveractions{position:absolute;width:100%;max-width:100%;bottom:0}
+ .coveractions button{padding:.92em 4px;font-size:clamp(13px,2.9vw,18px)}
+ .coveractions button.go{font-size:clamp(18px,4vw,25px);padding:13px 18px}
+ #skySwitch{bottom:max(5vh,env(safe-area-inset-bottom),24px);width:calc(100vw - 2 * var(--edge))}
+ #skySwitch .weather{width:100%;display:grid;grid-template-columns:repeat(4,1fr)}
+ .weather button{justify-content:center;padding:.8em 0;gap:4px;font-size:clamp(11px,2.7vw,15px)}
+ .showCar{top:max(4vh,env(safe-area-inset-top),20px);bottom:auto;line-height:1.25}
+ .showCar em{display:none}
+ .showCar span{border:none;padding:0}
+}
+@media(max-height:340px) and (orientation:landscape){
+ .cover h1{font-size:41px}
+ #forecast{top:calc(var(--top) + 37px);right:calc(var(--left) + 115px)}
+ .coveractions{gap:4px}.coveractions button{padding:8px 2px}
+}

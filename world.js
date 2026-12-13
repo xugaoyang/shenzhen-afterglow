@@ -6,7 +6,10 @@ import * as T from 'three'
 import {softwareRenderer} from './software.js'
 import {buildStreets} from './streets.js'
 import {buildCity} from './city.js'
-import {makeCar} from './car.js'
+import {makeFleet} from './fleet.js'
+import {buildRoom} from './rooms.js'
+import {buildAtmosphere} from './atmosphere.js'
+import {buildDistrict} from './district.js'
 import {buildBay} from './bay.js'
 import {buildLife} from './life.js'
 import {buildSky} from './sky.js'
@@ -56,12 +59,34 @@ export function makeWorld(canvas,model){
  const sky=buildSky(scene)
  const updateWater=buildBay(scene,solids)
  const updateStreets=buildStreets(scene,solids)
- buildCity(scene,solids)
- const body=makeCar()
+ const updateCity=buildCity(scene,solids)
+ const updateDistrict=buildDistrict(scene,solids)
+ const body=makeFleet()
+ const interiors=new Map()
+ let paintColor
+ function room(id){
+   if(!interiors.has(id))interiors.set(id,buildRoom(id))
+   const space=interiors.get(id)
+   const sample=space.showCar?.userData
+   sample?.select(save.vehicle)
+   sample?.repaint(paintColor)
+   return space
+ }
+ function paint(color){
+   paintColor=color
+   body.userData.select(save.vehicle)
+   body.userData.repaint(color)
+   const sample=interiors.get('garage')?.showCar?.userData
+   sample?.select(save.vehicle)
+   sample?.repaint(color)
+ }
  scene.add(body)
  const {update,vehicles,reserveSpawn}=buildLife(scene)
  const concert=buildConcert(scene),ghost=buildGhost(scene),guide=buildGuide(scene)
+ scene.userData.traffic=vehicles
+ scene.userData.heroCar=car
  const markers=beacons(scene)
+ const atmosphere=buildAtmosphere(scene,sky)
  const stamp=skidMarks(scene)
  const architecture=solids.filter(o=>Math.max(o.w,o.d)>5&&Math.min(o.w,o.d)>1)
  let scale=1,ratio=1
@@ -82,7 +107,19 @@ export function makeWorld(canvas,model){
  }
  function render(dt,t,paused){
    const {angle,pitch,goal,framing}=model
+   scene.userData.weather=model.weather
    const drive=player.driving,first=player.firstPerson
+   if(model.room){
+     const interior=model.room
+     interior.setWeather?.(model.weather)
+     camera.position.set(player.x,1.63+.005*Math.sin(t*10)*player.speed,player.z)
+     camera.fov=ratio<1?84:73;camera.updateProjectionMatrix()
+     camera.rotation.set(-.095+pitch,-angle,0,'YXZ')
+     atmosphere(model,t,camera)
+     if(gl)renderer.render(interior.scene,camera)
+     else renderer.render(interior.scene,camera,t,player.speed>1&&!paused)
+     return
+   }
    const s=Math.sin(angle),c=Math.cos(angle),a=player
    const base=onRoad(a)?0:.08
    const multiplier=clamp(1.05/ratio,1,1.68)
@@ -92,8 +129,8 @@ export function makeWorld(canvas,model){
    body.rotation.y=-car.heading
    body.userData.update(dt,car.speed,car.steer,model.braking,car.boost)
    const zoom=drive&&!first?multiplier:1
-   let back=drive?(first?-.82:(7.25+speedNorm*.75)*zoom):first?0:4.1
-   const y=drive?(first?1.34:3.05+(zoom-1)*1.2):first?1.64:2.06
+   let back=drive?(first?(save.vehicle===2?-.93:-.82):(7.25+speedNorm*.75)*zoom):first?0:4.1
+   const y=drive?(first?[1.34,1.54,1.85][save.vehicle]:3.05+save.vehicle*.17+(zoom-1)*1.2):first?1.64:2.06
    if(back>0){
      for(let r=.7;r<back;r+=.32){
        const x=a.x-r*s,z=a.z+r*c
@@ -117,15 +154,28 @@ export function makeWorld(canvas,model){
      camera.lookAt((guest.x+car.x)/2,1,(guest.z+car.z)/2)
      camera.fov=62;camera.updateProjectionMatrix()
    }
+   if(model.showcase){
+     // Look past the rear quarter of the car towards the water.
+     const portrait=ratio<1.06
+     const az=.71+Math.sin(t*.13)*.045
+     const radius=portrait?Math.max(6.7,5.7/ratio):8.35
+     camera.position.set(car.x-Math.sin(az)*radius,1.43+save.vehicle*.22,car.z+Math.cos(az)*radius)
+     camera.fov=portrait?51:Math.max(34,65/ratio)
+     camera.rotation.set(portrait?.006:-.025,-az+(portrait?0:.182),0,'YXZ')
+     camera.updateProjectionMatrix()
+   }
    sky.position.copy(camera.position)
+   atmosphere(model,t,camera)
+   updateDistrict(model,t)
+   updateCity?.(camera,t)
    update(paused?0:dt,t,car,player,model.guest)
-   guide(sequence?{goal:null}:model,t);ghost(model,t);concert(model,t)
+   guide(sequence||model.searching?{goal:null}:model,t);ghost(model,t);concert(model,t)
    if(!paused)stamp(car,onRoad(car))
    updateWater(t)
-   markers(player,goal,save.collected,t,framing||sequence)
+   markers(player,goal,save.collected,t,framing||sequence||model.searching)
    updateStreets?.(camera,t)
    if(gl)renderer.render(scene,camera)
    else renderer.render(scene,camera,t,Math.abs(player.speed)>1&&!paused)
  }
- return {render,reserveSpawn,resize,adjustQuality,solids,vehicles,screenspace,paint:body.userData.repaint}
+ return {render,reserveSpawn,resize,adjustQuality,solids,vehicles,screenspace,paint,room}
 }

@@ -27,7 +27,27 @@ export function softwareRenderer(canvas){
  const near=.105
  let w=0,h=0,fx,im,depth,pixels,ox,oy
  let tex,opacity,add,foggy,lit,city,mat,vr,vg,vb,normals
- const blocks=new WeakMap()
+ let blocks=new WeakMap(),weather='',period=0,activeScene,useLighting=false
+ let fogR=255,fogG=194,fogB=160,fogRate=.0048
+ const skyLight=new T.Color(),groundLight=new T.Color(),directLight=new T.Color()
+ function environment(scene){
+   const next=scene.userData.weather||'sunset'
+   if(weather===next&&activeScene===scene)return
+   if(weather!==next)blocks=new WeakMap()
+   activeScene=scene;weather=next;period=scene.userData.period||0
+   const fog=scene.fog?.color.getHex()??0xffc2a0
+   fogR=fog>>16;fogG=fog>>8&255;fogB=fog&255
+   fogRate=3*(scene.fog?.density??0)
+   const light=scene.userData.lighting?.light||scene.children.find(o=>o.isDirectionalLight)
+   const fill=scene.userData.lighting?.fill||scene.children.find(o=>o.isHemisphereLight)
+   useLighting=light&&fill&&(period!==0||!scene.userData.lighting)
+   if(light&&fill){
+     sun.copy(light.position).normalize()
+     skyLight.copy(fill.color).multiplyScalar(fill.intensity/Math.PI)
+     groundLight.copy(fill.groundColor).multiplyScalar(fill.intensity/Math.PI)
+     directLight.copy(light.color).multiplyScalar(light.intensity/Math.PI)
+   }
+ }
  const sphere=new T.Sphere(),frustum=new T.Frustum()
  const m=new T.Matrix4(),local=new T.Matrix4(),mv=new T.Matrix4(),pv=new T.Matrix4()
  const v1=new T.Vector3(),v2=new T.Vector3(),v3=new T.Vector3(),norm=new T.Vector3()
@@ -64,8 +84,9 @@ export function softwareRenderer(canvas){
    const xAC=acx/acy,xAB=aby?abx/aby:0,xBC=cy>by?(cx-bx)/(cy-by):0
    const r=color>>16&255,g=color>>8&255,b0=color&255
    const tw=tex?.width||1,th=tex?.height||1,map=tex?.data
-   const fog=foggy?1-Math.exp(-Math.pow(.0048/(az+buf[b+7]+buf[c+7]),2)):0
+   const fog=foggy?1-Math.exp(-Math.pow(fogRate/(az+buf[b+7]+buf[c+7]),2)):0
    const inv=1-fog
+   const fr=fogR*fog,fg=fogG*fog,fb=fogB*fog
    const red=r*inv,green=g*inv,blue=b0*inv
    for(let y=y0;y<y1;y++){
      const sy=y-ay,l=ax+xAC*sy,right=y<by?ax+sy*xAB:bx+(y-by)*xBC
@@ -83,7 +104,7 @@ export function softwareRenderer(canvas){
          rr*=map[offset]/255;gg*=map[offset+1]/255;bb*=map[offset+2]/255
          blend*=map[offset+3]/255
        }
-       rr+=255*fog;gg+=194*fog;bb+=160*fog
+       rr+=fr;gg+=fg;bb+=fb
        const k=p*4
        if(blend>=.999&&!add){
          depth[p]=z
@@ -131,12 +152,27 @@ export function softwareRenderer(canvas){
      if(norm.dot(v1)<0)norm.negate()
      if(mat.shininess===90){
        const result=paintCarFace(mat,r,g,blue,norm.x,norm.y,norm.z,v1.x,v1.y,v1.z)
-       if(result!==-1)return result
+       if(result!==-1){
+         if(period===0)return result
+         const red=result>>16,green=result>>8&255,blue=result&255
+         if(period===1)return (red<<16)|(Math.min(255,green*1.08)<<8)|(Math.min(255,blue*1.2)|0)
+         const glass=mat.customProgramCacheKey()==='glass'
+         const highlight=Math.max(0,green-80)*.15
+         return ((red*(glass?.39:.69))<<16)|((green*.69)<<8)|
+           (Math.min(255,blue*(glass?.88:.65)+highlight+green*.046)|0)
+       }
      }
      const direct=Math.max(0,norm.dot(sun))
-     r*=.41+norm.y*.17+direct*.685
-     g*=.405+norm.y*.17+direct*.51
-     blue*=.44+norm.y*.13+direct*.31
+     if(useLighting){
+       const up=.5*(1+norm.y),down=1-up
+       r*=skyLight.r*up+groundLight.r*down+direct*directLight.r
+       g*=skyLight.g*up+groundLight.g*down+direct*directLight.g
+       blue*=skyLight.b*up+groundLight.b*down+direct*directLight.b
+     }else{
+       r*=.41+norm.y*.17+direct*.685
+       g*=.405+norm.y*.17+direct*.51
+       blue*=.44+norm.y*.13+direct*.31
+     }
    }
    return (rgb(r)<<16)|(rgb(g)<<8)|rgb(blue)
  }
@@ -145,7 +181,7 @@ export function softwareRenderer(canvas){
    const geo=mesh.geometry,attrs=geo.attributes
    mat=mesh.material
    if(!geo.boundingSphere)geo.computeBoundingSphere()
-   if(attrs.kind&&mat.uniforms?.panes&&!blocks.has(mesh))blocks.set(mesh,prepareCityShader(mesh))
+   if(attrs.kind&&mat.uniforms?.panes&&!blocks.has(mesh))blocks.set(mesh,prepareCityShader(mesh,weather))
    city=blocks.get(mesh)
    const pos=attrs.position.array,index=geo.index?.array
    const len=attrs.position.count,uv=city?.uv||attrs.uv?.array
@@ -168,8 +204,10 @@ export function softwareRenderer(canvas){
      if(mesh.isInstancedMesh){
        mesh.getMatrixAt(j,local);m.multiplyMatrices(mesh.matrixWorld,local)
      }else m.copy(mesh.matrixWorld)
-     sphere.copy(geo.boundingSphere).applyMatrix4(m)
-     if(!frustum.intersectsSphere(sphere))continue
+     if(mesh.frustumCulled){
+       sphere.copy(geo.boundingSphere).applyMatrix4(m)
+       if(!frustum.intersectsSphere(sphere))continue
+     }
      mv.multiplyMatrices(camera.matrixWorldInverse,m)
      const e=mv.elements
      vr=(mat.color?.r??1)*(instance?instance[j*3]:1)
@@ -216,7 +254,11 @@ export function softwareRenderer(canvas){
    eye.copy(camera.position)
    fx=h*camera.projectionMatrix.elements[5]*.5
    frustum.setFromProjectionMatrix(pv.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse))
-   horizon(ctx,camera,t,im)
+   environment(scene)
+   if(scene.background?.isColor){
+     const c=scene.background.getHex()
+     new Uint32Array(im.data.buffer).fill(0xff000000|((c&255)<<16)|(c&0xff00)|(c>>16))
+   }else horizon(ctx,camera,t,im,period)
    trans.length=0
    scene.traverseVisible(obj=>{
      if(!obj.isMesh)return

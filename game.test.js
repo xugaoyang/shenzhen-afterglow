@@ -5,6 +5,8 @@ import {X,Z,spawn,jobs,tokens,taxiRoutes,clamp,delta,dist,drive,hitsSolid,onRoad
 import {begin,chooseRoute,completed,direction,ghostFrame,kitReady,loadCareer,navigation,
   paintLock,recordFrame,score,settle,stars,stress,TRACE_STEP} from './career.js'
 import {buildLife} from './life.js'
+import {encounter,fleet,goods,newResident,order,residents,restoreCity,switchVehicle,
+  updateErrand,wages,wallet} from './neighborhood.js'
 
 const spawnCar=()=>({...spawn,speed:0,energy:100,steer:0,slip:0})
 function travel(car,seconds,inputs,collision=()=>false,rate=120){
@@ -344,5 +346,188 @@ test('The two crossing traffic directions cannot both have a green light',async(
      phases.add(a);assert.ok(a==='red'||b==='red')
    }
    assert.equal(phases.size,3)
+ }
+})
+
+const citySave=data=>restoreCity(loadCareer(data))
+const reload=data=>citySave(JSON.parse(JSON.stringify(data)))
+
+test('A v0.2 career keeps its progress and starts with a full wallet and the GT',()=>{
+ const old=loadCareer({season:2,credits:2150,paint:2,grades:{0:3},records:{0:21.4},
+   traces:{0:[[300,16000,0,0]]},kit:1,collected:[1,4],sound:2})
+ const save=reload(old)
+ assert.deepEqual(save,{...old,owned:[0],vehicle:0,spent:0,weather:'sunset',
+   streetCount:0,visits:[]})
+ assert.equal(wallet(save),2150)
+ const legacy=citySave({records:{0:12},credits:800,paint:1})
+ assert.deepEqual(legacy.previousRecords,{0:12})
+ assert.equal(wallet(legacy),800)
+ assert.equal(paintLock(legacy,1),'')
+})
+
+test('Unknown vehicles, unowned selections, bad weather and invalid spending recover safely',()=>{
+ for(const spent of [-50,NaN,Infinity]){
+   const s=citySave({credits:300,spent,owned:[0,1],vehicle:2,weather:'hail'})
+   assert.equal(s.vehicle,0)
+   assert.equal(s.weather,'sunset')
+   assert.equal(wallet(s),300)
+ }
+ assert.equal(citySave({owned:[0,99],vehicle:99}).vehicle,0)
+ assert.equal(wallet({credits:30,spent:90}),0)
+})
+
+test('Repairing garage data keeps the starter car, removes duplicates and repairs the visit list',()=>{
+ for(const owned of [null,[],{},'0,1']){
+   const save=citySave({owned,vehicle:1,visits:{}})
+   assert.deepEqual(save.owned,[0])
+   assert.deepEqual(save.visits,[])
+   assert.equal(save.vehicle,0)
+ }
+ const recovered=citySave({owned:[2,2,-1,9,'1'],vehicle:2,visits:[1]})
+ assert.deepEqual(recovered.owned,[0,2])
+ assert.equal(recovered.vehicle,2)
+ assert.deepEqual(reload(recovered),recovered)
+})
+
+test('Vehicle purchases are explicit, affordable and charged once across reloads',()=>{
+ const s=citySave({season:2,credits:2800,paint:2})
+ assert.deepEqual(fleet.map(v=>v.cost),[0,800,2000])
+ const before=structuredClone(s)
+ assert.equal(switchVehicle(s,1),false)
+ assert.equal(switchVehicle(s,99,true),false)
+ assert.deepEqual(s,before)
+ assert.equal(switchVehicle(s,1,true),true)
+ assert.deepEqual([s.vehicle,s.paint,s.spent,wallet(s)],[1,0,800,2000])
+ s.paint=1
+ assert.equal(switchVehicle(s,1,true),true)
+ assert.equal(s.paint,1,'Selecting the current car preserves custom paint')
+ assert.equal(switchVehicle(s,2,true),true)
+ assert.equal(wallet(s),0)
+ assert.equal(s.credits,2800)
+ assert.equal(paintLock(s,2),'','Paint eligibility follows total earnings')
+ Object.assign(s,{weather:'rain',visits:[2,1],streetCount:2})
+ const loaded=reload(s)
+ assert.deepEqual(loaded,s)
+ for(const id of [1,0,2,1]){
+   assert.equal(switchVehicle(loaded,id,true),true)
+   assert.equal(loaded.vehicle,id)
+   assert.equal(loaded.spent,2800)
+ }
+ assert.deepEqual(loaded.owned,[0,1,2])
+ const poor=citySave({credits:2799,spent:800,vehicle:1,owned:[0,1],paint:1})
+ const snapshot=structuredClone(poor)
+ assert.equal(switchVehicle(poor,2,true),false)
+ assert.deepEqual(poor,snapshot)
+})
+
+// Inject both sides of the random split so these tests never depend on luck.
+const variants=index=>[0,.5].map(draw=>encounter(index,()=>draw))
+function tick(task,point,{driving=true,speed=0,drift=false,dt=.1,impact=0}={}){
+ return updateErrand(task,{...point,driving},{speed,drift},dt,impact)
+}
+test('Residents rotate without a repeat and all six routes expire without payout',()=>{
+ for(const [i,npc] of residents.entries()){
+   const next=[0,.4999,.5,.9999].map(draw=>newResident(i,()=>draw))
+   assert.deepEqual(new Set(next),new Set([0,1,2].filter(id=>id!==i)))
+   const routes=variants(i)
+   assert.notDeepEqual(routes[0].points,routes[1].points)
+   for(const task of routes){
+     assert.equal(task.npc,npc)
+     assert.equal(task.step,0)
+     for(const p of task.points){
+       assert.ok(!hitsSolid(p.x,p.z,.5,[]))
+       if(p.kind!=='walk')assert.ok(onRoad(p))
+     }
+     const end=task.points.at(-1)
+     const result=tick(task,end,{dt:task.limit,driving:i!==0,drift:true,speed:i===2?15:0})
+     assert.ok(result.fail)
+     assert.deepEqual([result.reward,result.bonus],[0,0])
+     assert.equal(tick(task,end),null)
+   }
+ }
+})
+test('Both headphone locations require pickup on foot and a return to the runner',()=>{
+ const both=variants(0)
+ assert.ok(both[0].points[0].z<residents[0].z&&both[1].points[0].z>residents[0].z)
+ for(const task of both){
+   const [item,home]=task.points,walk={driving:false}
+   assert.equal(dist(task.npc,home),0)
+   assert.equal(tick(task,home,walk),null)
+   assert.equal(tick(task,item),null)
+   assert.deepEqual(tick(task,item,walk),{advance:true})
+   assert.equal(tick(task,home),null)
+   assert.deepEqual(tick(task,home,walk),{reward:420,bonus:0,fail:''})
+   assert.equal(tick(task,home,walk),null)
+ }
+})
+test('Either camera drop requires a continuous stop and two hard impacts ruin the delivery',()=>{
+ for(const task of variants(1)){
+   const [door]=task.points
+   assert.equal(tick(task,door,{driving:false,dt:1}),null)
+   assert.equal(tick(task,door,{impact:8,dt:.5}),null)
+   assert.equal(task.damage,0)
+   assert.equal(tick(task,door,{speed:-1.5,impact:9}),null)
+   assert.equal(task.damage,1)
+   assert.equal(tick(task,door,{dt:.4}),null)
+   assert.deepEqual(tick(task,door,{dt:.2}),{reward:600,bonus:0,fail:''})
+   assert.equal(tick(task,door,{dt:1}),null)
+ }
+ for(const task of variants(1)){
+   const [door]=task.points
+   assert.equal(tick(task,door,{impact:9,dt:.5}),null)
+   const result=tick(task,door,{impact:9,dt:.2})
+   assert.ok(result.fail)
+   assert.equal(result.reward,0,'Damage takes precedence over completing a stop')
+   assert.equal(tick(task,door,{dt:1}),null)
+ }
+})
+test('Test drives require ordered gates and award the drift bonus exactly at 12 m',()=>{
+ for(const distance of [0,11.99,12])for(const task of variants(2)){
+   const [start,turn,finish]=task.points
+   assert.equal(tick(task,finish),null)
+   assert.equal(tick(task,start,{driving:false,drift:true,speed:30,dt:1}),null)
+   assert.deepEqual(tick(task,start,{speed:20}),{advance:true})
+   assert.equal(tick(task,finish),null)
+   assert.deepEqual(tick(task,turn,{drift:true,speed:distance,dt:1}),{advance:true})
+   const bonus=distance>=12?150:0
+   assert.deepEqual(tick(task,finish),{reward:550+bonus,bonus,fail:''})
+   assert.equal(tick(task,finish),null)
+ }
+})
+test('Three shop rounds sample distinct goods and pay for completed orders',()=>{
+ for(let round=0;round<3;round++)for(const draw of [0,.45,.99999]){
+   const picks=order(round,()=>draw)
+   assert.equal(picks.length,round+1)
+   assert.equal(new Set(picks).size,picks.length)
+   assert.ok(picks.every(i=>Number.isInteger(i)&&goods[i]))
+ }
+ assert.deepEqual([0,1,2,3].map(wages),[0,80,190,360])
+})
+
+function handling(vehicle,wet,ctrl,seconds,start={}){
+ const c={...spawnCar(),vehicle,wet,speed:18,...start}
+ travel(c,seconds,ctrl)
+ return c
+}
+test('GT accelerates fastest, the hatch turns tightest and the SUV keeps speed off-road',()=>{
+ const [gt,hatch,suv]=[0,1,2].map(id=>handling(id,false,{gas:true},1.5,{speed:0}))
+ assert.ok(gt.speed>hatch.speed&&hatch.speed>suv.speed)
+ const turns=[0,1,2].map(id=>handling(id,false,{turn:1},.35).heading)
+ assert.ok(turns[1]>turns[0]&&turns[0]>turns[2])
+ const offRoad=[0,1,2].map(id=>handling(id,false,{},.5,{x:24}).speed)
+ assert.ok(offRoad[2]>Math.max(offRoad[0],offRoad[1]))
+})
+test('Rain increases stopping distance and cornering slip except for the all-terrain SUV',()=>{
+ for(const vehicle of [0,1,2]){
+   const brake=wet=>handling(vehicle,wet,{brake:true},.55)
+   const turn=wet=>Math.abs(handling(vehicle,wet,{turn:1},.35).slip)
+   const dry=brake(false),rain=brake(true)
+   if(vehicle===2){
+     assert.equal(rain.z,dry.z)
+     assert.equal(turn(true),turn(false))
+   }else{
+     assert.ok(rain.z<dry.z&&rain.speed>dry.speed)
+     assert.ok(turn(true)>turn(false))
+   }
  }
 })

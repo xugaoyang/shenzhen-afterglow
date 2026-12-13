@@ -1,3 +1,6 @@
+import {playKiosk} from './kiosk.js'
+import {places} from './district.js'
+import {fleet,weatherNames,weatherOrder,restoreCity,wallet,switchVehicle,encounter,newResident,updateErrand} from './neighborhood.js'
 import {makeCockpit} from './cockpit.js'
 import {loadCareer,completed,stars,kits,kitReady,ranks,paintLock,begin,chooseRoute,stress,settle,recordFrame,ghostFrame,direction,navigation} from './career.js'
 import {makeWorld} from './world.js'
@@ -14,13 +17,14 @@ const money=n=>'¥ '+n.toLocaleString('en-US')
 const saveKey='afterglow-v1'
 let saved
 try{saved=JSON.parse(localStorage.getItem(saveKey)||'{}')}catch{}
-const save=loadCareer(saved)
+const save=restoreCity(loadCareer(saved||{}))
+let candidate=encounter([0,1,2].includes(save.nextResident)?save.nextResident:0),errand=null,nextPing=0
 const cockpit=makeCockpit()
 let run=null
 const store=()=>{try{localStorage.setItem(saveKey,JSON.stringify(save))}catch{}}
-const car={...spawn,kit:save.kit,width:2.04,length:4.68,speed:0,slip:0,steer:0,energy:100}
+const car={...spawn,vehicle:save.vehicle,wet:save.weather==="rain",kit:save.kit,width:2.04,length:4.68,speed:0,slip:0,steer:0,energy:100}
 const player={...spawn,driving:true,firstPerson:false,speed:0}
-const model={car,player,save,angle:0,pitch:0,goal:null,framing:false,braking:false}
+const model={car,player,save,weather:save.weather,showcase:true,room:null,eventNpc:null,searching:false,angle:0,pitch:0,goal:null,framing:false,braking:false}
 const audio=makeAudio()
 let world,job=null,stage=0,elapsed=0,started=false,lastHit=-10,mode='',time=0
 let noteEnd=0,steerLook=0,resetLook=0,drag=null,prevTime=0,radarTime=0,dirty=true
@@ -45,18 +49,25 @@ function changeSound(cycle=false){
  if(cycle){store();notify(['静音','环境与引擎音效','湾区电台  ·  余晖 FM'][save.sound])}
 }
 function updateQuest(){
- const j=jobs[job]
- txt('qtype',j?j.type+'   '+pad(stage+1)+' / '+pad(run.points.length):model.goal?'路线导航':'深圳湾')
- txt('qtitle',j?.title||'自由漫游')
- $('steps').innerHTML=j?run.points.map((_,i)=>'<i class="'+(i<=stage?'done':'')+'"></i>').join(''):''
- $('steps').hidden=!j
- $('timer').hidden=!j?.time
- txt('wallet',save.credits.toLocaleString('en-US'))
- $('quest').querySelector('use').setAttribute('href',j?(job===2?'#view':'#flag'):'#map')
+ const j=jobs[job],room=model.room,task=j?run:errand,phase=errand?errand.step:stage
+ const type=j?j.type:errand?'街头邂逅':room?'点击离开':model.goal?'路线导航':'深圳湾'
+ txt('qtype',type+(task?'   '+pad(phase+1)+' / '+pad(task.points.length):''))
+ txt('qtitle',room?building(room.id).name:j?.title||errand?.title||model.goal?.name||'自由漫游')
+ $('steps').innerHTML=task?task.points.map((_,i)=>'<i class="'+(i<=phase?'done':'')+'"></i>').join(''):''
+ $('steps').hidden=!task
+ $('timer').hidden=!j?.time&&!errand
+ txt('wallet',wallet(save).toLocaleString('en-US'))
+ $('quest').querySelector('use').setAttribute('href',room?'#walk':j?(job===2?'#view':'#flag'):errand?'#talk':'#map')
+ $('quest').dataset.act=room?'leave':task?'menu':'explore'
+ $('quest').title=room?'离开 (F)':task?'查看当前挑战':'街区地图'
+ $('hud').classList.toggle('room',!!room)
+ $('swap').hidden=!!errand
+ if(!errand)model.eventNpc=room||j?null:candidate.npc
 }
 function controlHints(){
  $('telemetry').hidden=!player.driving
  $('swap').innerHTML=icon(player.driving?'walk':'wheel')
+ $('swap').setAttribute('aria-label',player.driving?'下车':'上车')
  $('hand').hidden=!player.driving
  txt('brake',player.driving?'刹车':'后退');txt('gas',player.driving?'油门':'前进')
  $('keys').innerHTML=[['WASD',player.driving?'驾驶':'步行'],['Shift',player.driving?'加速':'奔跑'],['F',player.driving?'下车':'上车'],['V','视角'],['M','地图'],['Esc','菜单']].map(([key,title])=>'<span><kbd>'+key+'</kbd>'+title+'</span>').join('')
@@ -85,7 +96,7 @@ function setTarget(){
  radarTime=0
 }
 function startJob(index,intro=true){
- job=index;stage=elapsed=0;started=false;lastHit=-10
+ clearActivity();job=index
  const j=jobs[job]
  run=begin(index)
  model.ghost=null;model.guest=job===3?{phase:'waiting',x:-251.8,z:206,heading:Math.PI/2,progress:0,speed:0}:null
@@ -96,10 +107,9 @@ function startJob(index,intro=true){
  if(intro)notify(job===3?'小夏  ·  我在路边挥灯，别开过啦！':j.brief,3.5)
 }
 function free(target=null){
- run=null;model.ghost=model.guest=model.turn=null
- job=null;stage=elapsed=0;started=false;model.goal=target
- exitFrame();updateQuest();resume()
- notify(target?'已设置导航点':'自由漫游 · 在地图上选择目的地')
+ clearActivity();model.goal=target
+ updateQuest();controlHints();resume()
+ notify(target?'已设置导航点':candidate.index?'点左上角探索街区，或打开地图找市民':'前方有街头邂逅 · 点击左上角探索街区',2.1)
 }
 function walkGuest(phase){
  const g=model.guest
@@ -142,6 +152,8 @@ function chooseTrip(){
  '<p class="fine">选路期间计时暂停。平稳驾驶，照顾乘客的感受。</p>')
 }
 function swap(){
+ if(model.room)return leaveRoom()
+ if(errand){notify(errand.index?'请驾车完成这趟委托':'请步行寻找耳机');return}
  if(model.framing){cancelPhoto();return}
  if(job===3&&stage>0&&model.goal.kind!=='walk'){notify('先送小夏到春茧东门');return}
  if(player.driving){
@@ -158,13 +170,15 @@ function swap(){
   alignCam(player.heading)
   notify(escort?'小夏  ·  看，门口就是演唱会！':firstWalk?'拖动画面环顾四周 · 可切换视角':'已下车')
  }else{
-  if(dist(player,car)>4.8){notify('靠近跑车上车 · 菜单可以召车');return}
+  if(dist(player,car)>4.8){notify('靠近车辆上车 · 菜单可以召车');return}
   exitFrame();player.driving=true;player.firstPerson=firstDrive;alignCam(car.heading);syncPlayer()
   notify('已上车')
  }
  controlHints();feedback('door')
 }
 function recover(){
+ if(model.room)return
+ if(errand?.index===0){resume();notify(errand.step?'找到阿泽，送还耳机':errand.guide);return}
  if(model.goal?.kind==='walk'){resume();notify('沿步道走到东门即可');return}
  if(model.framing)cancelPhoto()
  const p=snap(player)
@@ -179,12 +193,13 @@ function recover(){
  if(!best){resume();notify('附近车流密集，请稍后再试');return}
  const energy=car.energy,exhausted=car.exhausted
  teleport({...best,heading:card})
+ if(errand){errand.clock+=5;errand.park=0}
  if(run&&started){
    Object.assign(car,{energy,exhausted});run.rescues++;run.park=0
    if(jobs[job].time)elapsed+=5
  }
  resume()
- notify(run&&started?(jobs[job].time?'脱困 +5 秒 · 本局不计纪录':'已召车 · 本局扣 12 分'):'已回到最近的道路')
+ notify(errand?'已返回道路 · 脱困 +5 秒':run&&started?(jobs[job].time?'脱困 +5 秒 · 本局不计纪录':'已召车 · 本局扣 12 分'):'已回到最近的道路')
 }
 const header=(tag,title)=>'<header><div><small>'+tag+'</small><h1>'+title+'</h1></div><button class="round" data-act="resume" aria-label="关闭">'+icon('cross')+'</button></header>'
 const btn=(action,title,main=false)=>'<button data-act="'+action+'" class="'+(main?'primary':'')+'">'+title+'</button>'
@@ -195,19 +210,25 @@ function open(name,html){
  audio.update({paused:true,driving:player.driving,speed:0})
 }
 function resume(){
+ if(model.showcase){title();return}
  mode='';release();dirty=true;$('overlay').hidden=true;prevTime=performance.now();radarTime=0
 }
 function menu(){
+ if(model.showcase)return title()
+ if(model.room){
+   open('menu',header('SHENZHEN BAY',building(model.room.id).name)+'<p>'+placeDetails[model.room.id][1]+'</p>'+row(btn('resume','继续',true),btn('leave','回到街头'),btn('title','主界面')))
+   return
+ }
  if(run?.motion){
    open('menu',header('海风 LIVE','今晚的安可')+row(btn('resume','继续',true),btn('retry','重新挑战'),btn('free','自由漫游')))
    return
  }
- const active=jobs[job]
- open('menu',header('SHENZHEN   /   AFTERGLOW　·　0.2','鹏城余晖')+
- '<p class="hint">'+(active?'<strong>'+active.title+'</strong>　'+active.brief:'自由漫游 · 沿途寻找六张遗落的黑胶唱片，或在地图上选择目的地。')+'</p>'+
- row(btn('resume',icon('play')+'继续',true),btn('jobs',icon('flag')+'任务'),btn('map',icon('map')+'地图'),btn('garage','车库'))+
- row(active?btn('retry','重新挑战'):'',active?btn('free','自由漫游'):'',btn('recover',player.driving?'车辆脱困':'召车并上车'),btn('help','操作指南'))+
- '<p style="margin-top:18px">已完成 '+completed(save)+' / 5　·　唱片 '+save.collected.length+' / 6　·　'+money(save.credits)+'</p>')
+ const active=jobs[job]||errand
+ open('menu',header('SHENZHEN   /   AFTERGLOW　·　0.3','鹏城余晖')+
+ '<p class="hint">'+(active?'<strong>'+active.title+'</strong>　'+(errand?.guide||active.brief):'去街区地图找人聊聊，或在沿途收集六张黑胶唱片。')+'</p>'+
+ row(btn('resume',icon('play')+'继续',true),btn('explore','街区'),btn('jobs','委托'),btn('map','地图'),btn('garage','车库'))+
+ row(active?btn('retry','重新挑战'):'',active?btn('free','放弃挑战'):'',btn('recover',player.driving?'车辆脱困':'召车并上车'),btn('help','操作指南'),btn('title','主界面'))+
+ '<p style="margin-top:18px">委托 '+completed(save)+' / 5　·　邂逅 '+save.streetCount+' 次　·　唱片 '+save.collected.length+' / 6　·　'+money(wallet(save))+'</p>')
 }
 function listJobs(){
  open('jobs',header('SHENZHEN BAY   /   '+completed(save)+' OF 05','城市委托')+
@@ -219,25 +240,27 @@ function listJobs(){
  }).join('')+'</div><p class="fine">从路线起点出发。首次完成、提高评级和刷新用时可获得奖金。</p>'+row(btn('free','自由漫游'),btn('menu','返回菜单')))
 }
 function garage(){
- open('garage',header('GARAGE   /   '+money(save.credits),'海湾车库')+
- '<p>已完成 '+completed(save)+' 项　·　A 级及以上 '+stars(save)+' 项　·　唱片 '+save.collected.length+' / 6</p>'+
+ open('garage',header('GARAGE   /   余额 '+money(wallet(save)),'湾区车坊')+
+ '<div class="cars">'+fleet.map((v,i)=>'<button class="'+(save.vehicle===i?'selected':'')+'" data-act="auto-'+i+'">'+carArt(i)+v.name+'<small>'+v.detail+'</small><i>'+(save.vehicle===i?'驾驶中':save.owned.includes(i)?'换车':money(v.cost))+'</i></button>').join('')+'</div>'+
+ '<p>累计收入 '+money(save.credits)+'　·　A 级及以上 '+stars(save)+' 项　·　唱片 '+save.collected.length+' / 6</p>'+
  '<h2>驾驶调校</h2><div class="tuning">'+kits.map(([name,desc],i)=>{
  const lock=!kitReady(save,i)
  return '<button class="'+(save.kit===i?'selected':'')+'" data-act="kit-'+i+'" '+(lock?'disabled':'')+'>'+name+'<small>'+(lock?(i===1?'完成任意委托':'两项达到 A 级'):desc)+'</small></button>'
  }).join('')+'</div><h2>车身涂装</h2><div class="paints">'+paints.map(([name,color],i)=>{
  const lock=paintLock(save,i)
+ if(!i){name="原厂色";color=fleet[save.vehicle].color}
  return '<button class="'+(save.paint===i?'selected':'')+'" data-act="paint-'+i+'" '+(lock?'disabled':'')+'><i class="swatch" style="background:#'+color.toString(16).padStart(6,'0')+'"></i>'+name+(lock?'<small>'+lock+'</small>':'')+'</button>'
- }).join('')+'</div>'+row(btn('menu','返回菜单'),btn('resume','返回街头',true)))
+ }).join('')+'</div>'+row(btn('menu','返回菜单'),btn('resume',model.room?'回到车坊':model.showcase?'主界面':'返回街头',true)))
 }
 function help(){
  open('help',header('CONTROLS','操作指南')+
- '<p>电脑使用 WASD 或方向键移动。按住 S 刹车，停稳后继续按可倒车。空格手刹过弯，Shift 加速或奔跑，H 鸣笛。<br><br>按 F 上下车，V 切换第一或第三人称，拖动画面看向四周。按 M 查看地图，J 选任务，N 切换电台与音效，R 脱困或召车，Esc 暂停。<br><br>手机建议横屏。左手转向，右手控制油门与刹车，按住闪电加速。点小地图设置导航，点任务栏切换路线。<br><br>摄影委托需要下车并走进光圈。拖动对准青色标记，点拍摄或按 E。按 V 退出取景。<br><br>停车需在黄圈内停稳 0.6 秒。计时中脱困加 5 秒，不记录最快成绩。竞速和环线完成后可挑战自己的车影。</p>'+row(btn('menu','返回菜单'),btn('resume','继续',true)))
+ '<p>电脑使用 WASD 或方向键移动。按住 S 刹车，停稳后继续按可倒车。空格手刹过弯，Shift 加速或奔跑，H 鸣笛。<br><br>按 E 与市民互动或进店，按 F 上下车或离开室内，V 切换第一或第三人称，拖动画面看向四周。按 M 查看地图，J 选任务，N 切换电台与音效，R 脱困或召车，Esc 暂停。<br><br>手机建议横屏。左手转向，右手控制油门与刹车，按住闪电加速。点小地图设置导航，点左上角查看街区或当前挑战。<br><br>摄影委托需要下车并走进光圈。拖动对准青色标记，点拍摄或按 E。按 V 退出取景。<br><br>停车需在黄圈内停稳 0.6 秒。计时中脱困加 5 秒，不记录最快成绩。竞速和环线完成后可挑战自己的车影。</p>'+row(btn('menu','返回菜单'),btn('resume','继续',true)))
 }
 function mapState(){
- return {player,car,angle:model.angle,collected:save.collected,target:model.goal,path:navigation(player,model.goal,run?.points[stage+1]),vehicles:world.vehicles}
+ return {player,car,angle:model.angle,collected:save.collected,target:model.searching?null:model.goal,path:model.path,locations:locations(),vehicles:world.vehicles}
 }
 function atlas(){
- open('map',header('SHENZHEN BAY','深圳湾地图')+'<canvas width="1040" height="1400" id="atlas"></canvas><p>点击地图选路，进入自由漫游。粉色圆点为唱片，黄色菱形为目的地。</p>'+row(btn('menu','返回菜单'),btn('resume','继续',true)))
+ open('map',header('SHENZHEN BAY','深圳湾地图')+'<canvas width="1040" height="1400" id="atlas"></canvas><p>点设施或市民查看详情，点道路设置导航。粉色圆点是唱片。</p>'+row(btn('menu','返回菜单'),btn('resume','继续',true)))
  const el=$('atlas')
  drawMap(el,mapState(),true)
  el.onclick=e=>{
@@ -246,9 +269,11 @@ function atlas(){
    let q=snap(p)
    if(p.x>10)q={x:26,z:clamp(p.z,-300,300)}
    const record=tokens.find((o,i)=>!save.collected.includes(i)&&dist(p,o)<16)
+   const spot=locations().find(o=>dist(p,o)<15&&(!record||dist(p,o)<dist(p,record)))
+   if(spot){visit(spot.id);return}
    if(record)q={x:record.x,z:record.z}
    const go=()=>free({...q,kind:'waypoint',name:district(q)})
-   if(job!==null&&started){
+   if(job!==null&&started||errand){
      open('route',header('NAVIGATION','结束当前挑战？')+'<p>前往'+district(q)+'会退出本次任务，已获得的奖金和纪录将保留。</p>'+row(btn('map','返回地图'),btn('guide','开始导航',true)))
      document.querySelector('[data-act=guide]').onclick=go
    }else go()
@@ -338,12 +363,230 @@ function cancelPhoto(){
  player.firstPerson=firstWalk;alignCam(player.heading);release()
  notify('已退出取景 · 走回光圈可重拍')
 }
+const placeDetails={
+ shop:['三轮收银兼职','走到收银台，记住顾客的购物清单，按顺序选货。每班最多赚 ¥360。','开始收银','收银台'],
+ garage:['换车与改色','走到工位，用街头委托或兼职赚的奖金购车，也可以调整操控和车漆。','打开车库','车坊工位'],
+ home:['休息与回顾','走到沙发休息，选择下一次出门的天气，查看探索进度。','坐下休息','沙发']
+}
+const building=id=>places.find(p=>p.id===id)
+const contact=()=>({...candidate.npc,id:'npc'})
+const locations=()=>job===null&&!errand?[...places,contact()]:places
+function weatherButtons(){
+ return '<div class="weather">'+weatherOrder.map(w=>'<button data-act="sky-'+w+'" aria-pressed="'+(model.weather===w)+'">'+icon(w)+weatherNames[w]+'</button>').join('')+'</div>'
+}
+function setWeather(w){
+ if(!weatherOrder.includes(w))return
+ model.weather=save.weather=w;car.wet=w==='rain'
+ $('skySwitch').innerHTML=weatherButtons()
+ $('forecast').innerHTML=icon(w)+weatherNames[w]
+ dirty=true
+}
+function applyCar(){
+ car.vehicle=save.vehicle
+ world.paint(save.paint?paints[save.paint][1]:undefined)
+ txt('carLabel',fleet[save.vehicle].name)
+ dirty=true
+}
+function title(){
+ clearActivity()
+ model.showcase=true;mode='title';release()
+ world.reserveSpawn(spawn);teleport(spawn)
+ $('hud').hidden=true;$('welcome').hidden=false;$('overlay').hidden=true
+ $('panel').replaceChildren();$('hud').classList.remove('room')
+ document.body.classList.remove('inside')
+ cockpit({player:{driving:false},car},time)
+ txt('notice','');dirty=true
+ audio.update({paused:true,driving:false,speed:0})
+}
+function clearActivity(){
+ txt('notice','')
+ if(model.room)leaveRoom()
+ model.showcase=false;$('welcome').hidden=true;$('hud').hidden=false
+ if(errand&&candidate===errand)candidate=encounter(errand.index)
+ errand=null;job=run=model.ghost=model.guest=model.turn=model.goal=null
+ model.searching=false;model.eventNpc=null
+ stage=elapsed=0;started=false;lastHit=-10;radarTime=0
+ exitFrame()
+}
+function explore(){
+ const p=candidate.npc
+ open('explore',header('SHENZHEN  /  '+save.visits.length+' OF 03','街区地图')+
+ '<button class="contact" data-act="visit-npc">'+icon('talk')+'<span><b>'+candidate.title+'</b><p>'+p.area+' · '+p.name+'　+'+money(candidate.reward)+'</p></span>'+icon('arrow')+'</button>'+
+ '<div class="places">'+places.map(o=>'<button data-act="visit-'+o.id+'">'+icon(o.id)+o.name+'<small>'+placeDetails[o.id][0]+'</small></button>').join('')+'</div>'+
+ '<p class="fine">选个地点，自己导航或快速前往。停稳后点互动按钮，也可按 E。</p>'+
+ row(btn('map','导航地图'),btn('jobs','城市委托'),btn('garage','我的车库')))
+}
+function visit(id){
+ const npc=id==='npc',p=npc?contact():building(id)
+ open('visit',header(npc?p.area+'  /  '+p.name:'SHENZHEN BAY  /  '+Math.round(dist(player,p))+' m',npc?candidate.title:p.name)+
+ '<p class="hint">'+(npc?candidate.brief:placeDetails[id][1])+'</p>'+
+ (job!==null||errand?'<p class="fine">前往这里会结束当前挑战。</p>':'')+
+ row(btn('explore','返回街区'),btn('go-'+id,'导航前往'),btn('jump-'+id,'快速前往',true)))
+}
+function walkTo(p){
+ const heading=Math.atan2(p.x-car.x,car.z-p.z)
+ const x=p.x-2.4*Math.sin(heading),z=p.z+2.4*Math.cos(heading)
+ Object.assign(player,{x,z,heading,speed:0,firstPerson:true,driving:false})
+ alignCam(heading);controlHints()
+}
+function travel(id,jump){
+ const p=id==='npc'?contact():building(id)
+ if(!jump){free({...p,kind:'waypoint'});notify('导航至'+p.name+' · 靠近后停稳互动');return}
+ free()
+ const spot={x:snap(p).x+Math.sign(p.x-snap(p).x)*5.5,z:p.z,heading:id==='npc'&&candidate.index!==0?Math.PI:0}
+ world.reserveSpawn(spot);teleport(spot);walkTo(p)
+ updateQuest();txt('notice','')
+}
+function enterRoom(id){
+ const room=world.room(id)
+ room.id=id;model.room=room;model.goal=model.eventNpc=null
+ Object.assign(car,{speed:0,slip:0,steer:0,boost:false,drift:false})
+ Object.assign(player,room.start,{speed:0,driving:false,firstPerson:true,heading:0})
+ if(!save.visits.includes(id)){save.visits.push(id);store()}
+ alignCam(0);updateQuest();controlHints();resume();feedback('chime');txt('notice','')
+}
+function leaveRoom(){
+ if(!model.room)return
+ const p=building(model.room.id);model.room=null
+ Object.assign(player,{x:p.x+1,z:p.z,heading:p.heading,speed:0,firstPerson:firstWalk,driving:false})
+ alignCam(p.heading);updateQuest();controlHints();resume();feedback('door');txt('notice','')
+}
+function rest(){
+ open('home',header('SHENZHEN BAY  /  '+fleet[save.vehicle].name,'深圳湾公寓')+
+ '<p>到访 '+save.visits.length+' / 3 处　·　完成 '+save.streetCount+' 次邂逅　·　收集 '+save.collected.length+' / 6 张唱片</p>'+
+ '<h2>休息到什么时候？</h2>'+weatherButtons()+'<p class="fine">选好时段后就可以出门了。雨夜行车记得提前减速。</p>'+row(btn('resume','起身'),btn('leave','出门',true)))
+}
+function nearby(){
+ if(job!==null||errand||model.framing)return null
+ if(model.room){
+   const r=model.room
+   if(dist(player,r.action)<2.15)return {id:'action',title:placeDetails[r.id][2],icon:r.id}
+   if(dist(player,r.exit)<1.18)return {id:'leave',title:'回到街头',icon:'walk'}
+   return null
+ }
+ const p=locations().find(p=>dist(player,p)<(player.driving?13.8:5.4))
+ if(!p)return null
+ return {id:p.id,title:p.id==='npc'?'和'+p.name+'聊聊':'进入'+p.name,icon:p.id==='npc'?'talk':p.id}
+}
+function interact(){
+ if(model.framing){shoot();return}
+ const spot=nearby()
+ if(!spot||mode)return
+ if(player.driving&&Math.abs(car.speed)>2.5){notify('先刹车停稳',1);return}
+ if(spot.id==='leave'){leaveRoom();return}
+ if(spot.id==='action'){
+   switch(model.room.id){
+     case 'garage':garage();return
+     case 'shop':
+       open('kiosk','')
+       playKiosk($('panel'),amount=>{
+         save.credits+=amount;store();updateQuest();resume()
+         if(amount){feedback('pickup');notify('兼职收入  +'+money(amount))}
+       });return
+     case 'home':rest();return
+   }
+ }
+ if(spot.id==='npc'){
+   feedback('event')
+   open('chat',header(candidate.npc.area+'  /  '+candidate.npc.name,candidate.title)+
+   '<p class="hint">'+candidate.brief+'</p><p>'+candidate.limit+' 秒　·　奖金 '+money(candidate.reward)+'</p><p>'+candidate.guide+'</p>'+
+   row(btn('resume','先逛逛'),btn('take','接受委托',true)));return
+ }
+ enterRoom(spot.id)
+}
+function streetTarget(){
+ const t=errand
+ model.searching=t.index===0&&t.step===0
+ model.eventNpc=t.index===0?t.npc:null
+ model.goal=t.points[t.step]
+ model.turn=direction(t.points[t.step-1]||player,model.goal,t.points[t.step+1])
+ radarTime=0;updateQuest()
+}
+function takeErrand(){
+ const t=errand=candidate
+ lastHit=-10
+ if(t.index===0){
+   // Start next to the runner, facing the waterfront path.
+   Object.assign(player,{x:t.npc.x+1.85,z:t.npc.z,speed:0,firstPerson:true,driving:false})
+   controlHints()
+   Object.assign(car,{speed:0,boost:false,drift:false,slip:0})
+   player.heading=Math.PI/2
+   alignCam(player.heading)
+ }else{
+   const spawn={x:snap(t.npc).x-3,z:t.npc.z,heading:Math.PI}
+   world.reserveSpawn(spawn);teleport(spawn)
+ }
+ streetTarget();resume();feedback('event');notify(t.index?t.guide:'靠近耳机时提示音会加快',2.2)
+}
+function tickStreet(dt,impact){
+ const t=errand
+ if(t.index===1&&impact>8&&!t.damage)notify('相机有磕碰 · 再重撞一次就会损坏')
+ if(model.searching&&time>nextPing){
+   const gap=dist(player,model.goal)
+   nextPing=time+clamp(gap/32,.16,1.5)
+   if(gap<30)audio.play('event')
+ }
+ const result=updateErrand(t,player,car,dt,impact)
+ if(!result)return
+ if(result.advance){
+   streetTarget();feedback('checkpoint')
+   if(t.index===0){player.heading=Math.atan2(t.npc.x-player.x,player.z-t.npc.z);alignCam(player.heading);notify('找到了！沿原路送回给阿泽')}
+   return
+ }
+ if(!result.fail){
+   save.credits+=result.reward;save.streetCount++
+   save.nextResident=newResident(t.index);store()
+   candidate=encounter(save.nextResident)
+ }else candidate=encounter(t.index)
+ feedback(result.fail?'fail':'win')
+ Object.assign(car,{speed:0,slip:0,boost:false,drift:false})
+ if(player.driving)syncPlayer()
+ clearActivity();updateQuest()
+ open('streetresult',header('街头邂逅  /  '+t.title,result.fail||['“还好有你，跑步又有音乐了！”','“相机收到了，辛苦啦！”','“好车手，下回再来试车！”'][t.index])+
+ (result.fail?'<p>'+t.guide+'</p>':'<div class="money">+'+money(result.reward)+'</div><p>用时 '+t.clock.toFixed(1)+' 秒'+(result.bonus?'　·　含漂移奖励 ¥150':'')+'　·　余额 '+money(wallet(save))+'</p>')+
+ row(btn('resume','回到街头'),btn('garage','车库'),btn('visit-npc',result.fail?'再次挑战':'下一站 · '+candidate.title,true)))
+}
+function carArt(i){
+ const path=['M6 38L8 26 44 22 74 9 105 9 129 20 152 26 158 37 154 42H8Z','M9 40V15L18 6H89L115 24 145 28 152 37 149 43H13Z','M4 38V17L13 5H94L118 20 151 23 156 39 151 43H10Z'][i]
+ const windows=['M51 22L76 11H103L119 21Z','M18 11H86L106 24H18Z','M15 9H92L110 21H15Z'][i]
+ return '<svg viewBox="0 0 162 60" style="stroke:none"><path fill="#'+fleet[i].color.toString(16)+'" d="'+path+'"/><path fill="#0a2133" d="'+windows+'"/><path stroke="#fbffff" stroke-width="3" d="M134 29h14"/><path stroke="#0e2134" stroke-width="4" d="M66 9v15"/>'+[36,121].map(x=>'<circle cx="'+x+'" cy="41" r="13" fill="#0c111f"/><circle cx="'+x+'" cy="41" r="7" fill="#9aafc4"/>').join('')+'</svg>'
+}
+function chooseCar(i,confirm=false){
+ const v=fleet[i]
+ if(!v)return
+ if((job!==null&&started)||errand){notify('挑战结束后可换车');resume();return}
+ if(!switchVehicle(save,i,confirm)){
+   const lack=v.cost-wallet(save)
+   open('purchase',header('BAY MOTORS  /  '+money(wallet(save)),v.name+' · '+v.type)+
+   '<p>'+v.detail+'。切换车型时恢复原厂色，已解锁的涂装都能继续使用。</p><div class="money">'+money(v.cost)+'</div>'+
+   (lack>0?'<p>还差 '+money(lack)+'。完成委托或去鹏城便利做兼职赚取奖金。</p>':'<p>使用游戏余额购入并立即换车？</p>')+
+   row(btn('garage','返回车库'),lack>0?(model.room?btn('leave','回到街头',true):btn('visit-shop','去便利店',true)):btn('buy-'+i,'确认购入',true)))
+   return
+ }
+ applyCar();store();updateQuest();feedback('chime');garage()
+}
 function command(act){
+ if(mode==='kiosk')return
+ if(act.startsWith('sky-')||act==='climate'){
+   const w=act==='climate'?weatherOrder[(weatherOrder.indexOf(save.weather)+1)%4]:act.slice(4)
+   setWeather(w);store()
+   if(mode==='home')rest()
+   else if(!mode)notify(w==='rain'?'雨夜 · 路面湿滑，提前减速':weatherNames[w],1.6)
+   return
+ }
+ if(act==='leave')return leaveRoom()
+ if(model.room&&['view','recover','map','jobs','explore'].includes(act))return
+ if(act.startsWith('auto-'))return chooseCar(+act.slice(5))
+ if(act.startsWith('buy-'))return chooseCar(+act.slice(4),true)
+ if(act.startsWith('visit-'))return visit(act.slice(6))
+ if(act.startsWith('jump-'))return travel(act.slice(5),true)
+ if(act.startsWith('go-'))return travel(act.slice(3),false)
  if(act.startsWith('trip-')&&mode==='trip'){
    chooseRoute(run,act.slice(5));resume();pass();return
  }
  if(mode==='trip'||(run?.motion&&!['audio','menu','resume','retry','free'].includes(act)))return
  if(act.startsWith('kit-')){
+   if(errand||job!==null&&started){resume();notify('挑战结束后可更改调校');return}
    const i=+act.slice(4)
    if(kitReady(save,i)){save.kit=car.kit=i;store();garage()}
    return
@@ -351,10 +594,15 @@ function command(act){
  if(act.startsWith('job-'))return startJob(+act.slice(4))
  if(act.startsWith('paint-')){
    const n=+act.slice(6)
-   if(!paintLock(save,n)){save.paint=n;store();world.paint(paints[n][1]);garage()}
+   if(!paintLock(save,n)){save.paint=n;store();applyCar();garage()}
    return
  }
  switch(act){
+  case 'title':title();break
+  case 'roam':free();break
+  case 'explore':explore();break
+  case 'take':takeErrand();break
+  case 'interact':interact();break
   case 'audio':changeSound(true);break
   case 'view':
     if(model.framing){cancelPhoto();break}
@@ -372,19 +620,26 @@ function command(act){
   case 'resume':resume();break
   case 'free':free();break
   case 'recover':recover();break
-  case 'retry':if(job!==null)startJob(job);break
+  case 'retry':if(job!==null)startJob(job);else if(errand){candidate=encounter(errand.index);travel('npc',true);takeErrand()}break
   case 'shoot':shoot();break
   case 'accept':resume();pass();break
  }
 }
-const keymap={KeyN:'audio',KeyF:'swap',KeyV:'view',KeyH:'horn',KeyM:'map',KeyJ:'jobs',KeyR:'recover',KeyE:'shoot',Escape:'menu',KeyP:'menu'}
+const keymap={KeyN:'audio',KeyF:'swap',KeyV:'view',KeyH:'horn',KeyM:'map',KeyJ:'jobs',KeyR:'recover',KeyE:'interact',Escape:'menu',KeyP:'menu'}
 const keys=['ArrowLeft','ArrowRight','ArrowUp','ArrowDown','KeyW','KeyA','KeyS','KeyD','Space','ShiftLeft','ShiftRight']
 function bind(){
  window.addEventListener('keydown',e=>{
+   if(mode==='kiosk')return
+   if(mode==='title'&&e.code==='Enter'&&!e.target.closest('button')){e.preventDefault();audio.unlock();free();return}
    if(e.altKey||e.metaKey||e.ctrlKey||(!keys.includes(e.code)&&!keymap[e.code]))return
    e.preventDefault()
    if(e.repeat)return
    audio.unlock()
+   if(mode==='title'){
+     if(keys.includes(e.code))free()
+     else if(['KeyM','KeyJ'].includes(e.code)){command(keymap[e.code]);return}
+     else return
+   }
    if(mode){
      if(mode==='trip')return
      if(['Escape','KeyP'].includes(e.code)||keymap[e.code]===mode)resume()
@@ -444,7 +699,7 @@ function walk(dt,ctrl){
  player.heading+=ctrl.turn*dt*2.18
  const speed=((ctrl.gas?1:0)-(ctrl.brake?1:0))*(ctrl.boost?8:4.2)
  const dx=Math.sin(player.heading)*dt*speed,dz=-Math.cos(player.heading)*dt*speed
- const can=(x,z)=>!blocked(x,z,.33)&&!overlaps(x,z,.29,car)
+ const can=(x,z)=>model.room?!hitsSolid(x,z,.33,model.room.solids):!blocked(x,z,.33)&&!overlaps(x,z,.29,car)
  const x=player.x,z=player.z
  if(can(x+dx,z))player.x+=dx
  if(can(player.x,z+dz))player.z+=dz
@@ -464,7 +719,7 @@ function mission(dt){
  if(!target)return
  const gap=dist(player,target)
  if(target.kind==='waypoint'){
-   if(gap<8){model.goal=null;notify('已抵达目的地');feedback('checkpoint');updateQuest()}
+   if(gap<(target.id&&!player.driving?5:8)){model.goal=null;notify('已抵达目的地');feedback('checkpoint');updateQuest()}
    return
  }
  if(target.kind==='photo'){
@@ -499,6 +754,8 @@ function mission(dt){
 }
 function step(dt,ctrl){
  time+=dt
+ if(model.room){walk(dt,ctrl);return}
+ let eventCrash=0
  if(run?.motion){advanceGuest(dt);return}
  if(ctrl.gas||ctrl.brake)started=true
  if(model.framing){
@@ -521,7 +778,7 @@ function step(dt,ctrl){
      if(run.comfort<=0){endJob(false,job===1?'咖啡洒光了。提前减速，避免急转和碰撞。':'小夏提前下车了。试试更平稳的开法。');return}
    }
    if(crash){
-     feedback('crash');lastHit=time
+     feedback('crash');lastHit=time;eventCrash=impact
      if(job!==1&&!(job===3&&stage>0))notify('发生碰撞 · 松油门再转向',1.4)
    }
    syncPlayer()
@@ -536,7 +793,8 @@ function step(dt,ctrl){
    save.collected.push(i);save.credits+=200;store();updateQuest()
    feedback('pickup');notify('拾获'+p.name+' · '+save.collected.length+' / 6　+¥200',1.45)
  })
- mission(dt)
+ if(errand)tickStreet(dt,eventCrash)
+ else mission(dt)
 }
 const turnNames={left:'左转',right:'右转',straight:'直行',finish:'终点',stop:'停车'}
 function objective(){
@@ -544,23 +802,48 @@ function objective(){
  const gap=goal?dist(player,goal):0
  let prompt=''
  const filming=!!run?.motion
- $('ticket').hidden=job!==0||started||onFoot||player.firstPerson
+ const spot=nearby(),ready=spot&&(onFoot||Math.abs(car.speed)<=2.5)
+ $('use').hidden=!ready
+ if(ready&&$('use').dataset.label!==spot.title){
+   $('use').dataset.label=spot.title
+   $('use').innerHTML=icon(spot.icon)+spot.title+'<kbd>E</kbd>'
+ }
+ $('ticket').hidden=job!==null||!!errand||!!model.room||!!goal||!!spot||player.firstPerson
+ if(!$('ticket').hidden){
+   txt('eventName',candidate.title+' · '+candidate.npc.name)
+   txt('eventPlace',candidate.npc.area+'  '+Math.round(dist(player,candidate.npc))+' m')
+ }
  $('keys').hidden=player.driving&&player.firstPerson||filming||model.framing
  $('telemetry').hidden=onFoot||player.firstPerson||filming
  $('touch').classList.toggle('inactive',filming)
  document.body.classList.toggle('inside',player.driving&&player.firstPerson)
  const progress=$('progress')
- progress.hidden=![1,3,4].includes(job)||filming
- if(!progress.hidden){
+ progress.hidden=(!errand&&![1,3,4].includes(job))||filming
+ if(errand){
+   const search=errand.index===0,fragile=errand.index===1
+   const amount=search?model.searching?clamp(100-gap*1.72,0,100):100:fragile?(2-errand.damage)*50:Math.min(100,errand.drift/12*100)
+   txt('statusName',search?model.searching?'耳机信号':'找到耳机':fragile?'相机完好度':'漂移奖励')
+   txt('quality',search&&!model.searching?'送回阿泽':search||fragile?Math.round(amount)+'%':Math.floor(errand.drift)+' / 12 m')
+   $('fill').style.width=amount+'%'
+   progress.classList.toggle('danger',fragile&&amount<100)
+ }else if(!progress.hidden){
    const amount=job===4?Math.min(100,run.drift/45*100):run.comfort
    txt('statusName',job===4?'漂移距离':job===1?'咖啡余量':'乘客好感')
    txt('quality',job===4?Math.floor(run.drift)+' / 45 m':Math.ceil(amount)+'%')
    $('fill').style.width=amount+'%'
    progress.classList.toggle('danger',job!==4&&amount<40)
  }
- if(onFoot&&dist(player,car)<4.8)prompt=touch?'点方向盘上车':'按 F 上车'
+ if(onFoot&&!errand&&!model.room&&dist(player,car)<4.8)prompt=touch?'点方向盘上车':'按 F 上车'
  if(goal){
-   if(goal.kind==='photo'){
+   if(errand?.index===0){
+     if(!model.searching)prompt='把耳机送还给阿泽'
+     else {
+       const target=player.x<21&&gap>15?{x:26,z:player.z}:goal
+       const angle=delta(Math.atan2(target.x-player.x,player.z-target.z),player.heading)
+       prompt=Math.abs(angle)>.68?(angle>0?'向右转  →':'←  向左转'):gap<14?'附近有信号，寻找白色耳机盒':target===goal?'沿步道向前，留意信号强弱':'走到海边的步道上'
+     }
+   }
+   else if(goal.kind==='photo'){
      if(model.framing){
        const {dx,dy,score,ok}=accuracy()
        if(ok&&$('notice').textContent.includes('拖动画面，把'))txt('notice','')
@@ -573,7 +856,7 @@ function objective(){
    }else if(goal.kind==='walk')prompt=player.driving?(touch?'点左侧下车，步行到东门':'按 F 下车，步行到东门'):'走到东门灯牌下'
    else if(filming)prompt=model.guest.phase==='boarding'?'小夏正在上车':'小夏  ·  谢谢，赶上开场了！'
    else if(onFoot&&job!==null&&dist(player,car)>=4.8)prompt='上车继续当前挑战'
-   else if(model.turn==='stop'&&gap<75)prompt=run.park>0?'保持停车…':gap<30?'在黄圈内刹车停稳':goal.name
+   else if(model.turn==='stop'&&gap<75)prompt=(run||errand).park>0?'保持停车…':gap<30?'在黄圈内刹车停稳':goal.name
    else if(['left','right'].includes(model.turn)&&gap<95)prompt=gap<45&&Math.abs(car.speed)>21?'减速 · '+goal.name.slice(0,2):goal.name
    else if(!started&&job===0&&!onFoot&&player.firstPerson)prompt=touch?'按住油门出发':'按 W 出发，沿箭头过弯'
    else if(job===4&&gap<100&&model.turn==='straight')prompt=goal.name
@@ -583,9 +866,16 @@ function objective(){
    if(time>b.until||Math.abs(delta(b.heading,player.heading))<.42)run.bend=null
    else prompt=b.turn==='left'?'←  在这里左转':'在这里右转  →'
  }
+ if(model.room){
+   const p=model.room.action
+   const offset=delta(Math.atan2(p.x-player.x,player.z-p.z),player.heading)
+   const direction=Math.abs(offset)>.79?(offset>0?'向右转，':'向左转，'):'向前'
+   prompt=direction+'走到'+placeDetails[model.room.id][3]+' · 点左上角离开'
+ }
+ if(spot&&!ready)prompt='停稳后可'+spot.title
  if(missionPrompt!==prompt){missionPrompt=prompt;txt('prompt',prompt)}
- $('objective').hidden=!goal||model.framing||filming
- if(!goal||model.framing||filming)return
+ $('objective').hidden=!goal||model.framing||filming||model.searching
+ if($('objective').hidden)return
  const pos=world.screenspace(goal,Math.min(3.4,gap*.15))
  const diff=delta(Math.atan2(goal.x-player.x,player.z-goal.z),model.angle)
  const w=innerWidth,h=innerHeight
@@ -601,15 +891,15 @@ function objective(){
 }
 function hud(){
  if(time>noteEnd)txt('notice','')
- if(radarTime<=time){
+ if(!model.room&&radarTime<=time){
    radarTime=time+.062
    drawMap($('mini'),mapState())
    const area=district(player)
    if(lastArea!==area){lastArea=area;txt('area',area)}
  }
  const j=jobs[job]
- if(j?.time){
-   const remain=Math.max(0,Math.ceil(j.time-elapsed))
+ if(j?.time||errand){
+   const remain=Math.max(0,Math.ceil(errand?errand.limit-errand.clock:j.time-elapsed))
    txt('clocktext',pad(Math.floor(remain/60))+':'+pad(remain%60))
    $('timer').style.color=remain<=10?'#ff8173':''
  }
@@ -623,10 +913,17 @@ function hud(){
  cockpit(run?.motion?{player:{driving:false},car}:model,time)
  objective()
 }
-let avg=16,count=0
+let avg=16,count=0,nextCover=0
 function frame(now){
  const dt=clamp((now-prevTime)/1000,.001,.1)
  prevTime=now
+ if(model.showcase){
+   if(mode==='title')time+=dt
+   if(dirty||mode==='title'&&time>=nextCover){
+     world.render(dt,time,mode!=='title');dirty=false;nextCover=time+.05
+   }
+   requestAnimationFrame(frame);return
+ }
  if(mode&&!dirty){requestAnimationFrame(frame);return}
  const boost=down('ShiftLeft','ShiftRight')
  const ctrl={gas:down('KeyW','ArrowUp')||heldHas('ShiftLeft'),brake:down('KeyS','ArrowDown'),turn:Number(down('KeyD','ArrowRight'))-Number(down('KeyA','ArrowLeft')),hand:down('Space'),boost}
@@ -638,9 +935,9 @@ function frame(now){
      if(count%100===0)world.adjustQuality(avg>38?.72:avg<21?1:.88)
    }
  }
- model.path=navigation(player,model.goal,run?.points[stage+1])
+ model.path=model.searching?[]:navigation(player,model.goal,run?.points[stage+1]||errand?.points[errand.step+1])
  const crowd=clamp(1-Math.hypot(player.x+22,player.z+120)/105,0,1)
- audio.update({speed:player.speed,gas:ctrl.gas,driving:player.driving,boost:car.boost,drift:car.drift,crowd,paused:!!mode})
+ audio.update({speed:player.speed,gas:ctrl.gas,driving:player.driving,boost:car.boost,drift:car.drift,crowd,weather:model.weather,room:model.room?.id||null,vehicle:save.vehicle,paused:!!mode})
  world.render(mode?0:dt,time,!!mode);hud();dirty=false
  requestAnimationFrame(frame)
 }
@@ -648,9 +945,9 @@ const heldHas=k=>[...held.values()].includes(k)
 function boot(){
  try{
    world=makeWorld($('screen'),model)
-   world.paint(paints[save.paint]?.[1]||paints[0][1])
-   changeSound();bind();startJob(0,false)
-   model.path=navigation(player,model.goal,run?.points[1]);world.render(0,0,false);hud();$('loading').hidden=true
+   applyCar();setWeather(save.weather)
+   changeSound();bind();title()
+   model.path=[];world.render(0,0,false);$('loading').hidden=true
    prevTime=performance.now();requestAnimationFrame(frame)
  }catch(e){
    console.error(e)

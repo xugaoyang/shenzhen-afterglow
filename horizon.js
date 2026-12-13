@@ -27,16 +27,18 @@ function noiseField(){
   };
 }
 
-function bakeSky(noise){
+function bakeSky(noise,period,clouds){
   const sky=new Uint32Array(SIZE*SIZE);
-  const sun=1/sqrt(.47**2+.145**2+.88**2);
+  const altitude=period===0?.145:period===1?.32:.228;
+  const sun=1/sqrt(.47**2+altitude**2+.88**2);
+  const reuse=clouds[0]>0;
   const light=new Float32Array(4*4097);
   for(let i=0;i<=4096;i++){
     const r=i/2048;
-    light[i*4]=.68*exp(-3.7*r);
+    light[i*4]=period===0?.68*exp(-3.7*r):exp(-(period===1?4.2:7)*r);
     light[i*4+1]=exp(-9*r);
-    light[i*4+2]=exp(-35*r);
-    light[i*4+3]=1-smooth(.035,.039,r);
+    light[i*4+2]=exp(-(period===0?35:period===1?30:28)*r);
+    light[i*4+3]=1-(period===0?smooth(.035,.039,r):period===1?smooth(.022,.027,r):smooth(.028,.032,r));
   }
   for(let j=0;j<SIZE;j++){
     const v=(j+.5)*2/SIZE-1;
@@ -44,17 +46,51 @@ function bakeSky(noise){
       const u=(i+.5)*2/SIZE-1;
       const x=(u+v)*.5,z=(u-v)*.5,y=1-max(abs(u),abs(v));
       const inv=1/sqrt(x*x+y*y+z*z), h=y*inv;
-      const pr=inv/(.14+h);
-      let a=x*pr*1.7+1.4,b=z*pr*3.2+4,cloud=0,w=.52;
-      for(let k=0;k<5;k++){
-        cloud+=noise(a,b)*w;
-        const prev=a;
-        a=1.68*prev+1.16*b+3.2;
-        b=1.68*b-1.16*prev+3.2;
-        w*=.49;
+      const index=j*SIZE+i;
+      if(!reuse){
+        const pr=inv/(.14+h);
+        let a=x*pr*1.7+1.4,b=z*pr*3.2+4,cloud=0,w=.52;
+        for(let k=0;k<5;k++){
+          cloud+=noise(a,b)*w;
+          const prev=a;
+          a=1.68*prev+1.16*b+3.2;
+          b=1.68*b-1.16*prev+3.2;
+          w*=.49;
+        }
+        clouds[index]=cloud+.0074;
       }
-      cloud+=.0074;
+      const cloud=clouds[index];
       const c=smooth(.50,.685,cloud)*smooth(.005,.085,h)*(.8-.64*smooth(.45,.85,h));
+      const r=sqrt(max(0,2-2*(x*.47+y*altitude-z*.88)*inv*sun));
+      const n=((r*2048+.5)|0)<<2;
+      const halo=light[n],warm=light[n+1],glow=light[n+2],disc=light[n+3];
+      if(period===1){
+        const low=smooth(.015,.43,h),high=smooth(.32,.99,h),shade=smooth(.57,.77,cloud);
+        const strength=c*1.1625;
+        sky[index]=rgb(
+          mix(mix(mix(mix(.78,.24,low),.068,high),1-.3*shade,strength)+.33*halo+.59*glow,1,disc),
+          mix(mix(mix(mix(.94,.66,low),.31,high),.998-.148*shade,strength)+.26*halo+.52*glow,1,disc),
+          mix(mix(mix(mix(1,.96,low),.7,high),.96+.02*shade,strength)+.15*halo+.3*glow,1,disc)
+        );
+        continue;
+      }
+      if(period===2){
+        const low=smooth(0,.225,h),high=smooth(.09,.63,h);
+        const detail=disc?.34+.66*noise(x*inv*202+3,z*inv*202+3):0;
+        sky[index]=rgb(
+          mix(mix(mix(mix(.53,.105,low),.012,high),.29,c*.4)+.18*halo+.29*glow,.79+.21*detail,disc),
+          mix(mix(mix(mix(.28,.185,low),.027,high),.25,c*.4)+.34*halo+.44*glow,.89+.11*detail,disc),
+          mix(mix(mix(mix(.57,.435,low),.105,high),.47,c*.4)+.46*halo+.49*glow,1,disc)
+        );
+        continue;
+      }
+      if(period===3){
+        const upper=smooth(.01,.42,h),cover=.76*smooth(.26,.72,cloud);
+        sky[index]=rgb(mix(mix(.37,.045,upper),.06,cover)+.16*halo,
+          mix(mix(.43,.09,upper),.075,cover)+.195*halo,
+          mix(mix(.56,.18,upper),.144,cover)+.24*halo);
+        continue;
+      }
       const edge=smooth(.51,.65,cloud), under=smooth(.08,.43,h);
       const mid=smooth(.07,.4,h), high=smooth(.32,.82,h), low=smooth(0,.13,h);
       let red=mix(mix(1,.41,mid),.073,high);
@@ -63,9 +99,6 @@ function bakeSky(noise){
       red=mix(red,mix(1,.77+.18*under,edge),c);
       green=mix(green,mix(.865,.44+.37*under,edge),c);
       blue=mix(blue,mix(.69,.54+.32*under,edge),c);
-      const r=sqrt(max(0,2-2*(x*.47+y*.145-z*.88)*inv*sun));
-      const n=((r*2048+.5)|0)<<2;
-      const halo=light[n],warm=light[n+1],glow=light[n+2],disc=light[n+3];
       sky[j*SIZE+i]=rgb(
         mix(mix(red,1,halo)+.37*warm+.50*glow,1,disc),
         mix(mix(green,.73,halo)+.285*warm+.32*glow,1,disc),
@@ -78,7 +111,7 @@ function bakeSky(noise){
 
 // Lookup colors by distance, signed offset from the sun and wave height.
 // The repeating ripple field scrolls at two rates in world coordinates.
-function bakeSea(noise){
+function bakeSea(noise,period){
   const ripples=new Uint8Array(65536), colors=new Uint32Array(32*128*32);
   for(let y=0;y<256;y++) for(let x=0;x<256;x++){
     const value=noise(x/16,y/16,15);
@@ -96,6 +129,21 @@ function bakeSea(noise){
       const foam=smooth(.12,.36,n)*.09;
       const sun=amber*(.22+.39*fade*fade+.37*n), gold=shine*(.625+.45*n);
       const gleam=smooth(.28,.53,n+.31*shine+.10*amber)*(.3+.92*shine)*(.28+.72*detail);
+      const index=(d<<12)+(a<<5)+k;
+      if(period===1){
+        colors[index]=rgb(max(0,.028+.35*fade+n*.16+gleam*.76+gold*.22),
+          .51+.18*fade+n*.29+gleam*.8+gold*.18,.61+.26*fade+n*.27+gleam*.9);
+        continue;
+      }
+      if(period>=2){
+        const ln=period===2?1:.38;
+        const ripple=sinBand(x,n,fade);
+        const moon=ln*(shine*(.22+.23*n)+gleam*.68);
+        colors[index]=rgb(.037+.086*fade+.05*n+.56*moon+.53*ripple,
+          .088+.113*fade+.10*n+.84*moon+.27*ripple,
+          .182+.23*fade+.15*n+moon+.74*ripple);
+        continue;
+      }
       const red=mix(mix(.075+.505*fade+n*.22+foam,.98,sun),1,gold)+gleam;
       const green=mix(mix(.37+.24*fade+n*.24+foam,.57,sun),.74,gold)+.81*gleam;
       const blue=mix(mix(.46+.29*fade+n*.22+foam,.51,sun),.47,gold)+.52*gleam;
@@ -105,10 +153,30 @@ function bakeSea(noise){
   return {ripples,colors};
 }
 
+function sinBand(angle,n,distance){
+  const v=.55+.45*Math.cos(angle*44+n*3);
+  return v*v*v*smooth(-.2,.46,n)*(.17+.42*distance);
+}
+
+// Only the moon's high-contrast rim needs filtered texels at display size.
+function lunarSample(sky,u,v){
+  const i=floor(u),j=floor(v),off=i+j*SIZE;
+  const a=sky[off],b=sky[off+1],c=sky[off+SIZE],d=sky[off+SIZE+1];
+  u-=i;v-=j;
+  let result=0xff000000;
+  for(let n=0;n<=16;n+=8){
+    const low=mix(a>>n&255,b>>n&255,u),high=mix(c>>n&255,d>>n&255,u);
+    result|=mix(low,high,v)<<n;
+  }
+  return result;
+}
+
 export function makeHorizon(){
-  const noise=noiseField(), sky=bakeSky(noise), {ripples,colors}=bakeSea(noise);
+  const noise=noiseField(),clouds=new Float32Array(SIZE*SIZE),cache=[];
   let cached;
-  return function drawHorizon(ctx,camera,t,imageData){
+  return function drawHorizon(ctx,camera,t,imageData,period=0){
+    if(!cache[period])cache[period]={sky:bakeSky(noise,period,clouds),...bakeSea(noise,period)};
+    const {sky,ripples,colors}=cache[period];
     if(!imageData){
       const {width,height}=ctx.canvas;
       if(!cached||cached.width!==width||cached.height!==height) cached=ctx.createImageData(width,height);
@@ -131,7 +199,9 @@ export function makeHorizon(){
         if(y>=0){
           const s=(SIZE*.5-.001)/(abs(x)+abs(z)+y);
           const a=(SIZE*.5+(x+z)*s)|0,b=(SIZE*.5+(x-z)*s)|0;
-          pixels[index]=sky[b*SIZE+a];
+          const texel=sky[b*SIZE+a];
+          pixels[index]=period===2&&(texel&255)>100&&y>.14?
+            lunarSample(sky,SIZE*.5+(x+z)*s-.5,SIZE*.5+(x-z)*s-.5):texel;
         }else if(h*x+toCoast*y<0){
           // This ray hits the land mesh before it can intersect the water.
           pixels[index]=0xff785f25;

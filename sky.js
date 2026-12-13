@@ -4,14 +4,16 @@ export function buildSky(scene){
   scene.fog=new T.FogExp2(0xffc2a0,0.0016)
   const light=new T.DirectionalLight(0xffdfad,2.15)
   light.position.copy(SUN).multiplyScalar(120)
-  scene.add(light,new T.HemisphereLight(0xfff5f1,0x8e889c,1.74))
+  const fill=new T.HemisphereLight(0xfff5f1,0x8e889c,1.74)
+  scene.add(light,fill)
+  scene.userData.lighting={light,fill}
   // Procedural sunset rendered last among opaque objects for early depth rejection.
   const sky=new T.Mesh(new T.SphereGeometry(1600,40,24),new T.ShaderMaterial({
-    side:T.BackSide,depthWrite:false,uniforms:{sun:{value:SUN}},
+    side:T.BackSide,depthWrite:false,uniforms:{sun:{value:SUN.clone()},period:{value:0}},
     vertexShader:`varying vec3 v;
       void main(){v=position;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,
     fragmentShader:`
-      varying vec3 v; uniform vec3 sun;
+      varying vec3 v; uniform vec3 sun; uniform float period;
       float hash(vec2 p){
         vec3 q=fract(vec3(p.xyx)*vec3(.1031,.11369,.13787));
         q+=dot(q,q.yzx+19.19);return fract((q.x+q.y)*q.z);
@@ -40,6 +42,31 @@ export function buildSky(scene){
         color=mix(color,vec3(1.,.73,.445),.68*exp(-r*3.7));
         color+=vec3(.37,.285,.125)*exp(-r*9.)+vec3(.5,.32,.19)*exp(-r*35.);
         color=mix(color,vec3(1.,1.,.885),1.-smoothstep(.036,.038,r));
+        if(period==1.){
+          vec3 blue=mix(vec3(.78,.94,1.),vec3(.24,.66,.96),smoothstep(.015,.43,h));
+          blue=mix(blue,vec3(.068,.31,.7),smoothstep(.32,.99,h));
+          vec3 white=mix(vec3(1.,.998,.96),vec3(.7,.85,.98),smoothstep(.57,.77,field));
+          color=mix(blue,white,cl*.93);
+          color+=vec3(.33,.26,.15)*exp(-r*4.2)+vec3(.59,.52,.3)*exp(-r*30.);
+          color=mix(color,vec3(1.),1.-smoothstep(.023,.026,r));
+        }else if(period>=2.){
+          // City glow at the horizon, thinning into a clear indigo sky.
+          bool rain=period>2.5;
+          vec3 base=mix(vec3(.53,.28,.57),vec3(.105,.185,.435),smoothstep(.0,.225,h));
+          base=mix(base,vec3(.012,.027,.105),smoothstep(.09,.63,h));
+          float mist=exp(-r*7.);
+          if(rain){
+            base=mix(vec3(.37,.43,.56),vec3(.045,.09,.18),smoothstep(.01,.42,h));
+            color=mix(base,vec3(.06,.075,.144),.76*smoothstep(.26,.72,field));
+            color+=vec3(.16,.195,.24)*mist;
+          }else{
+            color=mix(base,vec3(.29,.25,.47),cl*.32);
+            color+=vec3(.18,.34,.46)*mist+vec3(.29,.44,.49)*exp(-r*28.);
+            float detail=noise(d.xz*202.+3.);
+            vec3 moon=mix(vec3(.79,.89,1.),vec3(1.),.34+.66*detail);
+            color=mix(color,moon,1.-smoothstep(.029,.031,r));
+          }
+        }
         gl_FragColor=vec4(color,1.);
       }`
   }))

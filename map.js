@@ -95,10 +95,11 @@ function geography() {
   return sheet
 }
 
-function atlasLabels(c) {
+function atlasLabels(c,locations) {
+  const has=id=>locations.some(p=>p.id===id)
   for (const [x,z,name] of [
-    [-300,-240,'市民中心'],[-60,-240,'深圳湾口岸'],[-180,-120,'科技园'],
-    [-60,-120,'春茧'],[-52,0,'春笋'],[-60,120,'滨海里'],[-60,240,'海岸城']
+    [-300,-240,'市民中心'],[-60,-240,'深圳湾口岸'],[-180,has('garage')?-151:-120,'科技园'],
+    [-60,-120,'春茧'],[-52,0,'春笋'],[-60,has('shop')?143:120,'滨海里'],[-60,has('home')?264:240,'海岸城']
   ]) label(c,name,x,z,name.length>4?17:19)
   for(const [x,z,name] of [[-240,0,'南山大道'],[-120,118,'后海大道'],[0,-228,'滨海大道'],[57,0,'深圳湾公园']]) {
     const park=x>0
@@ -113,6 +114,99 @@ function atlasLabels(c) {
   c.beginPath(); c.moveTo(-418,325); c.lineTo(-418,333); c.lineTo(-318,333); c.lineTo(-318,325)
   stroke(c,'#c5d6e3',2)
   label(c,'100 m',-368,322,14,'#d6e7f2')
+}
+
+// Keep the street colours on the atlas. The radar uses the same symbols
+// without text so that they remain recognisable on small touch screens.
+const locationTypes={
+  shop:['便利店','#77f4ad'],
+  garage:['车坊','#ff9361'],
+  home:['公寓','#ffdfa9'],
+  npc:['委托',aqua]
+}
+function drawLocation(c,id,x,y,r,selected){
+  const color=locationTypes[id][1]
+  c.save();c.translate(x,y);c.scale(r,r)
+  c.beginPath()
+  if(id==='npc'){
+    c.moveTo(0,-1.14);c.lineTo(1.14,0);c.lineTo(0,1.14);c.lineTo(-1.14,0);c.closePath()
+  }else{
+    c.roundRect(-.95,-.95,1.9,1.9,.44)
+  }
+  if(selected)stroke(c,gold,.59)
+  stroke(c,ink,.28);c.fillStyle=color;c.fill()
+  c.fillStyle=ink
+  if(id==='shop'){
+    c.fillRect(-.55,-.06,1.1,.63)
+    c.beginPath()
+    c.moveTo(-.5,-.58);c.lineTo(.5,-.58);c.lineTo(.68,-.15)
+    c.lineTo(-.68,-.15);c.closePath();c.fill()
+    c.fillStyle=color;c.fillRect(-.39,.08,.35,.25);c.fillRect(.13,.08,.23,.49)
+  }else if(id==='home'){
+    c.beginPath()
+    c.moveTo(-.72,-.08);c.lineTo(0,-.66);c.lineTo(.72,-.08);c.lineTo(.53,-.08)
+    c.lineTo(.53,.57);c.lineTo(-.53,.57);c.lineTo(-.53,-.08);c.closePath();c.fill()
+    c.fillStyle=color;c.fillRect(-.15,.05,.3,.54)
+  }else if(id==='garage'){
+    c.rotate(Math.PI*.25)
+    circle(c,0,-.34,.408,ink);circle(c,0,.52,.218,ink)
+    c.fillRect(-.163,-.27,.326,.79)
+    c.fillStyle=color;c.fillRect(-.167,-.78,.334,.492)
+    circle(c,0,.532,.095,color)
+  }else{
+    c.fillRect(-.129,-.625,.258,.742);circle(c,0,.432,.146,ink)
+  }
+  c.restore()
+}
+
+function localMarkers(c,locations,xy,large,unit,radius,occupied,target){
+  const pins=[]
+  for(const point of locations){
+    const {id,name}=point
+    if(!locationTypes[id])continue
+    const selected=target&&Math.hypot(point.x-target.x,point.z-target.z)<3
+    const [ax,ay]=xy(point)
+    const r=unit*(large?1.13:1.26)
+    let x=ax,y=ay
+    if(large){
+      // Separate the shop from the record on the opposite kerb. Its door
+      // is still under the icon, including when the player stands beside it.
+      if(id==='shop')x-=unit*.36
+    }else{
+      if(Math.hypot(ax,ay)>radius+.4*r)continue
+      // Avoid the heading arrow, parked car and nearby records. Prefer a
+      // short leader to completely hiding a door under the player marker.
+      let score=Infinity
+      for(const d of [0,.7,1.35,2.1,2.6,3.2]){
+        for(let i=0;i<(d?12:1);i++){
+          const a=i*TAU/12,u=ax+Math.cos(a)*d*r,v=ay+Math.sin(a)*d*r
+          if(Math.hypot(u,v)>radius-r*1.08)continue
+          let cost=d
+          for(const [ox,oy,or] of occupied){
+            cost+=Math.max(0,1.07+(or-Math.hypot(u-ox,v-oy))/r)*8
+          }
+          if(cost<score){x=u;y=v;score=cost}
+        }
+        if(score<=d)break
+      }
+      if(Math.hypot(x-ax,y-ay)>1.4*r){
+        c.beginPath();c.moveTo(ax,ay);c.lineTo(x,y)
+        stroke(c,ink,r*.21);stroke(c,locationTypes[id][1],r*.095)
+      }
+      occupied.push([x,y,r*1.06])
+    }
+    pins.push({id,name,x,y,r,selected})
+  }
+  for(const {id,name,x,y,r,selected} of pins){
+    drawLocation(c,id,x,y,r,selected)
+    if(!large)continue
+    const [short,color]=locationTypes[id]
+    const title=id==='npc'&&name&&name.length<=3?name:short
+    const seaSide=id==='npc'&&x>unit*12
+    const offset=(1.67+.835*title.length)*unit
+    const ly=id==='npc'&&y<-unit*15 ? y+.7*unit : y
+    label(c,title,seaSide?Math.min(x+offset,radius-unit*(.82*title.length+.25)):x-offset,ly,1.65*unit,color)
+  }
 }
 
 function record(c,x,y,r) {
@@ -149,6 +243,7 @@ function arrow(c,x,y,angle,r) {
 
 export function drawMap(canvas,state,large=false) {
   const {player,car,target,path=[],collected=[],vehicles=[],angle=0}=state
+  const locations=state.locations||[]
   const c=canvas.getContext('2d')
   const w=canvas.width, h=canvas.height, radius=Math.min(w,h)*.5
   const zoom=large?Math.min(w/520,h/700):radius/(player.driving?134:73)
@@ -166,7 +261,7 @@ export function drawMap(canvas,state,large=false) {
   c.save()
   c.rotate(-bearing);c.scale(zoom,zoom);c.translate(-origin.x,-origin.z)
   c.drawImage(geography(),cache.x,cache.z,cache.w,cache.h)
-  if(large)atlasLabels(c)
+  if(large)atlasLabels(c,locations)
   for(const v of vehicles){
     if(!large&&Math.hypot(v.x-player.x,v.z-player.z)>radius/zoom+6)continue
     c.save();c.translate(v.x,v.z);c.rotate(v.heading||0)
@@ -187,22 +282,37 @@ export function drawMap(canvas,state,large=false) {
     path.forEach((p,i)=>i?c.lineTo(...xy(p)):c.moveTo(...xy(p)))
     stroke(c,'#182139b8',unit*.94);stroke(c,gold,unit*.57)
   }
-  for(let i=0;i<tokens.length;i++){
-    if(!collected.includes(i))record(c,...xy(tokens[i]),unit*.94)
-  }
   const [px,py]=xy(player)
+  const occupied=[[px,py,unit*1.44]]
+  for(let i=0;i<tokens.length;i++){
+    if(collected.includes(i))continue
+    const [tx,ty]=xy(tokens[i])
+    const close=large&&locations.some(p=>Math.hypot(p.x-tokens[i].x,p.z-tokens[i].z)<22)
+    const r=unit*(close ? .73 : .94)
+    record(c,tx,ty,r)
+    if(!large)occupied.push([tx,ty,r*1.1])
+  }
   const markerLimit=p=>{
     const alignNorth=Math.abs(Math.atan2(p.x-player.x,player.z-p.z))<.24
     return large ? Infinity : radius*(alignNorth ? .68 : .84)
   }
-  if(target)destination(c,...xy(target,markerLimit(target)),unit*1.03)
+  const targetPoint=target&&xy(target,markerLimit(target))
+  const targetIsPin=target&&locations.some(p=>Math.hypot(p.x-target.x,p.z-target.z)<3)
+  if(targetPoint&&(!targetIsPin||(!large&&Math.hypot(...xy(target))>radius))){
+    destination(c,...targetPoint,unit*1.03)
+    occupied.push([...targetPoint,unit*1.12])
+  }
   if(!player.driving&&car){
     const [cx,cy]=xy(car,markerLimit(car))
     // Pin nearby cars beside the pointer so a fresh dismount keeps both visible.
     const gap=Math.hypot(cx-px,cy-py),r=unit*.94
     const k=gap>0 ? Math.max(1,r*2.35/gap) : 1
-    parked(c,gap?px+(cx-px)*k:px+r*2.35,py+(cy-py)*k,r)
+    const x=gap?px+(cx-px)*k:px+r*2.35,y=py+(cy-py)*k
+    parked(c,x,y,r)
+    occupied.push([x,y,r*1.12])
   }
+  if(!large)occupied.push([-sin*radius*.88,-cos*radius*.88,unit*1.04])
+  if(locations.length)localMarkers(c,locations,xy,large,unit,radius,occupied,target)
   if(!large) {
     const vignette=c.createRadialGradient(0,0,radius*.72,0,0,radius)
     vignette.addColorStop(0,'#08132500');vignette.addColorStop(1,'#07132176')

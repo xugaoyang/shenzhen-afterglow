@@ -7,7 +7,7 @@ const TAU=Math.PI*2
 const shopNames = [
   ['滨 海 里','B A Y   L A N E','#dc573d'], ['深湾咖啡','S H E N   W A N   C O F F E E','#154857'],
   ['鲜果冰室','F R E S H    I C E','#01897e'], ['南方书局','S O U T H   B O O K S','#303856'],
-  ['鹏城便利','M I N I    M A R T','#128b85'], ['阿婆肠粉','S I N C E   1 9 8 9','#b82d32'],
+  ['南海日用','M I N I    M A R T','#128b85'], ['阿婆肠粉','S I N C E   1 9 8 9','#b82d32'],
   ['日落唱片','S U N S E T   R E C O R D S','#77386b'], ['深湾影城','B A Y   C I N E M A','#1b324c'],
   ['云端数码','D I G I T A L','#144682'], ['漫 游 社','R O A M I N G   C L U B','#cb5b39'],
   ['深港茶楼','T E A   H O U S E','#7e3535'], ['海风烘焙','B A K E R Y','#b47746'],
@@ -142,7 +142,7 @@ function facades(random){
   return new THREE.ShaderMaterial({
     fog:true,vertexColors:true,
     uniforms:{...THREE.UniformsUtils.clone(THREE.UniformsLib.fog),
-      panes:{value:panes}, signs:{value:signs}, displays:{value:displayWindows()}},
+      panes:{value:panes}, signs:{value:signs}, displays:{value:displayWindows()}, climate:{value:0}},
     vertexShader:`
       #include <fog_pars_vertex>
       attribute float kind;
@@ -162,33 +162,51 @@ function facades(random){
       varying vec2 tex;
       varying float surface;
       uniform sampler2D panes,signs,displays;
+      uniform float climate;
       void main() {
-        vec3 sun=vec3(.47,.145,-.87);
+        bool day=climate==1.0, dark=climate>1.5, rain=climate>2.5;
+        vec3 sun=day?vec3(.449,.306,-.84):vec3(.47,.145,-.87);
         float up=smoothstep(0.,25.,p.y);
         float direct=max(0.,dot(n,sun));
         vec3 col=tint;
         if(surface>3.5) {
           vec3 ray=normalize(p-cameraPosition);
           float shine=.07+.46*pow(1.-abs(dot(n,ray)),3.);
-          col=mix(texture2D(displays,tex).rgb,vec3(.34,.41,.52),shine);
+          col=mix(texture2D(displays,tex).rgb*(dark?1.65:1.),dark?vec3(.06,.09,.21):vec3(.34,.41,.52),shine);
         } else if(surface>2.5) {
-          col=texture2D(signs,tex).rgb*1.19;
+          col=texture2D(signs,tex).rgb*(dark?1.74:1.19);
         } else if(surface<.5) {
           col*=vec3(.51,.57,.76)*(.77+.28*up)+direct*vec3(.76,.51,.31);
           col+=max(n.y,0.)*.05;
+          if(dark)col*=rain?vec3(.042,.094,.16):vec3(.082,.085,.21);
+          if(day)col*=vec3(1.08,1.18,1.2);
         } else if(surface<1.5) {
           vec3 pane=texture2D(panes,tex).rgb;
+          if(dark) {
+            vec3 sky=rain?vec3(.01,.036,.067):vec3(.019,.025,.086);
+            col=(sky+tint*.054)*pane.r+pane.b*vec3(.012,.024,.034);
+            // Occupied offices glow amber. Scattered cooler workspaces
+            // and bright vertical reveals give the towers distinct rhythms.
+            float office=smoothstep(.754,.79,pane.r)*(1.-step(.05,pane.g));
+            col+=pane.g*vec3(1.85,1.01,.42);
+            col+=office*(rain?vec3(.08,.32,.5):vec3(.18,.31,.64));
+            col+=sky*direct*(.4+up);
+          } else {
           vec3 refl=reflect(normalize(p-cameraPosition),n);
           float facing=dot(refl,sun);
           float sky=smoothstep(-.08,.42,refl.y);
           float silhouette=.05+.07*sin(19.*refl.z+13.*refl.x)+.08*sin(44.*refl.x-26.*refl.z);
           float visible=smoothstep(silhouette-.015,silhouette+.03,refl.y);
           vec3 env=mix(vec3(.91,.49,.47),vec3(.25,.56,.81),sky);
+          if(day)env=mix(vec3(.8,.94,1.),vec3(.11,.56,1.),sky);
           env+=pow(max(0.,facing),24.)*vec3(1.24,.54,.16);
           env=mix(vec3(.11,.18,.29),env,.23+.77*visible);
           col=(tint*.71+env*(.24+.3*direct))*(.6+.41*up)*pane.r;
           col=mix(col,vec3(.13,.2,.3)+direct*vec3(.27,.13,.09),pane.b);
-          col+=pane.g*vec3(1.,.55,.21);
+          col+=pane.g*vec3(1.,.55,.21)*(day?.22:1.);
+          }
+        } else if(dark) {
+          col*=tint.b>tint.r?vec3(.27,1.,1.5):vec3(1.28,.65,.7);
         }
         gl_FragColor=vec4(col,1.);
         #include <tonemapping_fragment>
@@ -299,6 +317,7 @@ export function buildCity(scene,solids){
   const rand=()=>((seed=Math.imul(seed,1664525)+1013904223>>>0)/4294967296)
   const roll=n=>Math.floor(rand()*n), pick=list=>list[roll(list.length)]
   const material=facades(rand)
+  const shopLights=scene.userData.shopLights=[]
   const firstFootprint=solids.length
   let b
   const box=(...args)=>b.box(...args)
@@ -326,6 +345,11 @@ export function buildCity(scene,solids){
       panel(s,.16,.24,.06,2.92,trim)
       panel(s,.15,1.22,2.2,.05,trim)
       panel(s,.2,3.32,len-.43,2.09,'white',SIGN,id)
+      const [sx,sz]=orient(s,.59)
+      const light=rgb(shopNames[id][2])
+      const neon=light.r>light.g*1.3&&light.r>light.b ? 0xff457c :
+        light.g>light.b ? 0x08ffdd : light.b>light.r*1.5 ? 0x37baff : 0xea6aff
+      shopLights.push({x:sx,z:sz,nx:-dz,nz:dx,neon})
       panel(s,.2,3.22,len-.44,.07,id%3?warm:aqua,LIGHT)
       panel(s-len/2+.12,.15,.13,.41,5.38,trim)
     }
@@ -529,5 +553,9 @@ export function buildCity(scene,solids){
       }
     }
     b.finish(scene,material,'远景 '+side)
+  }
+  return function updateCity(){
+    const weather=scene.userData.weather
+    material.uniforms.climate.value=weather==='rain'?3:weather==='night'?2:weather==='day'?1:0
   }
 }

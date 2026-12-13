@@ -1,4 +1,5 @@
 import {trafficSignal} from './game.js'
+import {buildNightLights} from './afterdark.js'
 import * as THREE from 'three';
 
 // Units are metres. Geometry is batched by material rather than by street.
@@ -166,15 +167,22 @@ export function buildStreets(scene, solids) {
   }
   const asphalt=new Batch(), paving=new Batch(), grass=new Batch(), paint=new Batch(), props=new Batch();
   const asphaltMat=basic({map:texture(roadCtx)});
+  const skyLight={value:0};
   // Broad reflection of the warm sky in the low-angle asphalt roughness.
   asphaltMat.onBeforeCompile = shader=>{
+    shader.uniforms.skyLight=skyLight;
     shader.vertexShader='varying vec3 vStreetPos;\n'+shader.vertexShader.replace('#include <begin_vertex>',
       '#include <begin_vertex>\n vStreetPos = (modelMatrix * vec4(position,1.0)).xyz;');
-    shader.fragmentShader='varying vec3 vStreetPos;\n'+shader.fragmentShader.replace('#include <opaque_fragment>',`
+    shader.fragmentShader='varying vec3 vStreetPos; uniform float skyLight;\n'+shader.fragmentShader.replace('#include <opaque_fragment>',`
       vec3 eyeRay = normalize(vStreetPos - cameraPosition);
       float horizon = pow(1.0-abs(eyeRay.y), 4.0);
       float sunlight = pow(max(dot(eyeRay, normalize(vec3(0.47,-.14,-.88))),0.0),18.0);
-      outgoingLight += vec3(0.043,0.037,0.062) * horizon +
+      if(skyLight>1.5) {
+        float puddles = smoothstep(.014,.037,diffuseColor.b);
+        outgoingLight += (skyLight>2.5?vec3(.012,.037,.067)*puddles:vec3(.006,.006,.02))*horizon;
+      } else if(skyLight>.5) {
+        outgoingLight+=vec3(.05,.076,.097)*horizon;
+      } else outgoingLight += vec3(0.043,0.037,0.062) * horizon +
         vec3(0.38,0.183,0.063)*sunlight*(0.18+diffuseColor.r*3.1);
       #include <opaque_fragment>
     `);
@@ -286,8 +294,8 @@ export function buildStreets(scene, solids) {
   props.box(9.59,.04,0,.18,.16,619,curbCol);
   paint.plane(9.05,.009,0,.12,619,stripe);
   asphalt.add('Asphalt',asphaltMat);
-  paving.add('Granite footpaths',basic({map:texture(pavingCtx)}));
-  paint.add('Lane guidance',basic({polygonOffset:true,polygonOffsetFactor:-1,polygonOffsetUnits:-1}));
+  const footpaths=paving.add('Granite footpaths',basic({map:texture(pavingCtx)}));
+  const roadPaint=paint.add('Lane guidance',basic({polygonOffset:true,polygonOffsetFactor:-1,polygonOffsetUnits:-1}));
 
   const tile=makeCanvas(64,64);
   tile.fillStyle='#a58456';tile.fillRect(0,0,64,64);
@@ -296,7 +304,7 @@ export function buildStreets(scene, solids) {
     tile.fillStyle='#be8a43';tile.fillRect(6+i*14,6,7,54);
     tile.fillStyle='#ebc179';tile.fillRect(7+i*14,5,6,52);
   }
-  tactile.add('Tactile paving',basic({map:texture(tile)}));
+  const tactileTiles=tactile.add('Tactile paving',basic({map:texture(tile)}));
 
   // Long narrow waterfront gardens are broken by paths to the sea.
   const breaks = [-325,-276,-240,-216,-180,-120,-60,0,60,120,180,240,300,325];
@@ -316,7 +324,7 @@ export function buildStreets(scene, solids) {
     }
     if (b-a>15) seats.push([24.8,.07,mid,1,0],[24.8,.07,mid+5,1,0]);
   }
-  grass.add('Seaside lawns',basic({map:texture(lawnCtx)}));
+  const lawns=grass.add('Seaside lawns',basic({map:texture(lawnCtx)}));
   // Shared street furniture.
   const dark=0x3a4859, metal=0x778b95;
   const lamp=new Batch(), lampLED=new Batch();
@@ -332,7 +340,7 @@ export function buildStreets(scene, solids) {
     shadowLine(px,pz,px-2.7*cos(angle),pz+2.7*sin(angle),.16);
   }
   lamp.add('Lighting masts',lit(),lampPositions);
-  lampLED.add('Street lights',basic(),lampPositions);
+  const leds=lampLED.add('Street lights',basic(),lampPositions);
   const seat=new Batch();
   for(let n=0;n<5;n++) seat.box(.08+n*.129,.45,0,.12,.069,2.36,0xae6142);
   for(let n=0;n<3;n++) seat.box(-.03*n,.625+n*.14,0,.068,.122,2.36,0xbf7957);
@@ -471,7 +479,7 @@ export function buildStreets(scene, solids) {
     ['海岸城','COASTAL CITY',0], ['滨海大道','BINHAI AVE',1],
     ['人才公园','TALENT PARK',-1], ['市民中心','CIVIC CENTER',0]
   ];
-  const signs=new Batch(), atlas=makeCanvas(1536,5*320);
+  const signs=new Batch(), atlas=makeCanvas(1536,5*320), signLights=[];
   const font='Arial, "PingFang SC", "Microsoft YaHei", "Noto Sans CJK SC", sans-serif';
   labels.forEach(([cn,en,turn],i)=>{
     atlas.save(); atlas.translate(i%2*768,Math.floor(i/2)*320);
@@ -497,6 +505,7 @@ export function buildStreets(scene, solids) {
     }
     for(let i=0;i<2;i++){
       const id=i?second:first, l=-.59+i*5.26, r=l+5.15;
+      signLights.push([...pt((l+r)*.5,6.89,.26),angle,id]);
       const u=(id%2)*.5,v=1-Math.floor(id/2)*.2;
       const y0=5.77,y1=8.01;
       props.quad(pt(r,y0,.1),pt(l,y0,.1),pt(l,y1,.1),pt(r,y1,.1),0x81959d);
@@ -575,14 +584,51 @@ export function buildStreets(scene, solids) {
   props.add('Street furniture',lit());
   shade.add('Furniture shadows',basic({side:THREE.DoubleSide,transparent:true,opacity:.26,depthWrite:false,forceSinglePass:true}));
 
+  // The same roughness map supplies ripples and puddles to both renderers.
+  // Create it lazily after all street objects so the original seeded layout
+  // remains identical when the weather changes.
+  function wetAsphalt(){
+    const ctx=makeCanvas(768,768);
+    ctx.fillStyle='#777';ctx.fillRect(0,0,768,768);
+    aggregate(ctx,[[8,.43],[38,.23],[139,.16],[768,.085]]);
+    const image=ctx.getImageData(0,0,768,768),data=image.data;
+    for(let i=0;i<data.length;i+=4){
+      const puddle=THREE.MathUtils.smoothstep(data[i],109,158);
+      const b=40+puddle*44+random()*9;
+      data[i]=b*.77; data[i+1]=b*.94; data[i+2]=b*1.23;
+    }
+    ctx.putImageData(image,0,0);
+    return texture(ctx);
+  }
+  const dry=asphaltMat.map;
+  const shadows=root.children.filter(m=>m.name.endsWith('shadows'));
+  const nightLights=buildNightLights(scene,root,lampPositions,signLights,poles,phases);
+  let weather,wet;
+  function lighting(mode){
+    if(mode===weather)return;
+    weather=mode;
+    const rain=mode==='rain',dark=mode==='night'||rain,day=mode==='day';
+    skyLight.value=rain?3:dark?2:day?1:0;
+    asphaltMat.map=rain?(wet??=wetAsphalt()):dry;
+    asphaltMat.color.setHex(rain?0x4b6483:dark?0x6a738e:0xffffff);
+    roadPaint.material.color.setHex(rain?0x91b0cf:dark?0xa1a8db:0xffffff);
+    footpaths.material.color.setHex(rain?0x384e67:dark?0x454e72:0xffffff);
+    tactileTiles.material.color.copy(footpaths.material.color);
+    lawns.material.color.setHex(dark?0x395b80:0xffffff);
+    leds.material.color.setHex(day?0x9a9ba9:0xffffff);
+    for(const shadow of shadows)shadow.visible=!dark;
+  }
+
   // A single instanced mesh spans the entire district. Cull each instance
   // on view changes so mobile GPUs don't process foliage behind the player.
   const frustum=new THREE.Frustum(), projectionView=new THREE.Matrix4();
   return function updateStreets(camera,t=0) {
+    lighting(scene.userData.weather||'sunset');
     camera.updateMatrixWorld();
     projectionView.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse);
     frustum.setFromProjectionMatrix(projectionView);
     for(const p of phases)p.state=trafficSignal(p.x,p.z,t,p.axis);
+    nightLights(camera,weather==='night'||weather==='rain');
     for(const {mesh,bounds,source,order,signal} of batches) {
       let n=0,changed=false;
       const out=mesh.instanceMatrix.array;

@@ -84,23 +84,26 @@ export function drive(c,control,dt,check){
  let speed=s
  // Hold comfortably at zero before shifting into reverse.
  const grip=c.kit===1, sport=c.kit===2
+ const hatch=c.vehicle===1,suv=c.vehicle===2,wet=c.wet&&!suv
+ const torque=hatch?.91:suv?.84:1
+ const handling=hatch?1.15:suv?.92:1
  c.reverseHold=brake&&s<=.15?(c.reverseHold||0)+dt:0
  if(brake){
-   if(s>0)speed=Math.max(0,s-dt*(grip?27:23))
+   if(s>0)speed=Math.max(0,s-dt*(grip?27:23)*(wet?.84:1))
    else if(s<0||c.reverseHold>.38)speed-=dt*7
- }else if(gas)speed+=dt*(s<0?20:c.boost?(sport?23:20):sport?14:11.8)
- const friction=(.008*abs*abs+(hand?10:gas||brake?.7:3.6)+(!ground?abs*1.15:0))*dt
+ }else if(gas)speed+=dt*torque*(s<0?20:c.boost?(sport?23:20):sport?14:11.8)
+ const friction=(.008*abs*abs+(hand?10:gas||brake?.7:3.6)+(!ground?abs*(suv?.38:1.15):0))*dt
  speed=Math.sign(speed)*Math.max(0,Math.abs(speed)-friction)
- c.steer+=(turn-c.steer)*(1-Math.exp(-dt*11))
+ c.steer+=(turn-c.steer)*(1-Math.exp(-dt*(suv?8.7:11)))
  speed=clamp(speed,-10,c.boost?(sport?55:51):Math.max(sport?42:38,abs-dt*6))
- let yaw=c.steer*Math.sign(speed)*Math.min(1,abs/5)*(1.84-(abs/60))*(hand?1.62:grip?1.13:1)
+ let yaw=handling*c.steer*Math.sign(speed)*Math.min(1,abs/5)*(1.84-(abs/60))*(hand?1.62:grip?1.13:1)
  c.heading+=yaw*dt
  // Brief straight-line assist after releasing a turn on the orthogonal grid.
  if(!turn&&!hand&&ground&&abs>3){
    const offset=Math.round(c.heading/(Math.PI/2))*Math.PI/2-c.heading
    if(Math.abs(offset)<.235)c.heading+=offset*(1-Math.exp(-dt*(grip?9:6)))
  }
- c.slip+=(-yaw*(c.drift?.25:grip?.024:.045)-c.slip)*(1-Math.exp(-dt*(hand?5:9)))
+ c.slip+=(-yaw*(wet?1.56:suv?.67:1)*(c.drift?.25:grip?.024:.045)-c.slip)*(1-Math.exp(-dt*(hand?5:9)))
  const a=c.heading+c.slip
  const nx=c.x+Math.sin(a)*speed*dt,nz=c.z-Math.cos(a)*speed*dt
  // Moving collision samples at the nose, centre and tail keep tight turns possible.

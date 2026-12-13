@@ -1,10 +1,20 @@
 // All voices are synthesized locally. Construct the graph inside the first
 // gesture so that mobile browsers don't start a suspended, inaudible game.
 const hz = note => 440 * 2 ** ((note - 69) / 12);
+// The same speed and gear can sound distinctly different across the garage.
+const cars = [
+  { pitch: 1, detune: 1.013, cutoff: 1, exhaust: 1, gain: 1,
+    partials: [0, .51, 1, .12, .52, .19, .16, .11, .13, .05, .03] },
+  { pitch: 1.23, detune: 1.006, cutoff: 1.18, exhaust: .77, gain: .86,
+    partials: [0, .24, .85, .48, .23, .45, .18, .23, .08, .04, .07] },
+  { pitch: .81, detune: 1.019, cutoff: .76, exhaust: 1.16, gain: .89,
+    partials: [0, .99, .73, .45, .31, .12, .1, .05, .06, .03] }
+];
 
 export function makeAudio() {
   let ctx, master, motion, effects, radio, left, right, noise, engine, voices, motorFilter;
   let air, exhaust, tires, boostAir, sea, city, stage, audience, mode = 1, paused = false;
+  let outside, walls, indoorRadio, rain, room;
   let last = -1, foot = 0, nextBeat = 0, step = 0;
   let gear = 0, speedBefore = 0, turbo = false, shiftAt = -1, hitAt = -1;
   const played = new Map();
@@ -50,6 +60,61 @@ export function makeAudio() {
     n.start(0, Math.random() * noise.duration);
     return { volume: volume.gain, freq: f.frequency };
   }
+  function selectMotor(profile, t) {
+    if (voices?.profile === profile) return;
+    // Crossfade only on vehicle changes. Never leave the old oscillators running.
+    if (voices) {
+      smooth(voices.bus.gain, 0, .019);
+      for (const o of voices.pair) o.stop(t + .15);
+    }
+    const harmonics = Float32Array.from(profile.partials);
+    const wave = ctx.createPeriodicWave(new Float32Array(harmonics.length), harmonics);
+    const bus = gain(motorFilter, 0);
+    const pair = [1, profile.detune].map((ratio, i) => {
+      const o = oscillator(wave, 34 * ratio * profile.pitch, i ? gain(bus, .62) : bus);
+      o.start();
+      return o;
+    });
+    voices = { profile, pair, bus };
+    smooth(bus.gain, profile.gain, .032);
+  }
+
+  function makeRain() {
+    // Soft, continuous spray with short, scattered impacts. Two independent
+    // read heads decorrelate the stereo field without scheduling each drop.
+    const rate = 16000, count = rate * 5;
+    const buffer = ctx.createBuffer(1, count, rate);
+    const data = buffer.getChannelData(0);
+    let spray = 0, wash = 0;
+    for (let i = 0; i < count; i++) {
+      spray += .59 * (Math.random() * 2 - 1 - spray);
+      wash += .085 * (spray - wash);
+      data[i] = .52 * spray + .43 * wash;
+    }
+    for (let k = 0; k < 600; k++) {
+      const start = Math.floor(Math.random() * count);
+      const weight = Math.random() ** 3;
+      const strength = .05 + .48 * weight;
+      const omega = (1 + Math.random() * .64) * (1.15 - weight * .88);
+      let amplitude = strength;
+      for (let j = 0; j < 115 + 285 * weight; j++) {
+        const tap = Math.sin(omega * j * (1 + .0007 * j));
+        data[(start + j) % count] += amplitude * (.52 * tap + Math.random() - .5);
+        amplitude *= .965 + .023 * weight;
+      }
+    }
+    const bus = gain(outside, 0);
+    const veil = filter(bus, 'lowpass', 4600, .52);
+    for (const side of [-1, 1]) {
+      const source = ctx.createBufferSource();
+      source.buffer = buffer;
+      source.loop = true;
+      source.playbackRate.value = side < 0 ? .921 : 1;
+      source.connect(pan(veil, .62 * side));
+      source.start(0, side < 0 ? 0 : 1.72);
+    }
+    return { level: bus.gain, cutoff: veil.frequency };
+  }
   function setup() {
     const compressor = ctx.createDynamicsCompressor();
     compressor.threshold.value = -13;
@@ -59,7 +124,11 @@ export function makeAudio() {
     master = gain(compressor, 0);
     motion = gain(master, 0);
     effects = gain(master);
-    radio = gain(master, 0);
+    indoorRadio = gain(master);
+    radio = gain(indoorRadio, 0);
+    walls = filter(motion, 'lowpass', Math.min(18000, ctx.sampleRate * .46), .52);
+    outside = gain(walls);
+    room = rain = voices = null;
     left = pan(radio, -.43);
     right = pan(radio, .43);
 
@@ -67,23 +136,15 @@ export function makeAudio() {
     const data = noise.getChannelData(0);
     for (let i = 0; i < data.length; i++) data[i] = Math.random() * 2 - 1;
 
-    // An uneven pulse train gives the motor a rough edge at low rpm.
-    const partials = Float32Array.of(0, .51, 1, .12, .52, .19, .16, .11, .13, .05, .03);
-    engine = gain(motion, 0);
+    engine = gain(outside, 0);
     motorFilter = filter(engine, 'lowpass', 380);
-    const wave = ctx.createPeriodicWave(new Float32Array(partials.length), partials);
-    voices = [1, 1.013].map((ratio, i) => {
-      const o = oscillator(wave, 34 * ratio, i ? gain(motorFilter, .62) : motorFilter);
-      o.start();
-      return o.frequency;
-    });
-    sea = texture('bandpass', 510, .7, pan(motion, .32));
-    city = texture('lowpass', 350, .8, pan(motion, -.38));
-    air = texture('lowpass', 1300, .5);
-    exhaust = texture('lowpass', 220, .8);
-    tires = texture('bandpass', 1450, 8);
-    boostAir = texture('bandpass', 1250, .65);
-    stage = gain(motion, 0);
+    sea = texture('bandpass', 510, .7, pan(outside, .32));
+    city = texture('lowpass', 350, .8, pan(outside, -.38));
+    air = texture('lowpass', 1300, .5, outside);
+    exhaust = texture('lowpass', 220, .8, outside);
+    tires = texture('bandpass', 1450, 8, outside);
+    boostAir = texture('bandpass', 1250, .65, outside);
+    stage = gain(outside, 0);
     audience = texture('bandpass', 850, 1.1, stage);
     last = -1;
     gear = speedBefore = 0;
@@ -112,8 +173,8 @@ export function makeAudio() {
   }
   function mix() {
     if (!ctx) return;
-    smooth(master.gain, mode ? .85 : 0, .014);
-    smooth(motion.gain, paused ? 0 : 1, .035);
+    smooth(master.gain, mode ? .85 : 0, mode ? .086 : .014);
+    smooth(motion.gain, paused ? 0 : 1, paused ? .035 : .072);
     smooth(radio.gain, !paused && mode === 2 ? .7 : 0, .055);
   }
   function setMode(value) {
@@ -159,8 +220,10 @@ export function makeAudio() {
   }
   function play(name) {
     if (!ctx || !mode) return;
+    if (paused && (name === 'chime' || name === 'event')) return;
     const t = ctx.currentTime;
-    const cooldown = name === 'horn' ? .36 : name === 'crash' ? .2 : .04;
+    const cooldown = name === 'chime' ? .68 : name === 'event' ? .55 :
+      name === 'horn' ? .36 : name === 'crash' ? .2 : .04;
     if (played.has(name) && t - played.get(name) < cooldown) return;
     played.set(name, t);
     const chord = (notes, gap, length, volume) => notes.forEach((n, i) => {
@@ -169,6 +232,20 @@ export function makeAudio() {
       tone(effects, start, 'triangle', hz(n + 12), length / 2, volume * .32);
     });
     switch (name) {
+      case 'chime':
+        // A small two-bar doorbell with a soft metallic overtone.
+        for (const [delay, note] of [[0, 88], [.175, 85]]) {
+          const f = hz(note);
+          tone(motion, t + delay, 'sine', f, .86, .066, f, .009);
+          tone(motion, t + delay, 'sine', f * 2.69, .23, .012);
+          tone(motion, t + delay + .049, 'sine', f * 1.004, .65, .019);
+        }
+        break;
+      case 'event':
+        tone(motion, t, 'triangle', hz(71), .14, .073, hz(73));
+        tone(motion, t + .089, 'sine', hz(78), .31, .077);
+        tone(motion, t + .101, 'sine', hz(85), .18, .026);
+        break;
       case 'checkpoint': chord([73, 80], .09, .47, .105); break;
       case 'pickup': chord([81, 85, 88], .056, .39, .089); break;
       case 'win': chord([69, 73, 76, 80, 81, 88], .083, 1.1, .1); break;
@@ -275,6 +352,8 @@ export function makeAudio() {
   }
 
   function motor(t, state, v) {
+    const profile = cars[state.vehicle] || cars[0];
+    selectMotor(profile, t);
     const load = state.driving && state.gas;
     const drift = state.driving && state.drift;
     const boost = !!(state.driving && state.boost);
@@ -284,12 +363,12 @@ export function makeAudio() {
     const next = state.speed < 0 ? 1 : Math.min(6, 1 + Math.floor(kmh / 28));
     if (load && gear && next === gear + 1 && t - shiftAt > .28 && t - hitAt > .4) {
       shiftAt = t;
-      burst(motion, t, 770, .83, .19, .17);
-      tone(motion, t, 'sine', 108, .15, .093, 53);
+      burst(outside, t, 770 * profile.pitch, .83, .19, .17);
+      tone(outside, t, 'sine', 108 * profile.pitch, .15, .093, 53);
     }
     if (boost && !turbo) {
-      burst(motion, t, 1260, .94, .49, .21, .09);
-      tone(motion, t, 'sine', 374, .52, .035, 977, .11);
+      burst(outside, t, 1260, .94, .49, .21, .09);
+      tone(outside, t, 'sine', 374, .52, .035, 977, .11);
     }
     gear = state.driving ? next : 0;
     speedBefore = v;
@@ -297,18 +376,43 @@ export function makeAudio() {
     const cut = t - hitAt < .16 ? .22 : t - shiftAt < .084 ? .52 : 1;
     const revs = gear <= 1 ? 32 + v * 8.4
       : 65 + gear * 4.1 + (v - (gear - 1) * 28 / 3.6) * 3.95;
-    const rpm = revs + (load ? 10 : 0) + (boost ? 6 : 0) + (drift ? 8 : 0);
-    smooth(voices[0], rpm + .6 * Math.sin(t * 9), .058);
-    smooth(voices[1], rpm * 1.013, .066);
-    smooth(motorFilter.frequency, (load ? 440 : 160) + rpm * (load ? 4.7 : 2.4));
+    const rpm = (revs + (load ? 10 : 0) + (boost ? 6 : 0) + (drift ? 8 : 0)) * profile.pitch;
+    smooth(voices.pair[0].frequency, rpm + .6 * Math.sin(t * 9), .058);
+    smooth(voices.pair[1].frequency, rpm * profile.detune, .066);
+    smooth(motorFilter.frequency, ((load ? 440 : 160) + rpm * (load ? 4.7 : 2.4)) * profile.cutoff);
     smooth(engine.gain, state.driving ? cut * (load ? .079 : .035) : 0, .026);
     smooth(air.volume, Math.min(.17, v * .0032));
-    smooth(exhaust.freq, 130 + v * 7);
-    smooth(exhaust.volume, state.driving ? cut * (load ? .21 : .07) : 0);
+    smooth(exhaust.freq, (130 + v * 7) * profile.pitch);
+    smooth(exhaust.volume, state.driving ? cut * (load ? .21 : .07) * profile.exhaust : 0);
     smooth(tires.freq, 930 + 13 * v + 120 * Math.sin(13 * t) + 55 * Math.sin(33 * t), .024);
     smooth(tires.volume, drift ? Math.min(.43, .18 + v * .009) : 0, drift ? .028 : .077);
     smooth(boostAir.freq, 440 + v * 32);
     smooth(boostAir.volume, boost ? .22 : 0);
+  }
+
+  function ambience(t, state, speed) {
+    const interior = state.room || null;
+    if (room !== interior) {
+      room = interior;
+      const garage = room === 'garage', home = room === 'home';
+      const openAir = Math.min(18000, ctx.sampleRate * .46);
+      smooth(walls.frequency, !room ? openAir : garage ? 1450 : home ? 530 : 880, .085);
+      smooth(outside.gain, !room ? 1 : garage ? .46 : home ? .21 : .33, .12);
+      smooth(indoorRadio.gain, !room ? 1 : garage ? .63 : .41, .15);
+    }
+    const wet = state.weather === 'rain';
+    if (wet && !rain) rain = makeRain();
+    if (rain) {
+      const gust = 1 + .074 * Math.sin(t * .94) + .038 * Math.cos(t * 2.1);
+      const spray = state.driving ? .058 + .00096 * Math.min(50, speed) : .094;
+      smooth(rain.level, wet ? spray * gust : 0, .33);
+      smooth(rain.cutoff, state.driving ? 2700 + Math.min(50, speed) * 37 : 4900, .22);
+    }
+    smooth(sea.volume, (.08 + .026 * Math.sin(t * .89)) * (state.driving ? .33 : 1));
+    const traffic = Math.pow(.5 + .5 * Math.sin(.78 * t + Math.sin(.29 * t)), 4);
+    const activity = state.weather === 'night' ? .64 : state.weather === 'day' ? 1.1 : 1;
+    smooth(city.freq, 230 + 440 * traffic, .18);
+    smooth(city.volume, (.067 + .11 * traffic) * (state.driving ? .44 : 1) * activity, .36);
   }
 
   function update(state) {
@@ -335,16 +439,14 @@ export function makeAudio() {
     }
     const speed = Math.abs(state.speed || 0);
     motor(t, state, state.driving ? speed : 0);
-    smooth(sea.volume, (.08 + .026 * Math.sin(t * .89)) * (state.driving ? .33 : 1));
-    const traffic = Math.pow(.5 + .5 * Math.sin(.78 * t + Math.sin(.29 * t)), 4);
-    smooth(city.freq, 230 + 440 * traffic, .18);
-    smooth(city.volume, (.067 + .11 * traffic) * (state.driving ? .44 : 1), .18);
+    ambience(t, state, speed);
     if (!state.driving && speed > .2) {
       foot += dt * Math.min(3.9, speed * .67);
       if (foot >= 1) {
         foot -= 1;
-        burst(motion, t, 510 + Math.random() * 170, .75, .13, .2);
-        tone(motion, t, 'sine', 124, .14, .095, 61);
+        burst(motion, t, (room ? 825 : 510) + Math.random() * 170, .75, .13, .2);
+        tone(motion, t, 'sine', 124, .14, room ? .074 : .095, 61);
+        if (!room && state.weather === 'rain') burst(motion, t + .018, 1630, .92, .19, .12);
       }
     }
   }
