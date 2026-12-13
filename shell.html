@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="zh-CN"><head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
-<meta name="theme-color" content="#0e1726"><title>鹏城余晖 · Shenzhen Afterglow</title>
+<meta name="description" content="在深圳湾追赶日落。开车、步行、手动摄影，送乐迷赶上春茧演唱会。"><meta name="theme-color" content="#0e1726"><title>鹏城余晖 · Shenzhen Afterglow</title>
 <style>/*STYLE*/</style>
 </head><body>
 <svg style="display:none" xmlns="http://www.w3.org/2000/svg">
@@ -36,15 +36,18 @@
   <button data-act="menu" title="暂停与菜单 (Esc)" aria-label="暂停与菜单"><svg><use href="#pause"/></svg></button>
  </nav>
  <div id="objective"><span id="meters"></span><div id="diamond"><svg><use href="#arrow"/></svg></div></div>
+ <div id="progress" hidden><span id="statusName"></span><span id="quality"></span><i id="fill"></i></div>
+ <div id="lens" hidden><div class="focus"></div><span id="focusText"></span></div>
+ <button id="ticket" data-act="job-3" hidden><span class="beat"><i></i><i></i><i></i><i></i><i></i></span><span><b>海风 LIVE</b><small>接乐迷去春茧</small></span><svg><use href="#arrow"/></svg></button>
  <div id="notice"></div><div id="prompt"></div>
  <button id="radar" data-act="map" title="打开地图 (M)"><canvas id="mini" width="400" height="400"></canvas><span id="place"><svg><use href="#loc"/></svg><b id="area"></b></span></button>
  <div id="telemetry"><div class="dash"><i id="gear">1</i><strong id="speed">000</strong><span>KM/H</span></div><div id="boostbar"><svg><use href="#bolt"/></svg><div><i id="energy"></i></div></div></div>
  <div id="keys"></div>
  <div id="touch">
-   <div id="turns"><button data-key="KeyA"><svg style="transform:rotate(180deg)"><use href="#arrow"/></svg></button><button data-key="KeyD"><svg><use href="#arrow"/></svg></button></div>
-   <div id="pad"><button class="small" id="hand" data-key="Space">手刹</button><button class="small" data-key="ShiftLeft"><svg><use href="#bolt"/></svg></button>
+   <div id="turns"><button aria-label="向左" data-key="KeyA"><svg style="transform:rotate(180deg)"><use href="#arrow"/></svg></button><button aria-label="向右" data-key="KeyD"><svg><use href="#arrow"/></svg></button></div>
+   <div id="pad"><button class="small" id="hand" data-key="Space">手刹</button><button class="small" aria-label="加速或奔跑" data-key="ShiftLeft"><svg><use href="#bolt"/></svg></button>
    <button data-key="KeyS" id="brake">刹车</button><button data-key="KeyW" id="gas">油门</button></div>
-   <button id="swap" data-act="swap"><svg><use href="#walk"/></svg></button>
+   <button id="swap" aria-label="上下车" data-act="swap"><svg><use href="#walk"/></svg></button>
  </div>
  <button id="snap" data-act="shoot" hidden><svg><use href="#view"/></svg> 拍摄</button>
 </main>

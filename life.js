@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import {trafficSignal} from './game.js';
 
 // The traffic fleet and pedestrians share a few small, vertex-painted meshes.
 // Coordinates within each model: +y up, nose toward -z, wheel contact at y=0.
@@ -187,11 +188,11 @@ function motor(style) {
 
 // Build local geometry about each joint. The runner has separate knee and elbow
 // joints. Walkers use a simpler silhouette to keep the crowd inexpensive.
-const coats=[0x1da9ad,0xef7e45,0xe6e3d4,0xf5bc4f,0x4273ad];
-function figure(style) {
-  const hero=style===0, tee=style===2;
+const coats=[0x1da9ad,0xef7e45,0xe6e3d4,0xf5bc4f,0x4273ad,0x12f9eb];
+export function figure(style) {
+  const hero=style===0, tee=style===2, fan=style===5, articulated=hero||fan;
   const coat=coats[style];
-  const pants=[0x1d354b,0x3a5380,0x303855,0x684446,0x173848][style];
+  const pants=[0x1d354b,0x3a5380,0x303855,0x684446,0x173848,0x48366c][style];
   const skin=style===1?0xbd805f:0xeab288, hair=style===3?0x663632:0x282438;
   const torso=new Parts(), head=new Parts(), arm=new Parts(), leg=new Parts(), forearm=new Parts(), calf=new Parts();
   const orange=0xff7834, white=0xfff9e0;
@@ -214,6 +215,29 @@ function figure(style) {
   if (hero||style===1){
     head.loft(hero?orange:coat,[[.203,.267,.272],[.241,.27,.263],[.3,.214,.228],[.33,.098,.129]],12);
     head.loft(hero?orange:coat,[[.194,.272,.203,-.106],[.211,.272,.204,-.099]]);
+  }
+  if(fan){
+    // A high ponytail, headphones, a lanyard and a pink crossbody bag.
+    const pink=0xff4185;
+    head.loft(hair,[[-.152,.123,.07,.163],[.01,.18,.112,.182],[.181,.114,.104,.162],[.222,.077,.062,.121]],9);
+    head.box(pink,0,.184,.131,.128,.039,.068);
+    head.box(0xad354f,0,.047,-.107,.046,.01,.01);
+    head.box(pink,0,.292,-.022,.143,.026,.06);
+    for(const s of [-1,1]){
+      head.box(pink,.127*s,.207,-.02,.029,.164,.06,0,0,s*.23);
+      head.box(white,.142*s,.136,-.017,.067,.117,.112);
+      head.box(pink,.174*s,.136,-.017,.012,.088,.081);
+      torso.box(0x394167,s*.045,.418,-.176,.014,.251,.016,-.084,0,s*-.33);
+    }
+    torso.loft(white,[[.019,.374,.277],[.072,.39,.283]]);
+    torso.loft(0x0abaaf,[[.43,.338,.29,.04],[.505,.41,.347,.041],[.555,.296,.258,.028]]);
+    torso.box(0x4c375b,0,.322,-.187,.044,.616,.022,0,0,.618);
+    torso.box(pink,.15,.162,-.161,.202,.174,.091,0,.19,.106);
+    torso.box(white,.15,.188,-.212,.172,.021,.014,0,.19,.106);
+    torso.box(white,0,.272,-.207,.076,.102,.01);
+    torso.box(pink,0,.288,-.216,.076,.052,.01);
+    arm.loft(white,[[-.133,.141,.16],[-.192,.139,.154]]);
+    arm.loft(pink,[[-.193,.137,.146],[-.214,.133,.143]]);
   }
   if(hero){
     head.box(trim,0,.127,-.128,.055,.01,.012);
@@ -242,7 +266,7 @@ function figure(style) {
     arm.loft(white,[[-.107,.147,.17],[-.139,.141,.162]]);
     arm.loft(orange,[[-.143,.14,.159],[-.201,.135,.146]]);
   }
-  const shin=hero?calf:leg, hand=hero?forearm:arm, knee=hero?0:-.396, elbow=hero?0:-.274;
+  const shin=articulated?calf:leg, hand=articulated?forearm:arm, knee=articulated?0:-.396, elbow=articulated?0:-.274;
   shin.loft(pants,[[knee+.061,.116,.134],[knee-.086,.146,.157,.008],[knee-.334,.101,.115],[knee-.366,.114,.134]]);
   shin.loft(white,[[knee-.342,.085,.087],[knee-.406,.092,.096]]);
   shin.loft(hero?trim:white,[[knee-.36,.117,.148],[knee-.41,.146,.246,-.04],[knee-.446,.146,.261,-.045]]);
@@ -255,7 +279,7 @@ function figure(style) {
   hand.loft(tee?skin:coat,[[elbow+.047,.114,.123],[elbow-.063,.132,.13],[elbow-.218,.098,.099]]);
   if(hero)hand.loft(trim,[[elbow-.19,.106,.119],[elbow-.23,.095,.106]]);
   hand.loft(skin,[[elbow-.213,.076,.08],[elbow-.288,.093,.112],[elbow-.33,.068,.071]]);
-  if(hero)return [torso,head,leg,calf,arm,forearm].map(p=>p.finish());
+  if(articulated)return [torso,head,leg,calf,arm,forearm].map(p=>p.finish());
   const merged=torso.finish(), headGeo=head.finish().translate(0,.567,-.042);
   const whole=new THREE.BufferGeometry();
   for(const name of ['position','normal','color']){
@@ -265,9 +289,11 @@ function figure(style) {
   return [whole,leg.finish(),arm.finish()];
 }
 
-function runner(scene) {
-  const [body,face,thigh,calf,sleeve,wrist]=figure(0);
+function runner(scene,fan=false) {
+  const [body,face,thigh,calf,sleeve,wrist]=figure(fan?5:0);
   const root=new THREE.Group(); scene.add(root);
+  root.visible=false;
+  root.name=fan?'Encore • guest':'Player';
   function joint(parent,geo,x,y,z){
     const m = new THREE.Mesh(geo,matte); m.position.set(x,y,z); parent.add(m);
     return m;
@@ -278,12 +304,27 @@ function runner(scene) {
     shoulder.rotation.z=s*.108;
     return {s,hip,knee:joint(hip,calf,0,-.397,0),shoulder,elbow:joint(shoulder,wrist,0,-.274,0)};
   });
+  if(fan){
+    root.scale.set(.91,.963,.94);
+    // The light stick is actual unlit geometry for both renderers.
+    const stick=new Parts();
+    stick.box(0x663090,0,-.281,-.006,.069,.21,.069);
+    stick.box(0xff498d,0,-.507,-.006,.089,.316,.089);
+    stick.box(0xfff8dc,0,-.51,-.006,.047,.295,.094);
+    for(let i=0;i<5;i++){
+      const a=2*PI*i/5;
+      const v=(theta,r)=>[sin(theta)*r,-.703-cos(theta)*r,-.006];
+      stick.quad([0,-.703,-.006],v(a-.63,.078),v(a,.169),v(a+.63,.078),0xffcf39);
+    }
+    const wand=new THREE.Mesh(stick.finish(),glow);
+    limbs[1].elbow.add(wand);
+  }
   let phase=0;
   root.userData.pose=(dt,t,p)=>{
-    root.visible=!p.driving&&!p.firstPerson;
+    root.visible=!!p && (fan?p.phase!=='riding':!p.driving&&!p.firstPerson);
     if(!root.visible)return;
     root.position.set(p.x,0,p.z); root.rotation.y=-p.heading;
-    const speed=abs(p.speed), walk=min(speed/1.8,1), run=min(1,max(0,(speed-2)/4));
+    const speed=abs(p.speed||0), walk=min(speed/1.8,1), run=min(1,max(0,(speed-2)/4));
     phase+=dt*min(17,speed*4.4);
     const bob=walk*((.009+run*.025)*cos(phase*2)-.013);
     torso.position.y=.865+bob+.006*sin(t*2.34);
@@ -298,6 +339,26 @@ function runner(scene) {
       knee.rotation.x=-.047-lift*(.58+run*.731);
       shoulder.rotation.x=-swing*(.43+.315*run)-.15;
       elbow.rotation.x=.233+walk*.368+run*.72;
+    }
+    if(fan){
+      const {shoulder,elbow}=limbs[1], progress=min(1,max(0,p.progress||0));
+      const wave=p.phase==='waiting'?1:p.phase==='boarding'?max(0,1-progress*6):0;
+      // Lower the light stick when walking, lift it again for a goodbye.
+      const raise=p.phase==='leaving'?max(0,1-abs(progress-.64)*3):wave;
+      shoulder.rotation.z=.22+raise*(1.95+.31*sin(t*6));
+      shoulder.rotation.x*=1-raise;
+      elbow.rotation.z=raise*(.68+.23*sin(t*6+.68));
+      elbow.rotation.x=(1-raise)*(.97+walk*.27)+raise*.12;
+      const duck=p.phase==='boarding'?max(0,(progress-.86)/.14):
+        p.phase==='leaving'?max(0,1-progress*7):0;
+      torso.rotation.x-=duck*.51;
+      head.rotation.x+=duck*.15;
+      torso.position.y-=duck*.169;
+      for(const {hip,knee} of limbs){
+        hip.position.y-=duck*.169;
+        hip.rotation.x+=duck*.59;
+        knee.rotation.x-=duck*1.12;
+      }
     }
   };
   return root;
@@ -360,34 +421,122 @@ function fleet() {
   return vehicles;
 }
 
-function trafficStep(vehicles,dt,car,player){
-  const probe={};
+// Projections on both vehicles' local axes, including the swept corner of a bus.
+function conflict(a,b,pad=0) {
+  const dx=b.x-a.x, dz=b.z-a.z;
+  const h=a.heading, k=b.heading||0;
+  const u=abs(cos(h-k)), v=abs(sin(h-k));
+  const sx=sin(h), cx=cos(h), sy=sin(k), cy=cos(k);
+  const aw=a.width*.5, al=a.length*.5, bw=b.width*.5, bl=b.length*.5;
+  return abs(dx*cx+dz*sx)<aw+bw*u+bl*v+pad &&
+    abs(dx*sx-dz*cx)<al+bl*u+bw*v+pad &&
+    abs(dx*cy+dz*sy)<bw+aw*u+al*v+pad &&
+    abs(dx*sy-dz*cy)<bl+al*u+aw*v+pad;
+}
+
+function vehicleAt(p){
+  return {x:p.x,z:p.z,heading:p.heading||0,width:2.04,length:4.68};
+}
+
+// Secure a short stretch at a mission start, including the run-up needed to
+// brake. Reassign only conflicting vehicles to open gaps on their own loops.
+function reserve(vehicles,pos){
+  const spawn=vehicleAt(pos), probe={};
   for(const v of vehicles){
-    let room=40;
+    if(hypot(v.x-pos.x,v.z-pos.z)>27)continue;
+    const road=v.road;
+    probe.width=v.width;probe.length=v.length;
+    let occupied=false;
+    for(let d=-4; d<=17; d+=1){
+      road.sample(probe,v.s+d);
+      if(conflict(probe,spawn,.85)){occupied=true;break;}
+    }
+    if(!occupied)continue;
+    for(let jump=45;jump<road.length;jump+=9){
+      const s=(v.s+jump)%road.length;
+      road.sample(probe,s);
+      if(hypot(probe.x-pos.x,probe.z-pos.z)<30)continue;
+      if(vehicles.some(b=>b!==v && (b.road===road ?
+        min(abs(b.s-s),road.length-abs(b.s-s))<24 : conflict(probe,b,.28))))continue;
+      v.s=s; v.speed=v.cruise; v.target=v.cruise;
+      road.sample(v,s);
+      break;
+    }
+  }
+}
+
+// The white stop lines are 16.4 m from the centre. Test the front bumper
+// while still on the approach. Once past it, finish the turn even if the
+// lights change or the outgoing lane happens to face another red signal.
+function signalRoom(v,t,stoppedAhead){
+  const x=120*Math.round(v.x/120)||0;
+  const z=120*Math.round((v.z+60)/120)-60;
+  const dx=sin(v.heading),dz=-cos(v.heading);
+  const vertical=abs(dz)>abs(dx);
+  const ahead=vertical?(z-v.z)*Math.sign(dz):(x-v.x)*Math.sign(dx);
+  const gap=ahead-16.75-v.length/2;
+  if(gap<-.001 || gap>22)return Infinity;
+  const signal=trafficSignal(x,z,t,vertical?'z':'x');
+  // A late amber is safer to clear than an abrupt stop. Keep the junction
+  // open if the tail of a stationary queue is still blocking the exit.
+  if(signal==='red'||(signal==='amber'&&gap>=v.speed*v.speed/13-.001)||
+     stoppedAhead<gap+32+v.length)return max(0,gap);
+  return Infinity;
+}
+
+function trafficStep(vehicles,dt,t,car,player,guest){
+  const probe={}, stops=[vehicleAt(car)];
+  if(!player.driving){
+    stops.push({x:player.x,z:player.z,width:.78,length:.78});
+  }
+  // Reserve the walking path from the pavement as the car pulls in. Extend
+  // this protection from the door to the far curb when the passenger exits.
+  if(guest && guest.phase!=='riding'){
+    if(guest.phase==='leaving'){
+      const h=guest.heading, d=8*(1-(guest.progress||0));
+      stops.push({x:guest.x+sin(h)*d,z:guest.z-cos(h)*d,heading:h,width:2.25,length:2*d+1});
+    } else {
+      const x=car.x-guest.x,z=car.z-guest.z;
+      if(guest.phase==='boarding'||(abs(car.speed)<11 && hypot(x,z)<23)){
+        stops.push({x:guest.x+x/2,z:guest.z+z/2,heading:Math.atan2(x,-z),width:2.25,length:hypot(x,z)+1});
+      }
+    }
+  }
+  for(const v of vehicles){
+    let room=40,stoppedAhead=Infinity;
     for(const b of vehicles){
       if(v===b||v.road!==b.road)continue;
       const gap=(b.s-v.s+v.road.length)%v.road.length;
-      room=min(room,gap-(v.length+b.length)*.5-2);
+      const space=gap-(v.length+b.length)*.5-2;
+      room=min(room,space);
+      if(b.speed<.8)stoppedAhead=min(stoppedAhead,space);
     }
-    // Project the front of the vehicle around the next bend, not just along
-    // the current tangent. Yield to a stopped player even when turning.
-    for(const b of [car,player]){
-      if(!b || (b===player && b.driving) || abs(b.x-v.x)>32 || abs(b.z-v.z)>32)continue;
-      const h=b.heading||0, c=cos(h),s=sin(h);
-      for(let d=.1; d<min(room+2,21); d+=.85){
-        v.road.sample(probe,v.s+d+v.length*.5);
-        const dx=probe.x-b.x,dz=probe.z-b.z;
-        const side=abs(dx*c+dz*s), along=abs(dx*s-dz*c);
-        const carBody=b===car;
-        if(side<(carBody?1.15:.48)+v.width/2 && along<(carBody?2.42:.48)+v.width/2){
-          room=min(room,d-1.5);break;
+    probe.width=v.width;probe.length=v.length;
+    for(const b of stops){
+      const parked=b===stops[0] && abs(car.speed)<1.5;
+      // Look through the entire intersection for a car parked across its
+      // exit. A normal braking-distance probe sees that blockage too late.
+      const reach=parked?62:22;
+      if(abs(b.x-v.x)>reach+20 || abs(b.z-v.z)>reach+20)continue;
+      // If already inside a newly requested pedestrian crossing, clear it
+      // rather than stopping in its centre. The car itself stays protected.
+      if(b.length>5 && conflict(v,b))continue;
+      const gap=b===stops[0] ? (abs(car.speed)<3 ? 2.7 : 1.68) : 1.9;
+      for(let d=.2;d<(parked?reach:min(room+gap,reach));d+=.8){
+        v.road.sample(probe,v.s+d);
+        if(conflict(probe,b,.28)){
+          if(parked)stoppedAhead=min(stoppedAhead,d-gap);
+          room=min(room,d-gap);break;
         }
       }
     }
-    v.target=min(v.cruise,Math.sqrt(12*max(room,0)));
+    v.clearance=max(0,min(room,signalRoom(v,t,stoppedAhead)));
+    v.target=min(v.cruise,Math.sqrt(9*v.clearance));
   }
   for(const v of vehicles){
     v.speed=max(0,min(v.speed+dt*3.3,max(v.target,v.speed-dt*10)));
+    // The hard cap also handles a player braking suddenly on a slow frame.
+    if(dt>0)v.speed=min(v.speed,v.clearance/dt);
     v.s=(v.s+v.speed*dt)%v.road.length;
     v.road.sample(v,v.s);
   }
@@ -420,10 +569,11 @@ function pavement(p){
 }
 
 export function buildLife(scene){
-  const avatar=runner(scene), vehicles=fleet(), people=crowd(), labels=lettering();
+  const avatar=runner(scene), fan=runner(scene,true), vehicles=fleet(), people=crowd(), labels=lettering();
   const batches=[];
   function batch(geo,mat,count){
     const mesh=new THREE.InstancedMesh(geo,mat,count);
+    mesh.count=0;
     mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
     mesh.frustumCulled=false;
     scene.add(mesh); batches.push(mesh);
@@ -431,9 +581,13 @@ export function buildLife(scene){
   }
   const motors={};
   for(const style of ['bus','suv','car','taxi']){
-    motors[style]=motor(style).map(([p,m])=>batch(p.finish(),m||labels,vehicles.length));
+    const capacity=vehicles.filter(v=>v.style===style).length;
+    motors[style]=motor(style).map(([p,m])=>batch(p.finish(),m||labels,capacity));
   }
-  const figures=[1,2,3,4].map(style=>figure(style).map(g=>batch(g,matte,people.length)));
+  const figures=[1,2,3,4].map(style=>{
+    const capacity=people.filter(p=>p.style===style-1).length;
+    return figure(style).map((g,i)=>batch(g,matte,capacity*(i===0?1:2)));
+  });
   // Keep the characteristic stride at distance with three shared draw calls.
   const jacket=new Parts(), head=new Parts(), stride=new Parts();
   jacket.loft(0xffffff,[[.023,.363,.278],[.44,.486,.295],[.53,.255,.219]],6,.4);
@@ -442,10 +596,10 @@ export function buildLife(scene){
   head.box(0x262334,0,.789,-.025,.247,.131,.235);
   stride.box(0x25384d,0,-.37,0,.144,.855,.158);
   stride.box(0xe0dacc,0,-.808,-.032,.151,.101,.238);
-  const distant=[jacket,head,stride].map(parts=>batch(parts.finish(),matte,people.length));
+  const distant=[jacket,head,stride].map((parts,i)=>batch(parts.finish(),matte,people.length*(i===2?2:1)));
   const tint=new THREE.Color();
   const shadowMat=new THREE.MeshBasicMaterial({transparent:true,opacity:.32,color:0x101528,depthWrite:false});
-  const shadows=batch(new THREE.CircleGeometry(1,12).rotateX(-PI/2),shadowMat,vehicles.length+people.length+1);
+  const shadows=batch(new THREE.CircleGeometry(1,12).rotateX(-PI/2),shadowMat,vehicles.length+people.length+2);
   const root=new THREE.Matrix4(), bone=new THREE.Matrix4();
   function matrix(target,x,y,z,ry,rx=0,w=1,h=w,l=w){
     transform.position.set(x,y,z); transform.rotation.set(rx,ry,0,'YXZ');
@@ -455,10 +609,10 @@ export function buildLife(scene){
   function shadow(p,y,w,d){
     shadows.setMatrixAt(shadows.count++,matrix(bone,p.x-.056,y+.024,p.z+.072,-p.heading,0,w,1,d));
   }
-  function update(dt,t,car,player) {
+  function update(dt,t,car,player,guest=null) {
     for(const b of batches)b.count=0;
     const viewer=player.driving?car:player;
-    trafficStep(vehicles,dt,car,player);
+    trafficStep(vehicles,dt,t,car,player,guest);
     for(const v of vehicles){
       if(hypot(v.x-viewer.x,v.z-viewer.z)>335)continue;
       matrix(root,v.x,0,v.z,-v.heading);
@@ -472,11 +626,17 @@ export function buildLife(scene){
       avatar.position.y=pavement(player);
       shadow(player,avatar.position.y,.36,.29);
     }
+    fan.userData.pose(dt,t,guest);
+    if(fan.visible){
+      fan.position.y=pavement(guest);
+      shadow(guest,fan.position.y,.335,.274);
+    }
     for(const p of people){
       p.route.sample(p,p.s);
       const close=hypot(p.x-viewer.x,p.z-viewer.z);
       const gap=(people[p.next].s-p.s+p.route.length)%p.route.length;
-      const step=close<1.15 || hypot(p.x-car.x,p.z-car.z)<3 ? 0 : min(p.speed,max(0,gap-.96));
+      const nearFan=fan.visible && hypot(p.x-guest.x,p.z-guest.z)<1.03;
+      const step=close<1.15 || nearFan || hypot(p.x-car.x,p.z-car.z)<3 ? 0 : min(p.speed,max(0,gap-.96));
       p.s=(p.s+dt*step)%p.route.length;
       p.phase+=dt*step*4.27;
       if(close>116||close<.53) continue;
@@ -513,5 +673,6 @@ export function buildLife(scene){
       }
     }
   }
-  return {update,vehicles,avatar};
+  const reserveSpawn=pos=>reserve(vehicles,pos);
+  return {update,vehicles,avatar,reserveSpawn};
 }

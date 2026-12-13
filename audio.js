@@ -4,8 +4,9 @@ const hz = note => 440 * 2 ** ((note - 69) / 12);
 
 export function makeAudio() {
   let ctx, master, motion, effects, radio, left, right, noise, engine, voices, motorFilter;
-  let air, exhaust, tires, boostAir, sea, mode = 1, paused = false;
+  let air, exhaust, tires, boostAir, sea, city, stage, audience, mode = 1, paused = false;
   let last = -1, foot = 0, nextBeat = 0, step = 0;
+  let gear = 0, speedBefore = 0, turbo = false, shiftAt = -1, hitAt = -1;
   const played = new Map();
   const gain = (out, level = 1) => {
     const g = ctx.createGain();
@@ -41,8 +42,8 @@ export function makeAudio() {
     src.buffer = noise;
     return src;
   }
-  function texture(type, freq, q) {
-    const volume = gain(motion, 0), f = filter(volume, type, freq, q);
+  function texture(type, freq, q, bus = motion) {
+    const volume = gain(bus, 0), f = filter(volume, type, freq, q);
     const n = randomSource();
     n.loop = true;
     n.connect(f);
@@ -76,12 +77,18 @@ export function makeAudio() {
       o.start();
       return o.frequency;
     });
-    sea = texture('bandpass', 510, .7);
+    sea = texture('bandpass', 510, .7, pan(motion, .32));
+    city = texture('lowpass', 350, .8, pan(motion, -.38));
     air = texture('lowpass', 1300, .5);
     exhaust = texture('lowpass', 220, .8);
-    tires = texture('bandpass', 1450, 4);
+    tires = texture('bandpass', 1450, 8);
     boostAir = texture('bandpass', 1250, .65);
+    stage = gain(motion, 0);
+    audience = texture('bandpass', 850, 1.1, stage);
     last = -1;
+    gear = speedBefore = 0;
+    turbo = false;
+    shiftAt = hitAt = -1;
     played.clear();
     nextBeat = ctx.currentTime;
     mix();
@@ -132,11 +139,23 @@ export function makeAudio() {
     o.start(t);
     o.stop(t + duration);
   }
-  function burst(out, t, freq, q, duration, level) {
+  function burst(out, t, freq, q, duration, level, attack = .003) {
     const n = randomSource();
-    n.connect(filter(envelope(out, t, duration, level, .003), 'bandpass', freq, q));
+    n.connect(filter(envelope(out, t, duration, level, attack), 'bandpass', freq, q));
     n.start(t, Math.random());
     n.stop(t + duration);
+  }
+  function cheer(out, t, amount) {
+    // Stagger the vocal formants and claps so each swell has a distinct onset.
+    burst(out, t, 720, 1.2, 1.92, .39 * amount, .27);
+    burst(out, t + .11, 1910, 1.5, 1.66, .18 * amount, .34);
+    for (let i = 0; i < 3; i++) {
+      const start = t + .18 * i + .04 * Math.random();
+      const f = 380 + 175 * Math.random();
+      tone(out, start, 'triangle', f, .83, .026 * amount, f * 1.53, .25);
+      burst(out, start + .12, 1750, .72, .148, .17 * amount);
+      burst(out, start + .39, 2140, .85, .115, .13 * amount);
+    }
   }
   function play(name) {
     if (!ctx || !mode) return;
@@ -161,11 +180,24 @@ export function makeAudio() {
           tone(effects, t, 'sine', f * 2, .36, .04, f * 1.97, .037);
         }
         break;
-      case 'crash':
-        burst(effects, t, 320, .65, .48, .84);
-        burst(effects, t, 3400, 1, .31, .24);
-        tone(effects, t, 'triangle', 152, .42, .29, 38);
+      case 'crowd': cheer(effects, t, .93); break;
+      case 'spill':
+        // Offset the splash from the collision that knocked the cup over.
+        burst(effects, t + .11, 1400, .76, .45, .21, .07);
+        for (const [delay, f] of [[.15, 665], [.23, 510], [.31, 375]]) {
+          tone(effects, t + delay, 'sine', f, .123, .094, f * 1.68, .01);
+        }
         break;
+      case 'crash': {
+        hitAt = t;
+        const power = .46 + .54 * Math.min(speedBefore / 28, 1);
+        burst(effects, t, 320, .65, .48, .8 * power);
+        burst(effects, t, 3400, 1, .31, .22 * power);
+        tone(effects, t, 'triangle', 152, .42, .29 * power, 38);
+        burst(effects, t + .067, 810, 2.6, .32, .34 * power);
+        tone(effects, t + .045, 'sine', 487, .25, .074 * power, 402);
+        break;
+      }
       case 'door':
         burst(effects, t, 2300, 1.3, .11, .22);
         burst(effects, t + .12, 510, .9, .23, .6);
@@ -223,7 +255,60 @@ export function makeAudio() {
     } else if (step < 128 && i % 4 === 2) {
       tone(radio, t, 'sine', hz(notes[1 + Math.floor(i / 4)] + 12), .6, .036);
     }
-    step = (step + 1) % 256;
+  }
+
+  // Use one clock for the venue and radio. With Bay FM on, only the crowd
+  // joins the track, leaving the radio's drums and bass unobstructed.
+  function concert(t) {
+    const beat = step % 16;
+    if (step % 64 === 8) cheer(stage, .04 + t, .61);
+    if (mode === 2) return;
+    if (beat === 0 || beat === 6 || beat === 8 || beat === 14) {
+      tone(stage, t, 'sine', 122, .38, .21, 46, .01);
+      const root = hz(chords[Math.floor(step / 16) % 8][0]);
+      tone(stage, t + .05, 'triangle', root * 2, .56, .072);
+    }
+    if (beat === 4 || beat === 12) {
+      burst(stage, t, 1250, 1, .34, .22);
+      burst(stage, t + .095, 970, .9, .39, .12);
+    }
+  }
+
+  function motor(t, state, v) {
+    const load = state.driving && state.gas;
+    const drift = state.driving && state.drift;
+    const boost = !!(state.driving && state.boost);
+    // Match the dashboard's 28 km/h intervals. A short torque cut and
+    // pressure release mark upshifts; coasting downshifts stay quieter.
+    const kmh = Math.round(v * 3.6);
+    const next = state.speed < 0 ? 1 : Math.min(6, 1 + Math.floor(kmh / 28));
+    if (load && gear && next === gear + 1 && t - shiftAt > .28 && t - hitAt > .4) {
+      shiftAt = t;
+      burst(motion, t, 770, .83, .19, .17);
+      tone(motion, t, 'sine', 108, .15, .093, 53);
+    }
+    if (boost && !turbo) {
+      burst(motion, t, 1260, .94, .49, .21, .09);
+      tone(motion, t, 'sine', 374, .52, .035, 977, .11);
+    }
+    gear = state.driving ? next : 0;
+    speedBefore = v;
+    turbo = boost;
+    const cut = t - hitAt < .16 ? .22 : t - shiftAt < .084 ? .52 : 1;
+    const revs = gear <= 1 ? 32 + v * 8.4
+      : 65 + gear * 4.1 + (v - (gear - 1) * 28 / 3.6) * 3.95;
+    const rpm = revs + (load ? 10 : 0) + (boost ? 6 : 0) + (drift ? 8 : 0);
+    smooth(voices[0], rpm + .6 * Math.sin(t * 9), .058);
+    smooth(voices[1], rpm * 1.013, .066);
+    smooth(motorFilter.frequency, (load ? 440 : 160) + rpm * (load ? 4.7 : 2.4));
+    smooth(engine.gain, state.driving ? cut * (load ? .079 : .035) : 0, .026);
+    smooth(air.volume, Math.min(.17, v * .0032));
+    smooth(exhaust.freq, 130 + v * 7);
+    smooth(exhaust.volume, state.driving ? cut * (load ? .21 : .07) : 0);
+    smooth(tires.freq, 930 + 13 * v + 120 * Math.sin(13 * t) + 55 * Math.sin(33 * t), .024);
+    smooth(tires.volume, drift ? Math.min(.43, .18 + v * .009) : 0, drift ? .028 : .077);
+    smooth(boostAir.freq, 440 + v * 32);
+    smooth(boostAir.volume, boost ? .22 : 0);
   }
 
   function update(state) {
@@ -236,30 +321,24 @@ export function makeAudio() {
     if (t < last + .022) return;
     const dt = Math.min(.1, t - last);
     last = t;
-    if (mode === 2) {
+    const crowd = Math.min(1, Math.max(0, state.crowd || 0));
+    smooth(stage.gain, crowd * .72, .19);
+    smooth(audience.volume, .105 + .034 * Math.sin(t * 1.75), .14);
+    if (mode === 2 || crowd > .005) {
       if (nextBeat < t) nextBeat = t + .01;
       while (nextBeat < t + .35) {
-        music(nextBeat + (step % 2 ? .012 : 0));
+        if (mode === 2) music(nextBeat + (step % 2 ? .012 : 0));
+        if (crowd > .005) concert(nextBeat);
+        step = (step + 1) % 256;
         nextBeat += tick;
       }
     }
     const speed = Math.abs(state.speed || 0);
-    const load = state.driving && state.gas;
-    const v = state.driving ? speed : 0;
-    const rpm = 34 + Math.min(v, 13) * 4.85 + Math.max(0, v - 13) * 1.25
-              - Math.min(4, Math.floor(v / 13)) * 8 + (load ? 11 : 0);
-    smooth(voices[0], rpm + .6 * Math.sin(t * 9), .085);
-    smooth(voices[1], rpm * 1.013, .093);
-    smooth(motorFilter.frequency, (load ? 600 : 240) + v * 10);
-    smooth(engine.gain, state.driving ? (load ? .072 : .035) : 0);
+    motor(t, state, state.driving ? speed : 0);
     smooth(sea.volume, (.08 + .026 * Math.sin(t * .89)) * (state.driving ? .33 : 1));
-    smooth(air.volume, Math.min(.17, v * .0032));
-    smooth(exhaust.freq, 130 + v * 7);
-    smooth(exhaust.volume, state.driving ? (load ? .21 : .07) : 0);
-    smooth(tires.freq, 1330 + 305 * Math.sin(8 * t));
-    smooth(tires.volume, state.drift ? Math.min(.25, v * .018) : 0);
-    smooth(boostAir.freq, 440 + v * 32);
-    smooth(boostAir.volume, state.driving && state.boost ? .22 : 0);
+    const traffic = Math.pow(.5 + .5 * Math.sin(.78 * t + Math.sin(.29 * t)), 4);
+    smooth(city.freq, 230 + 440 * traffic, .18);
+    smooth(city.volume, (.067 + .11 * traffic) * (state.driving ? .44 : 1), .18);
     if (!state.driving && speed > .2) {
       foot += dt * Math.min(3.9, speed * .67);
       if (foot >= 1) {

@@ -1,3 +1,4 @@
+import {trafficSignal} from './game.js'
 import * as THREE from 'three';
 
 // Units are metres. Geometry is batched by material rather than by street.
@@ -254,6 +255,8 @@ export function buildStreets(scene, solids) {
         const [px,,pz]=p.point(sign*(coastal?11.76:11.32),0,t);
         const clear=px>0 && (Math.abs(pz-120)<6 || Math.abs(pz+216)<6);
         if (clear) continue;
+        // Preserve the stadium entrance and keep the downstream tree seed stable.
+        if (coastal && px<0 && z===-120 && i===2) {random();random();continue;}
         if (coastal && (sign===1||i%2===0)) {
           palms.push([px,.07,pz,.88+random()*.36,random()*tau]);
         } else trees.push([px,.07,pz,.82+random()*.32,random()*tau]);
@@ -515,7 +518,8 @@ export function buildStreets(scene, solids) {
   gantry(-194,60,-PI/2,8,7);gantry(-312,180,-PI/2,6,7);
   gantry(-45,-60,PI/2,2,4);gantry(-48,-180,PI/2,9,4);
   signs.add('Direction signs',basic({map:texture(atlas,false)}));
-  const lights=new Batch(), green=new Batch(), poles=[];
+  const lights=new Batch(), poles=[];
+  const lamps=['red','amber','green'].map((name,i)=>({name,geo:new Batch(),color:[0xff304b,0xffbd34,0x36ffbb][i]}));
   lights.rod([10.53,0,0],[10.53,6.42,0],.124,.079,metal);
   lights.rod([10.53,6.12,0],[1.91,6.12,0],.084,.067,metal);
   lights.rod([10.53,5.04,0],[7.46,6.12,0],.062,.053,metal,4);
@@ -524,11 +528,11 @@ export function buildStreets(scene, solids) {
     lights.box(x,6.3,.264,1.42,.069,.44,0x334352,true);
     for (let i=-1;i<=1;i++){
       const cx=x+.41*i;
-      const col=i===1?0x36ffbb:i===-1?0x653744:0x554836;
+      const off=i===1?0x224444:i===-1?0x552438:0x51402d;
       for(let q=0;q<8;q++){
         const a=tau*q/8,b=tau*(q+1)/8;
-        green.tri([cx,5.98,.26],[cx+.169*cos(a),5.98+.169*sin(a),.26],
-          [cx+.169*cos(b),5.98+.169*sin(b),.26],col);
+        for(const lamp of lamps)lamp.geo.tri([cx,5.98,.26],[cx+.169*cos(a),5.98+.169*sin(a),.26],
+          [cx+.169*cos(b),5.98+.169*sin(b),.26],lamp===lamps[i+1]?lamp.color:off);
       }
     }
   }
@@ -537,7 +541,14 @@ export function buildStreets(scene, solids) {
     if(x<0 && x>-360)poles.push([x-10.9,0,z,1,PI/2],[x+10.9,0,z,1,-PI/2]);
   }
   lights.add('Signal posts',lit(),poles);
-  green.add('Traffic signals',basic(),poles);
+  for(const lamp of lamps){
+    lamp.geo.add('Traffic signals '+lamp.name,basic(),poles);
+    batches.at(-1).signal=lamp.name;
+  }
+  const phases=poles.map(([px,,pz,,angle])=>({
+    x:Math.round(px/120)*120,z:Math.round((pz-60)/120)*120+60,
+    axis:Math.abs(sin(angle))>.5?'x':'z'
+  }));
   // Reflective guardrails at the ends of the playable street grid.
   const guard=new Batch(),chevrons=new Batch(),barriers=[];
   guard.box(0,.53,0,18.7,.39,.2,0xcac2b4);
@@ -567,15 +578,16 @@ export function buildStreets(scene, solids) {
   // A single instanced mesh spans the entire district. Cull each instance
   // on view changes so mobile GPUs don't process foliage behind the player.
   const frustum=new THREE.Frustum(), projectionView=new THREE.Matrix4();
-  return function updateStreets(camera) {
+  return function updateStreets(camera,t=0) {
     camera.updateMatrixWorld();
     projectionView.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse);
     frustum.setFromProjectionMatrix(projectionView);
-    for(const {mesh,bounds,source,order} of batches) {
+    for(const p of phases)p.state=trafficSignal(p.x,p.z,t,p.axis);
+    for(const {mesh,bounds,source,order,signal} of batches) {
       let n=0,changed=false;
       const out=mesh.instanceMatrix.array;
       for(let i=0;i<bounds.length;i++) {
-        if(!frustum.intersectsSphere(bounds[i])) continue;
+        if((signal&&phases[i].state!==signal)||!frustum.intersectsSphere(bounds[i])) continue;
         if(order[n]!==i) {
           changed=true;
           for(let k=0;k<16;k++) out[n*16+k]=source[i*16+k];

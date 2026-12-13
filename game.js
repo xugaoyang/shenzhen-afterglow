@@ -34,22 +34,32 @@ export function district({x,z}){
 }
 const pt=(x,z,name,kind='gate')=>({x,z,name,kind})
 const start=(x,z,heading=0)=>({x,z,heading})
+export const taxiRoutes={
+ coast:[
+   pt(-240,60,'右转 · 沿海岸城东行'),pt(0,60,'左转 · 驶向春茧'),pt(-6,-120,'春茧东门落客','stop')
+ ],
+ live:[
+   pt(-240,-60,'右转 · 进入科技园'),pt(-120,-60,'左转 · 穿过科技园'),
+   pt(-120,-180,'右转 · 沿北门绕行'),pt(0,-180,'右转 · 驶向春茧'),
+   pt(-6,-120,'春茧东门落客','stop'),pt(-21,-120,'陪小夏走进东门','walk')
+ ]
+}
 export const jobs=[
- {title:'追逐落日', type:'竞速', time:45,reward:800, start:spawn,
-  brief:'沿滨海大道向北，依次穿过三道光门。直道上按住加速，冲过终点。',
-  points:[pt(3,60,'滨海大道'),pt(3,-108,'春茧体育场'),pt(3,-274,'深圳湾口岸')]},
- {title:'最后一杯冰美式',type:'配送',time:85,reward:1250,start:start(-3,-248,Math.PI),
-  brief:'把咖啡送去科技园。撞车会洒出咖啡，三次重撞就得重新出发。',
-  points:[pt(-3,-60,'前方右转'),pt(-120,-63,'左转进后海大道'),pt(-123,60,'右转进南山西街'),pt(-240,57,'右转向北'),pt(-237,-127,'科技园门口停车','stop')]},
+ {title:'追逐落日',type:'竞速',time:55,par:23,reward:800,start:spawn,
+  brief:'沿海出发，第二道门左转，下一路口右转。追赶自己的最佳车影。',
+  points:[pt(3,60,'沿海直行'),pt(0,-60,'左转 · 奔向科技园'),pt(-120,-60,'右转 · 冲向终点'),pt(-117,-180,'冲过终点')]},
+ {title:'最后一杯冰美式',type:'配送',time:85,par:48,reward:1250,start:start(-3,-248,Math.PI),
+  brief:'把冰美式送到科技园。高速急刹、猛打方向和撞车都会洒出咖啡。',
+  points:[pt(-3,-60,'右转 · 驶向后海'),pt(-120,-63,'左转 · 进入后海大道'),pt(-123,60,'右转 · 进入南山西街'),pt(-240,57,'右转 · 向北行驶'),pt(-237,-127,'科技园门口停车','stop')]},
  {title:'海风来信',type:'摄影',time:0,reward:1100,start:start(6,155),
-  brief:'在海边停好车，下车走到两个取景点。举起相机，对准地标拍照。',
+  brief:'沿海边步行寻找两个机位，手动对准春笋与跨海桥，拍下日落明信片。',
   points:[pt(26,120,'去海滨步道拍春笋','photo'),pt(27,-216,'去观景台拍跨海桥','photo')]},
- {title:'今晚的安可',type:'接送', time:100,reward:1600,start:start(-237,277),
-  brief:'在后海大道停车接乐迷，赶在开场前把人送到春茧东门，最后停稳。',
-  points:[pt(-237,206,'停车接上乐迷','stop'),pt(-237,60,'右转去海边'),pt(0,63,'左转进滨海大道'),pt(3,-120,'春茧东门停车','stop')]},
- {title:'鹏城环线',type:'挑战',time:130,reward:2600,start:start(3,265),
-  brief:'沿城市外环跑一圈。弯前松油，入弯时用手刹甩尾，漂移可以更快补充加速。',
-  points:[pt(3,-168,'沿海岸向北'),pt(2,-300,'前方左转'),pt(-240,-303,'穿越市民中心'),pt(-360,-302,'前方左转'),pt(-363,60,'南山西街'),pt(-362,300,'前方左转'),pt(-120,303,'沿海岸城向东'),pt(0,302,'前方左转'),pt(3,266,'冲过终点')]}
+ {title:'今晚的安可',type:'接送',time:100,par:43,reward:1600,start:start(-246,277),
+  brief:'停车接上乐迷小夏，选择沿海直达或绕行护送。平稳驾驶能提高乘客好感。',
+  points:[pt(-246,206,'路边停车接小夏','stop'),...taxiRoutes.coast]},
+ {title:'鹏城环线',type:'漂移',time:130,par:72,reward:2600,start:start(3,265),
+  brief:'绕城挑战最佳车影。手刹过弯累计漂移，达到 45 米冲击 S 级。',
+  points:[pt(3,-168,'沿海岸向北'),pt(2,-300,'左转 · 驶入北环'),pt(-240,-303,'穿越市民中心'),pt(-360,-302,'左转 · 进入西街'),pt(-363,60,'直行 · 穿过西街'),pt(-362,300,'左转 · 驶向海岸城'),pt(-120,303,'沿海岸城向东'),pt(0,302,'左转 · 最后冲刺'),pt(3,266,'冲过终点')]}
 ]
 jobs[2].points[0].aim={x:-52,y:46,z:0}
 jobs[2].points[1].aim={x:210,y:23,z:-345}
@@ -72,15 +82,25 @@ export function drive(c,control,dt,check){
  if(c.energy===0)c.exhausted=true
  if(c.energy>20)c.exhausted=false
  let speed=s
- if(brake)speed-=dt*(s>0?23:7)
- else if(gas)speed+=dt*(s<0?20:c.boost?20:11.8)
+ // Hold comfortably at zero before shifting into reverse.
+ const grip=c.kit===1, sport=c.kit===2
+ c.reverseHold=brake&&s<=.15?(c.reverseHold||0)+dt:0
+ if(brake){
+   if(s>0)speed=Math.max(0,s-dt*(grip?27:23))
+   else if(s<0||c.reverseHold>.38)speed-=dt*7
+ }else if(gas)speed+=dt*(s<0?20:c.boost?(sport?23:20):sport?14:11.8)
  const friction=(.008*abs*abs+(hand?10:gas||brake?.7:3.6)+(!ground?abs*1.15:0))*dt
  speed=Math.sign(speed)*Math.max(0,Math.abs(speed)-friction)
  c.steer+=(turn-c.steer)*(1-Math.exp(-dt*11))
- speed=clamp(speed,-10,c.boost?51:Math.max(38,abs-dt*6))
- let yaw=c.steer*Math.sign(speed)*Math.min(1,abs/5)*(1.84-(abs/60))*(hand?1.62:1)
+ speed=clamp(speed,-10,c.boost?(sport?55:51):Math.max(sport?42:38,abs-dt*6))
+ let yaw=c.steer*Math.sign(speed)*Math.min(1,abs/5)*(1.84-(abs/60))*(hand?1.62:grip?1.13:1)
  c.heading+=yaw*dt
- c.slip+=(-yaw*(c.drift?.25:.045)-c.slip)*(1-Math.exp(-dt*(hand?5:9)))
+ // Brief straight-line assist after releasing a turn on the orthogonal grid.
+ if(!turn&&!hand&&ground&&abs>3){
+   const offset=Math.round(c.heading/(Math.PI/2))*Math.PI/2-c.heading
+   if(Math.abs(offset)<.235)c.heading+=offset*(1-Math.exp(-dt*(grip?9:6)))
+ }
+ c.slip+=(-yaw*(c.drift?.25:grip?.024:.045)-c.slip)*(1-Math.exp(-dt*(hand?5:9)))
  const a=c.heading+c.slip
  const nx=c.x+Math.sin(a)*speed*dt,nz=c.z-Math.cos(a)*speed*dt
  // Moving collision samples at the nose, centre and tail keep tight turns possible.
@@ -97,4 +117,12 @@ export function drive(c,control,dt,check){
  }
  c.x=nx;c.z=nz;c.speed=speed
  return 0
+}
+
+// The through road and its side streets alternate, with a brief all-red clearance.
+export function trafficSignal(x,z,t,axis){
+ if(!X.includes(x)||x===-360||!Z.includes(z)||Math.abs(z)===300)return 'green'
+ const offset=4+(x/120)*2-(z-60)/120*2
+ const phase=((t+offset+(axis==='z'?0:11))%22+22)%22
+ return phase<8.6?'green':phase<10.2?'amber':'red'
 }

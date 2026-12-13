@@ -1,3 +1,6 @@
+import {buildConcert} from './concert.js'
+import {buildGhost} from './ghost.js'
+import {buildGuide} from './guide.js'
 import {skidMarks} from "./skid.js"
 import * as T from 'three'
 import {softwareRenderer} from './software.js'
@@ -34,7 +37,7 @@ function beacons(scene){
   return function update(p,goal,collected,t,framing){
     gate.visible=!!goal&&!framing
     if(goal){
-      const size=goal.kind==='photo'?2.8:goal.kind==='stop'?6:8
+      const size=['walk','photo'].includes(goal.kind)?3:goal.kind==='stop'?6.5:9.6
       gate.position.set(goal.x,onRoad(goal)?.043:.108,goal.z)
       gate.scale.set(size,2.2+Math.sin(t*3)*.35,size)
     }
@@ -56,7 +59,8 @@ export function makeWorld(canvas,model){
  buildCity(scene,solids)
  const body=makeCar()
  scene.add(body)
- const {update,vehicles}=buildLife(scene)
+ const {update,vehicles,reserveSpawn}=buildLife(scene)
+ const concert=buildConcert(scene),ghost=buildGhost(scene),guide=buildGuide(scene)
  const markers=beacons(scene)
  const stamp=skidMarks(scene)
  const architecture=solids.filter(o=>Math.max(o.w,o.d)>5&&Math.min(o.w,o.d)>1)
@@ -104,14 +108,24 @@ export function makeWorld(canvas,model){
    let tilt=drive?(first?-.078:-.139):first?-.045:-.126
    if(!first&&back>0&&back<(drive?5:3))tilt-=.085*((drive?5:3)-back)
    camera.rotation.set(framing?pitch:tilt+pitch,-angle,drive?-car.steer*speedNorm*.035:0,'YXZ')
+   // Let the passenger cross the shot, with the car and meeting point both in view.
+   const guest=model.guest
+   const sequence=guest&&['boarding','leaving'].includes(guest.phase)
+   if(sequence){
+     const side=guest.phase==='boarding'?1:-1
+     camera.position.set(car.x+3.3,2.05,car.z+side*5.65)
+     camera.lookAt((guest.x+car.x)/2,1,(guest.z+car.z)/2)
+     camera.fov=62;camera.updateProjectionMatrix()
+   }
    sky.position.copy(camera.position)
-   if(!paused)update(dt,t,car,player)
+   update(paused?0:dt,t,car,player,model.guest)
+   guide(sequence?{goal:null}:model,t);ghost(model,t);concert(model,t)
    if(!paused)stamp(car,onRoad(car))
    updateWater(t)
-   markers(player,goal,save.collected,t,framing)
-   updateStreets?.(camera)
+   markers(player,goal,save.collected,t,framing||sequence)
+   updateStreets?.(camera,t)
    if(gl)renderer.render(scene,camera)
    else renderer.render(scene,camera,t,Math.abs(player.speed)>1&&!paused)
  }
- return {render,resize,adjustQuality,solids,vehicles,screenspace,paint:body.userData.repaint}
+ return {render,reserveSpawn,resize,adjustQuality,solids,vehicles,screenspace,paint:body.userData.repaint}
 }
