@@ -1,0 +1,117 @@
+import {skidMarks} from "./skid.js"
+import * as T from 'three'
+import {softwareRenderer} from './software.js'
+import {buildStreets} from './streets.js'
+import {buildCity} from './city.js'
+import {makeCar} from './car.js'
+import {buildBay} from './bay.js'
+import {buildLife} from './life.js'
+import {buildSky} from './sky.js'
+import {clamp,dist,onRoad,tokens,hitsSolid} from './game.js'
+
+function beacons(scene){
+  const gate=new T.Group()
+  const gold=new T.MeshBasicMaterial({color:0xffe438,side:T.DoubleSide})
+  const ring=new T.Mesh(new T.RingGeometry(.94,1,80).rotateX(-Math.PI/2),gold)
+  const wall=new T.Mesh(new T.CylinderGeometry(1,1,1,60,1,true),new T.ShaderMaterial({
+    side:T.DoubleSide,transparent:true,depthWrite:false,
+    vertexShader:'varying float h; void main(){h=uv.y;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
+    fragmentShader:'varying float h;void main(){gl_FragColor=vec4(1.,.86,.19,.49*pow(1.-h,2.));}'
+  }))
+  wall.position.y=.5
+  gate.add(ring,wall)
+  scene.add(gate)
+  const discs=tokens.map(p=>{
+    const g=new T.Group()
+    const vinyl=new T.Mesh(new T.RingGeometry(.09,.58,48),new T.MeshBasicMaterial({color:0x151f39,side:T.DoubleSide}))
+    const edge=new T.Mesh(new T.TorusGeometry(.575,.047,6,40),new T.MeshBasicMaterial({color:0x56ffdf}))
+    const label=new T.Mesh(new T.RingGeometry(.07,.24,32),new T.MeshBasicMaterial({color:0xff5085,side:T.DoubleSide}))
+    label.position.z=.01
+    g.add(vinyl,edge,label)
+    g.position.set(p.x,1.22,p.z);scene.add(g)
+    return g
+  })
+  return function update(p,goal,collected,t,framing){
+    gate.visible=!!goal&&!framing
+    if(goal){
+      const size=goal.kind==='photo'?2.8:goal.kind==='stop'?6:8
+      gate.position.set(goal.x,onRoad(goal)?.043:.108,goal.z)
+      gate.scale.set(size,2.2+Math.sin(t*3)*.35,size)
+    }
+    discs.forEach((g,i)=>{
+      g.visible=!collected.includes(i)&&dist(tokens[i],p)<150
+      g.position.y=1.2+.15*Math.sin(t*2.5+i);g.rotation.y=t*1.9
+    })
+  }
+}
+
+export function makeWorld(canvas,model){
+ const {car,player,save}=model
+ const scene=new T.Scene(),solids=[],camera=new T.PerspectiveCamera(56,1,.09,2100)
+ const gl=canvas.getContext('webgl2',{antialias:true,powerPreference:'high-performance',alpha:false})
+ const renderer=gl?new T.WebGLRenderer({canvas,context:gl,antialias:true}):softwareRenderer(canvas)
+ const sky=buildSky(scene)
+ const updateWater=buildBay(scene,solids)
+ const updateStreets=buildStreets(scene,solids)
+ buildCity(scene,solids)
+ const body=makeCar()
+ scene.add(body)
+ const {update,vehicles}=buildLife(scene)
+ const markers=beacons(scene)
+ const stamp=skidMarks(scene)
+ const architecture=solids.filter(o=>Math.max(o.w,o.d)>5&&Math.min(o.w,o.d)>1)
+ let scale=1,ratio=1
+ function resize(){
+   ratio=innerWidth/innerHeight
+   camera.aspect=ratio
+   renderer.setPixelRatio(Math.min(devicePixelRatio,1.6,Math.sqrt(2100000/(innerWidth*innerHeight)))*scale)
+   renderer.setSize(innerWidth,innerHeight,false)
+   camera.updateProjectionMatrix()
+ }
+ resize()
+ window.addEventListener('resize',resize)
+ const adjustQuality=k=>{if(k!==scale){scale=k;resize()}}
+ const look=new T.Vector3()
+ const screenspace=(target,h)=>{
+   look.set(target.x,h,target.z).project(camera)
+   return {x:(1+look.x)*innerWidth/2,y:(1-look.y)*innerHeight/2,visible:look.z<1&&look.z>0}
+ }
+ function render(dt,t,paused){
+   const {angle,pitch,goal,framing}=model
+   const drive=player.driving,first=player.firstPerson
+   const s=Math.sin(angle),c=Math.cos(angle),a=player
+   const base=onRoad(a)?0:.08
+   const multiplier=clamp(1.05/ratio,1,1.68)
+   const speed=Math.abs(car.speed)
+   const speedNorm=drive?speed/48:0
+   body.position.set(car.x,onRoad(car)?0:.08,car.z)
+   body.rotation.y=-car.heading
+   body.userData.update(dt,car.speed,car.steer,model.braking,car.boost)
+   const zoom=drive&&!first?multiplier:1
+   let back=drive?(first?-.82:(7.25+speedNorm*.75)*zoom):first?0:4.1
+   const y=drive?(first?1.34:3.05+(zoom-1)*1.2):first?1.64:2.06
+   if(back>0){
+     for(let r=.7;r<back;r+=.32){
+       const x=a.x-r*s,z=a.z+r*c
+       if(hitsSolid(x,z,.18,architecture)){back=Math.max(.1,r-.3);break}
+     }
+   }
+   const off=drive&&first?-.33:0
+   camera.position.set(a.x-back*s+c*off,y+base+(drive?0:Math.sin(t*10)*player.speed*.005),a.z+back*c+s*off)
+   const fov=(framing?63:drive?(first?72:56)+speedNorm*5:66)+clamp(1-ratio,0,1)*12+(drive&&car.boost?5:0)
+   camera.fov+=(fov-camera.fov)*(dt?1-Math.exp(-dt*8):1)
+   camera.updateProjectionMatrix()
+   let tilt=drive?(first?-.078:-.139):first?-.045:-.126
+   if(!first&&back>0&&back<(drive?5:3))tilt-=.085*((drive?5:3)-back)
+   camera.rotation.set(framing?pitch:tilt+pitch,-angle,drive?-car.steer*speedNorm*.035:0,'YXZ')
+   sky.position.copy(camera.position)
+   if(!paused)update(dt,t,car,player)
+   if(!paused)stamp(car,onRoad(car))
+   updateWater(t)
+   markers(player,goal,save.collected,t,framing)
+   updateStreets?.(camera)
+   if(gl)renderer.render(scene,camera)
+   else renderer.render(scene,camera,t,Math.abs(player.speed)>1&&!paused)
+ }
+ return {render,resize,adjustQuality,solids,vehicles,screenspace,paint:body.userData.repaint}
+}

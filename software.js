@@ -1,0 +1,230 @@
+// Fallback for embedded browsers without WebGL 2. Uses the same camera,
+// geometry, textures, and articulated objects, with a software depth buffer.
+import * as T from 'three'
+import {prepareCityShader} from './city-cpu.js'
+import {paintCarFace} from './car-cpu.js'
+import {makeHorizon} from './horizon.js'
+
+const encode=new Uint8Array(4097)
+for(let i=0;i<=4096;i++){
+ const c=i/4096
+ encode[i]=Math.round(255*(c<=.0031308?12.92*c:1.055*c**(1/2.4)-.055))
+}
+const rgb=c=>encode[Math.min(4096,Math.max(0,(4096*c)|0))]
+const textures=new WeakMap()
+function texture(image){
+ if(!image?.getContext)return null
+ if(!textures.has(image)){
+   const data=image.getContext('2d').getImageData(0,0,image.width,image.height)
+   textures.set(image,data)
+ }
+ return textures.get(image)
+}
+
+export function softwareRenderer(canvas){
+ const ctx=canvas.getContext('2d',{alpha:false})
+ const horizon=makeHorizon()
+ const near=.105
+ let w=0,h=0,fx,im,depth,pixels,ox,oy
+ let tex,opacity,add,foggy,lit,city,mat,vr,vg,vb,normals
+ const blocks=new WeakMap()
+ const sphere=new T.Sphere(),frustum=new T.Frustum()
+ const m=new T.Matrix4(),local=new T.Matrix4(),mv=new T.Matrix4(),pv=new T.Matrix4()
+ const v1=new T.Vector3(),v2=new T.Vector3(),v3=new T.Vector3(),norm=new T.Vector3()
+ const sun=new T.Vector3(.47,.145,-.88).normalize()
+ const eye=new T.Vector3()
+ let buf=new Float64Array(0),flags=new Uint8Array(0)
+ // X,Y,positive depth, U,V in camera space; X,Y,1/depth, U/depth,V/depth on screen.
+ const stride=10
+ function project(i){
+   const iz=1/buf[i+2]
+   buf[i+5]=ox+buf[i]*iz
+   buf[i+6]=oy+buf[i+1]*iz
+   buf[i+7]=iz
+   buf[i+8]=buf[i+3]*iz
+   buf[i+9]=buf[i+4]*iz
+ }
+ function triangle(a,b,c,color){
+   if(buf[a+6]>buf[b+6]){const k=a;a=b;b=k}
+   if(buf[b+6]>buf[c+6]){const k=b;b=c;c=k}
+   if(buf[a+6]>buf[b+6]){const k=a;a=b;b=k}
+   const ax=buf[a+5],ay=buf[a+6],az=buf[a+7]
+   const bx=buf[b+5],by=buf[b+6],cx=buf[c+5],cy=buf[c+6]
+   const y0=Math.max(0,Math.ceil(ay)),y1=Math.min(h,Math.ceil(cy))
+   if(y0>=y1)return
+   const acx=cx-ax,acy=cy-ay,abx=bx-ax,aby=by-ay
+   const area=abx*acy-aby*acx
+   if(Math.abs(area)<.018)return
+   const du=buf[b+8]-buf[a+8],dv=buf[b+9]-buf[a+9],dz=buf[b+7]-az
+   const eu=buf[c+8]-buf[a+8],ev=buf[c+9]-buf[a+9],ez=buf[c+7]-az
+   const zu=(dz*acy-ez*aby)/area,zv=(ez*abx-dz*acx)/area
+   const uu=(du*acy-eu*aby)/area,uv=(eu*abx-du*acx)/area
+   const vu=(dv*acy-ev*aby)/area,vv=(ev*abx-dv*acx)/area
+   const au=buf[a+8],av=buf[a+9]
+   const xAC=acx/acy,xAB=aby?abx/aby:0,xBC=cy>by?(cx-bx)/(cy-by):0
+   const r=color>>16&255,g=color>>8&255,b0=color&255
+   const tw=tex?.width||1,th=tex?.height||1,map=tex?.data
+   const fog=foggy?1-Math.exp(-Math.pow(.0048/(az+buf[b+7]+buf[c+7]),2)):0
+   const inv=1-fog
+   const red=r*inv,green=g*inv,blue=b0*inv
+   for(let y=y0;y<y1;y++){
+     const sy=y-ay,l=ax+xAC*sy,right=y<by?ax+sy*xAB:bx+(y-by)*xBC
+     const x0=Math.max(0,Math.ceil(Math.min(l,right))),x1=Math.min(w,Math.ceil(Math.max(l,right)))
+     if(x0>=x1)continue
+     let z=az+(x0-ax)*zu+sy*zv
+     let u=au+(x0-ax)*uu+sy*uv
+     let v=av+(x0-ax)*vu+sy*vv
+     for(let p=y*w+x0,end=y*w+x1;p<end;p++,u+=uu,v+=vu,z+=zu){
+       if(depth[p]>z)continue
+       let blend=opacity,rr=red,gg=green,bb=blue
+       if(map){
+         const tu=u/z,tv=-v/z
+         const offset=4*(((tu-Math.floor(tu))*tw|0)+tw*((tv-Math.floor(tv))*th|0))
+         rr*=map[offset]/255;gg*=map[offset+1]/255;bb*=map[offset+2]/255
+         blend*=map[offset+3]/255
+       }
+       rr+=255*fog;gg+=194*fog;bb+=160*fog
+       const k=p*4
+       if(blend>=.999&&!add){
+         depth[p]=z
+         pixels[k]=rr;pixels[k+1]=gg;pixels[k+2]=bb
+       }else{
+         const base=add?1:1-blend
+         pixels[k]=base*pixels[k]+blend*rr
+         pixels[k+1]=base*pixels[k+1]+blend*gg
+         pixels[k+2]=base*pixels[k+2]+blend*bb
+       }
+     }
+   }
+ }
+ const clipped=new Int32Array(5)
+ function clip(a,b,c,color,extra){
+   let count=0,prev=c
+   for(let j=0;j<3;j++){
+     const curr=j===0?a:j===1?b:c
+     const z=buf[curr+2],old=buf[prev+2]
+     if((old<near)!==(z<near)){
+       const f=(near-old)/(z-old)
+       for(let k=0;k<5;k++)buf[extra+k]=buf[prev+k]+(buf[curr+k]-buf[prev+k])*f
+       project(extra)
+       clipped[count++]=extra;extra+=stride
+     }
+     if(z>=near)clipped[count++]=curr
+     prev=curr
+   }
+   if(count>=3)triangle(clipped[0],clipped[1],clipped[2],color)
+   if(count===4)triangle(clipped[0],clipped[2],clipped[3],color)
+ }
+ function shade(a,b,c,pos,colors,size){
+   if(city)return city(a)
+   let r=vr,g=vg,blue=vb
+   if(colors){
+     const off=a*size
+     r*=colors[off];g*=colors[off+1];blue*=colors[off+2]
+   }
+   if(lit){
+     v1.fromArray(pos,3*a);v2.fromArray(pos,3*b).sub(v1);v3.fromArray(pos,3*c).sub(v1)
+     if(mat.shininess===90&&normals){
+       norm.fromArray(normals,3*a).add(v2.fromArray(normals,3*b)).add(v3.fromArray(normals,3*c)).transformDirection(m)
+     }else norm.crossVectors(v2,v3).transformDirection(m)
+     v1.applyMatrix4(m).sub(eye).normalize().negate()
+     if(norm.dot(v1)<0)norm.negate()
+     if(mat.shininess===90){
+       const result=paintCarFace(mat,r,g,blue,norm.x,norm.y,norm.z,v1.x,v1.y,v1.z)
+       if(result!==-1)return result
+     }
+     const direct=Math.max(0,norm.dot(sun))
+     r*=.41+norm.y*.17+direct*.685
+     g*=.405+norm.y*.17+direct*.51
+     blue*=.44+norm.y*.13+direct*.31
+   }
+   return (rgb(r)<<16)|(rgb(g)<<8)|rgb(blue)
+ }
+ function draw(mesh,camera){
+   if(mesh.renderOrder===1000||mesh.name==='Shenzhen Bay • water')return
+   const geo=mesh.geometry,attrs=geo.attributes
+   mat=mesh.material
+   if(!geo.boundingSphere)geo.computeBoundingSphere()
+   if(attrs.kind&&mat.uniforms?.panes&&!blocks.has(mesh))blocks.set(mesh,prepareCityShader(mesh))
+   city=blocks.get(mesh)
+   const pos=attrs.position.array,index=geo.index?.array
+   const len=attrs.position.count,uv=city?.uv||attrs.uv?.array
+   normals=attrs.normal?.array
+   const colors=mat.vertexColors?attrs.color?.array:null
+   const size=attrs.color?.itemSize||3
+   const count=Math.min(index?.length??len,geo.drawRange.count)
+   if(!count)return
+   if(buf.length<(len+2)*stride){
+     buf=new Float64Array((len+2)*stride)
+     flags=new Uint8Array(len)
+   }
+   tex=texture(city?.texture||mat.map?.image)
+   add=mat.blending===T.AdditiveBlending
+   opacity=mat.isShaderMaterial&&!city ? .19 : Math.min(mat.opacity,1)
+   foggy=mat.fog!==false||!!city
+   lit=mat.isMeshLambertMaterial||mat.isMeshPhongMaterial
+   const instance=mesh.instanceColor?.array,n=mesh.isInstancedMesh?mesh.count:1
+   for(let j=0;j<n;j++){
+     if(mesh.isInstancedMesh){
+       mesh.getMatrixAt(j,local);m.multiplyMatrices(mesh.matrixWorld,local)
+     }else m.copy(mesh.matrixWorld)
+     sphere.copy(geo.boundingSphere).applyMatrix4(m)
+     if(!frustum.intersectsSphere(sphere))continue
+     mv.multiplyMatrices(camera.matrixWorldInverse,m)
+     const e=mv.elements
+     vr=(mat.color?.r??1)*(instance?instance[j*3]:1)
+     vg=(mat.color?.g??.76)*(instance?instance[j*3+1]:1)
+     vb=(mat.color?.b??.017)*(instance?instance[j*3+2]:1)
+     for(let i=0,k=0;i<len;i++,k+=stride){
+       const ix=pos[i*3],iy=pos[i*3+1],iz=pos[i*3+2]
+       const x=(e[0]*ix+e[4]*iy+e[8]*iz+e[12])*fx
+       const y=-(e[1]*ix+e[5]*iy+e[9]*iz+e[13])*fx
+       const z=-(e[2]*ix+e[6]*iy+e[10]*iz+e[14])
+       flags[i]=(z<near?16:0)|(x< -w*.5*z?1:0)|(x>w*.5*z?2:0)|(y< -h*.5*z?4:0)|(y>h*.5*z?8:0)
+       buf[k]=x;buf[k+1]=y;buf[k+2]=z
+       buf[k+3]=uv?uv[i*2]:0;buf[k+4]=uv?uv[i*2+1]:0
+       if(z>=near)project(k)
+     }
+     for(let i=0;i<count;i+=3){
+       const a=index?index[i]:i,b=index?index[i+1]:i+1,c=index?index[i+2]:i+2
+       if(flags[a]&flags[b]&flags[c])continue
+       const A=a*stride,B=b*stride,C=c*stride
+       if((flags[a]|flags[b]|flags[c])&16){
+         clip(A,B,C,shade(a,b,c,pos,colors,size),len*stride)
+         continue
+       }
+       const ay=buf[A+6],by=buf[B+6],cy=buf[C+6]
+       if(Math.ceil(ay)===Math.ceil(by)&&Math.ceil(by)===Math.ceil(cy))continue
+       const ax=buf[A+5],bx=buf[B+5],cx=buf[C+5]
+       if(Math.ceil(ax)===Math.ceil(bx)&&Math.ceil(bx)===Math.ceil(cx))continue
+       if(mat.side===T.FrontSide&&(bx-ax)*(cy-ay)>(cx-ax)*(by-ay))continue
+       triangle(A,B,C,shade(a,b,c,pos,colors,size))
+     }
+   }
+ }
+ const trans=[]
+ function render(scene,camera,t,moving){
+   const scale=Math.min(1.25,Math.sqrt((moving?338000:1036800)/(innerWidth*innerHeight)))
+   const width=Math.round(innerWidth*scale),height=Math.round(innerHeight*scale)
+   if(w!==width||h!==height){
+     w=canvas.width=width;h=canvas.height=height
+     ox=(w-1)*.5;oy=(h-1)*.5;im=ctx.createImageData(w,h)
+     depth=new Float32Array(w*h);pixels=im.data
+   }
+   depth.fill(0)
+   scene.updateMatrixWorld();camera.updateMatrixWorld()
+   eye.copy(camera.position)
+   fx=h*camera.projectionMatrix.elements[5]*.5
+   frustum.setFromProjectionMatrix(pv.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse))
+   horizon(ctx,camera,t,im)
+   trans.length=0
+   scene.traverseVisible(obj=>{
+     if(!obj.isMesh)return
+     if(obj.material.transparent)trans.push(obj)
+     else draw(obj,camera)
+   })
+   for(const obj of trans)draw(obj,camera)
+   ctx.putImageData(im,0,0)
+ }
+ return {render,setPixelRatio(){},setSize(){}}
+}
