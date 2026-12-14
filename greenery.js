@@ -2,7 +2,7 @@
 // in the software renderer, with no image downloads or per-leaf draw calls.
 import * as THREE from 'three'
 
-const {cos,sin,PI,sqrt}=Math, tau=2*PI
+const {cos,sin,PI,sqrt,min}=Math, tau=2*PI
 function seeded(s){
   return ()=>((s=Math.imul(s,1664525)+1013904223>>>0)/4294967296)
 }
@@ -138,6 +138,70 @@ function barkMap(makeCanvas,texture){
   return texture(c)
 }
 
+// Ocean gusts travel across the lawn in the same direction as the rain.
+// Both render paths use the same envelope, even at low frame rates.
+export function windStrength(mode,t){
+  const pulse=.5+.5*sin(t*1.14+.8*sin(.43*t))
+  return (mode==='rain'?1.95:mode==='night'?.85:1.13)*(.74+.78*pulse*pulse)
+}
+
+// Reuse one folded bract shape per hedge. The bounding volume is seeded at
+// its full range of motion before the street batches are compacted.
+function windblown(Batch,hedges,software){
+  const flowers=new Batch(),count=software?7:13
+  const mat=new THREE.MeshBasicMaterial({side:THREE.DoubleSide})
+  for(let i=0;i<count;i++){
+    const p=[.3,.1,-3.7],q=[4.6,.12,4.6],r=[2,2.3,0]
+    flowers.tri(p,q,r,i%2?0xff6997:0xff3965)
+    flowers.tri(r,q,p,i%2?0xff9db8:0xd22765)
+  }
+  const petals=flowers.add('Drifting bougainvillea',mat,hedges,27)
+  const pos=petals.geometry.attributes.position.setUsage(THREE.DynamicDrawUsage)
+  return (t,gust,color)=>{
+    mat.color.copy(color)
+    for(let i=0;i<count;i++){
+      const f=(t*(.29+.038*sin(i*7))+.618*i)%1
+      const phase=2*PI*f+i*8.3
+      const r=.049*min(1,f*12,(1-f)*8)*(1+.23*cos(i*9))
+      const flight=min(1,f*1.28),arc=4*flight*(1-flight)
+      const x=.46+f*2.94+arc*(gust*.36+.17*sin(phase))
+      const z=2.99*cos(i*8.3)+f*1.04+.23*sin(phase*2)
+      const y=.04+(1-flight)*(.96+.13*sin(i*2))+arc*(.56+.19*sin(phase*3)+.069*gust)
+      const spin=phase*3,dx=cos(spin)*r,dz=sin(spin)*r,tilt=arc*sin(phase*4),dy=r*tilt
+      const span=.56*sqrt(Math.max(0,1-tilt*tilt))
+      const a=i*6
+      pos.setXYZ(a,x-dx,y,z-dz);pos.setXYZ(a+1,x+dx,y,z+dz)
+      pos.setXYZ(a+2,x-dz*span,y+.24*r+dy,z+dx*span)
+      pos.copyAt(a+3,pos,a);pos.copyAt(a+4,pos,a+1)
+      pos.setXYZ(a+5,x+dz*span,y+.24*r-dy,z-dx*span)
+    }
+    pos.needsUpdate=true
+  }
+}
+
+// The software renderer bypasses onBeforeCompile. Animate only upper vertices
+// of nearby cards, once per source buffer, irrespective of instance count.
+function softBreeze(groups){
+  const blades=[]
+  for(const mesh of groups){
+    const {position,uv}=mesh.geometry.attributes
+    for(let i=0;i<position.count;i++){
+      const y=uv.getY(i),u=uv.getX(i)
+      const flex=y<.346?u*u:y>.96||(y>.64&&y<.67)?1:0
+      if(flex<.03)continue
+      const x=position.getX(i),z=position.getZ(i)
+      blades.push({mesh,i,x,z,flex:flex*(y<.346?.145:.043),phase:x*.83+z*.72})
+    }
+  }
+  return (t,gust)=>{
+    for(const {mesh,i,x,z,flex,phase} of blades){
+      if(!mesh.count)continue
+      const sway=flex*gust*(.42+.67*sin(t*2+phase)+.24*sin(t*3.7-phase))
+      mesh.geometry.attributes.position.setX(i,x+sway).setZ(i,z+sway*.48)
+    }
+  }
+}
+
 export function buildGreenery({atlasSun,Batch,makeCanvas,texture,trees,palms,hedges,planters,verges,software}){
   const rand=seeded(198012)
   const tints=new Map()
@@ -158,21 +222,23 @@ export function buildGreenery({atlasSun,Batch,makeCanvas,texture,trees,palms,hed
     shader.vertexShader='uniform float gardenTime; uniform float gardenGust;\n'+shader.vertexShader.replace('#include <begin_vertex>',`
       #include <begin_vertex>
       vec3 tree = instanceMatrix[3].xyz;
-      float breeze = gardenTime*1.9 + dot(tree.xz,vec2(0.13,0.29));
-      float ripple = dot(position.xz,vec2(0.86,0.72));
+      vec2 windDir = vec2(.91,.41);
+      vec2 localWind = vec2(dot(instanceMatrix[0].xz,windDir),dot(instanceMatrix[2].xz,windDir));
+      float breeze = gardenTime*1.9 - dot(tree.xz,vec2(0.13,0.29));
+      float ripple = dot((mat3(instanceMatrix)*position).xz,vec2(0.86,0.72));
       float variation = sin(dot(tree.xz,vec2(3.1,2.4)));
       vColor.rgb *= vec3(.94+.15*variation,.96+.05*variation,1.-.15*variation);
-      float blade = uv.y < .346 ? uv.x : fract((uv.y-.344)*3.);
-      float amount = gardenGust*blade*(.013+.006*min(8.,position.y));
+      float blade = uv.y < .346 ? uv.x*uv.x : smoothstep(.05,.91,fract((uv.y-.344)*3.));
+      float amount = gardenGust*blade*(.035+.012*min(8.,position.y));
       float shoot = step(0.34,uv.y)*step(uv.y,.66)*step(.66,uv.x);
       amount *= 1. + shoot*.66;
       if (uv.y<.346) {
         // Vary palm tip rise and twist without moving the woody leaf bases.
         transformed.y += uv.x*uv.x*(.39*variation+.2*sin(4.*ripple+variation));
       }
-      transformed.x += amount*(sin(breeze+ripple)+.36*sin(2.7*breeze+position.z));
-      transformed.z += amount*.5*cos(1.3*breeze+ripple);
-      transformed.y += amount*.4*cos(1.7*breeze+ripple);
+      float push=.44+.72*sin(breeze-ripple)+.28*sin(2.7*breeze-ripple);
+      transformed.xz += amount*push*localWind;
+      transformed.y += amount*(.29*cos(1.7*breeze+ripple)-.28*push*push);
     `)
   }
   const wood=new THREE.MeshLambertMaterial({map:barkMap(makeCanvas,texture)})
@@ -317,7 +383,7 @@ export function buildGreenery({atlasSun,Batch,makeCanvas,texture,trees,palms,hed
     const height=.18+rand()*.42*(1.18-r)
     sprig(pasture,5,x,.012,z,.24+rand()*.35,height,rand()*tau,.35,.52+rand()*.45)
   }
-  pasture.add('Foreshore grass',leaves,turf,24)
+  const grass=pasture.add('Foreshore grass',leaves,turf,24)
   // Interleave upright blades, low grass and taller patches near the curb.
   // Share the cutout atlas and keep the finer silhouettes close to the path.
   const clumps=new Batch(),fringeGrass=new Batch()
@@ -347,7 +413,7 @@ export function buildGreenery({atlasSun,Batch,makeCanvas,texture,trees,palms,hed
     const h=.20+rand()*.21*(1.18-r)
     sprig(fringeGrass,5,x,-.01,z,.21+rand()*.15,h,rand()*tau,.47,.63+rand()*.45,.44)
   }
-  fringeGrass.add('Bay lawn tufts',leaves,verges,software?11:16)
+  const tufts=fringeGrass.add('Bay lawn tufts',leaves,verges,software?11:16)
   // Small, uneven clusters of yellow groundcover around palm roots.
   const flowers=new Batch()
   function fleabane(batch,x,z,height){
@@ -376,21 +442,27 @@ export function buildGreenery({atlasSun,Batch,makeCanvas,texture,trees,palms,hed
     shader.vertexShader='uniform float gardenTime; uniform float gardenGust;\n'+shader.vertexShader.replace('#include <begin_vertex>',`
       #include <begin_vertex>
       vec3 world = (instanceMatrix*vec4(position,1.)).xyz;
-      float breeze = gardenTime*2.3+dot(world.xz,vec2(1.13,.71));
-      transformed.x += max(0.,position.y)*.135*gardenGust*sin(breeze);
+      float breeze = gardenTime*2.3-dot(world.xz,vec2(.86,.72));
+      vec2 localWind = vec2(dot(instanceMatrix[0].xz,vec2(.91,.41)),dot(instanceMatrix[2].xz,vec2(.91,.41)));
+      transformed.xz += localWind*max(0.,position.y)*.135*gardenGust*(.4+.68*sin(breeze));
     `)
   }
   clumps.add('Lawn fringe',green,verges,software?10:14)
   atlasSun?.receive(green,.82,.0016)
   atlasSun?.receive(leaves,.62,.0029)
   atlasSun?.receive(wood,.68,.0023)
+  const flutter=windblown(Batch,hedges,software)
+  const bend=software?softBreeze([featherShadow,bushShadow,grass,tufts]):null
   let previousMode
   return function updateGarden(mode,t){
     wind.value=t
-    if(mode===previousMode)return
-    previousMode=mode
-    gust.value=mode==='rain'?1.87:1
-    leaves.color.setHex(mode==='rain'?0x34485d:mode==='night'?0x3c5476:mode==='day'?0xffffff:0xe2c2ae)
-    green.color.copy(leaves.color)
+    gust.value=windStrength(mode,t)
+    if(mode!==previousMode){
+      previousMode=mode
+      leaves.color.setHex(mode==='rain'?0x34485d:mode==='night'?0x3c5476:mode==='day'?0xffffff:0xe2c2ae)
+      green.color.copy(leaves.color)
+    }
+    flutter(t,gust.value,leaves.color)
+    bend?.(t,gust.value)
   }
 }

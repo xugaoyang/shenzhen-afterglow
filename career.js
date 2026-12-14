@@ -11,7 +11,7 @@ export const kits=[
 export function loadCareer(old={}){
  const save={credits:0,records:{},paint:0,collected:[],sound:1,kit:0,grades:{},traces:{},...old}
  if(save.season!==2){
-   save.legacyPaints=paints.flatMap((p,i)=>save.credits>=p[2]?[i]:[])
+   save.legacyPaints=paints.slice(0,6).flatMap((p,i)=>save.credits>=p[2]?[i]:[])
    save.previousRecords=save.records
    save.records={};save.grades={};save.season=2
  }
@@ -21,6 +21,9 @@ export const completed=save=>Object.keys(save.grades).length
 export const stars=save=>Object.values(save.grades).filter(n=>n>=2).length
 export const kitReady=(save,i)=>i===0||i===1&&completed(save)>=1||i===2&&stars(save)>=2
 export function paintLock(save,i){
+ if(i===6)return save.wingLights?.length>=2?'':'展翅 2 种天气'
+ if(i===7)return save.wingLights?.length>=4?'':'展翅 4 种天气'
+ if(i===8)return Math.max(save.paceBest||0,save.paceRush||0)>=85?'':'跟跑 85 分'
  if(save.legacyPaints?.includes(i))return ''
  const goals=[]
  if(save.credits<paints[i][2])goals.push('¥'+paints[i][2])

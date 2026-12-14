@@ -2,6 +2,7 @@
 // during a temporary drive. Neither the garage nor the save file changes.
 import {overlaps,clamp,dist,delta} from './game.js'
 import {streetTaxi} from './traffic.js'
+import {depart} from './departure.js'
 export {streetTaxi}
 
 const {cos,sin,hypot,PI,min,max}=Math
@@ -45,8 +46,9 @@ function returnToRoute(v,vehicles,player,home){
   v.target=v.cruise
 }
 
-export function createTakeover({car,player,vehicles,scenery=()=>false,notify=()=>{},play=()=>{},react=()=>{}}){
-  let current=null,home=null,boarding=null,driver=null,after=0
+export function createTakeover({car,player,vehicles,people=[],visible=()=>true,scenery=()=>false,notify=()=>{},play=()=>{},react=()=>{}}){
+  let current=null,home=null,boarding=null,driver=null
+  const drivers=[],walks=new Map()
 
   function clear(v,p,r=.32){
     return !scenery(p.x,p.z,r)&&!overlaps(p.x,p.z,r,car)&&
@@ -81,7 +83,6 @@ export function createTakeover({car,player,vehicles,scenery=()=>false,notify=()=
     v.boarding=true;v.speed=0
     const {x,z,heading,firstPerson}=player
     boarding={v,origin:{x,z,heading,firstPerson},t:0}
-    if(current)delete current.onFoot
     driver=null
     player.speed=0
     player.firstPerson=false
@@ -102,14 +103,16 @@ export function createTakeover({car,player,vehicles,scenery=()=>false,notify=()=
     if(!boarding)return
     Object.assign(player,boarding.origin)
     finishPose()
-    driver=null
+    if(driver)drivers.splice(drivers.indexOf(driver),1)
+    driver=current?.onFoot??null
   }
 
   function reset(){
     cancel()
     driver=null
+    for(const {vehicle} of walks.values())delete vehicle.onFoot
+    walks.clear();drivers.length=0
     if(!current)return
-    delete current.onFoot
     returnToRoute(current,vehicles,player,home)
     Object.assign(car,home,still)
     delete car.tempStyle
@@ -128,7 +131,7 @@ export function createTakeover({car,player,vehicles,scenery=()=>false,notify=()=
       vehicle:style==='suv'?2:style==='taxi'?1:0,kit:0,energy:100,exhausted:false})
     finishPose()
     Object.assign(player,{x,z,heading,driving:true})
-    after=0
+    walks.set(driver,{vehicle:v,step:depart(driver,v,player,clear,people,visible)})
     play('door')
     notify('临时驾驶 · 召回自车时归还',2.3)
   }
@@ -145,6 +148,7 @@ export function createTakeover({car,player,vehicles,scenery=()=>false,notify=()=
     if(prev<.20&&t>=.20)play('door')
     if(prev<.35&&t>=.35){
       driver={width:1,height:1,style:0,phase:0,side:1,engaged:true}
+      drivers.push(driver)
       play('horn')
       react(v.x,v.z)
     }
@@ -180,27 +184,20 @@ export function createTakeover({car,player,vehicles,scenery=()=>false,notify=()=
   function step(dt){
     if(!(dt>0))return
     if(current)Object.assign(current,{x:car.x,z:car.z,heading:car.heading,speed:car.speed})
-    if(boarding){boardingStep(dt);return}
-    if(!driver)return
-    after+=dt
-    if(after>5||dist(driver,player)>38){delete current.onFoot;driver=null;return}
-    driver.heading=Math.atan2(player.x-driver.x,driver.z-player.z)
-    driver.stride=0
-    driver.progress=after%1
-    if(after>(current.style==='taxi'?1.45:.55)){
-      const next=local(driver,0,dt*2.45)
-      if(clear(null,next,.34)){
-        Object.assign(driver,next)
-        driver.heading+=PI
-        driver.action='flee';driver.stride=2.45;driver.phase+=dt*10.46
-      }else driver.action='protest'
+    for(const [p,walk] of walks){
+      if(walk.step(dt))continue
+      if(walk.vehicle.onFoot===p)delete walk.vehicle.onFoot
+      if(driver===p)driver=null
+      walks.delete(p);drivers.splice(drivers.indexOf(p),1)
     }
+    if(boarding)boardingStep(dt)
   }
 
   return {start,step,cancel,reset,
     get target(){return select()},
     get busy(){return !!boarding},
     get driver(){return driver},
+    get drivers(){return drivers},
     get vehicle(){return current},
     get subject(){return boarding?.v??null},
     get progress(){return boarding?.t??0},

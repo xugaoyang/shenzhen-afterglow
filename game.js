@@ -64,7 +64,7 @@ export const jobs=[
 jobs[2].points[0].aim={x:-52,y:46,z:0}
 jobs[2].points[1].aim={x:148,y:42,z:-370.6}
 export const tokens=[pt(6,103,'湾区唱片'),pt(-70,-183,'春茧唱片'),pt(-243,-246,'市民唱片'),pt(-357,115,'西街唱片'),pt(-119,243,'后海唱片'),pt(26,8,'公园唱片')]
-export const paints=[['日落橙',0xff5425,0],['湾区蓝',0x1ca9de,800],['樱花粉',0xff7396,1900],['松石绿',0x15dfad,3150],['曜石黑',0x202338,4800],['流金',0xffbd19,7000]]
+export const paints=[['日落橙',0xff5425,0],['湾区蓝',0x1ca9de,800],['樱花粉',0xff7396,1900],['松石绿',0x15dfad,3150],['曜石黑',0x202338,4800],['流金',0xffbd19,7000],['海盐白',0xe8f8ff,0],['晚霞紫',0x9755ea,0],['柠檬黄',0xcaff39,0]]
 export function hitsSolid(x,z,r,solids){
  if(x< -371+r||x>33-r||z< -311+r||z>311-r)return true
  return solids.some(s=>Math.abs(x-s.x)<s.w/2+r&&Math.abs(z-s.z)<s.d/2+r)

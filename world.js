@@ -2,7 +2,7 @@ import {frameStreet} from './streetCamera.js'
 import {buildStreetCars} from './streetCars.js'
 import {promenade,viewStop} from './promenade.js'
 import {createSunAtlas} from './sunAtlas.js'
-import {frameResident} from './dialogueCamera.js'
+import {frameResident,frameFarewell} from './dialogueCamera.js'
 import {vehicleShade} from './waterfront.js'
 import {buildConcert} from './concert.js'
 import {buildGhost} from './ghost.js'
@@ -82,9 +82,9 @@ export function makeWorld(canvas,model){
    sample?.repaint(paintColor)
    return space
  }
- function paint(color){
+ function paint(color,vehicle=save.vehicle){
    paintColor=color
-   body.userData.select(save.vehicle)
+   body.userData.select(vehicle)
    body.userData.repaint(color)
    const sample=interiors.get('garage')?.showCar?.userData
    sample?.select(save.vehicle)
@@ -193,9 +193,7 @@ export function makeWorld(canvas,model){
    const thanks=guest?.phase==='thanks'
    const sequence=guest&&['boarding','leaving','thanks'].includes(guest.phase)
    if(thanks){
-     camera.position.set(guest.x+3.06-.4*guest.progress,1.54,guest.z+1.18)
-     camera.lookAt(guest.x,1.23,guest.z)
-     camera.fov=ratio<1?69:40;camera.updateProjectionMatrix()
+     frameFarewell(camera,guest,ratio)
    }else if(sequence){
      const side=guest.phase==='boarding'?1:-1
      camera.position.set(car.x+3.3,2.05,car.z+side*5.65)
@@ -231,6 +229,7 @@ export function makeWorld(canvas,model){
    sunAtlas?.bake()
    updateDistrict(lookFrom?{...model,player:lookFrom,postcard:true}:model,t)
    updateCity?.(camera,t)
+   scene.userData.pacer=model.pacer
    scene.userData.street=model.street
    streetCars(car,player,model.street,paused?0:dt,camera,model.braking)
    present(paused?0:dt,t,car,lookFrom||thanks||model.outing?{...player,firstPerson:true}:player,model.guest,camera)

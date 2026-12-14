@@ -39,6 +39,7 @@ export const waterFragment=`
   uniform float clock;
   uniform float bayPeriod;
   uniform vec3 sun;
+  uniform vec4 ferry;
   uniform sampler2D waves;
 
   float band(float x,float radius,float edge){
@@ -171,6 +172,27 @@ export const waterFragment=`
                  +regatta(r,vec2(142.,262.),.94);
       reflected=mix(reflected,vec3(.95,.786,.566),min(.6,cloth*.52));
     }
+    // Project the moving hull and cabin onto ripples in their actual bearing.
+    // The contact shadow stays at the waterline even when a crest rolls over.
+    vec2 toBoat=ferry.xy-p;
+    if(dot(toBoat,toBoat)<19600.) {
+      vec2 across=vec2(-ferry.w,ferry.z);
+      float dx=dot(toBoat,ferry.zw),dz=dot(toBoat,across);
+      float contact=band(dx,6.4,2.1)*band(dz,1.52,1.5);
+      float u=max(0.,dot(toBoat,r.xz));
+      vec2 projected=r.xz*u-toBoat;
+      float height=u*r.y+.048*crest;
+      float side=abs(dot(projected,across));
+      float panel=dot(projected,ferry.zw);
+      float cabin=smoothstep(1.3,1.7,height);
+      float silhouette=band(side,mix(1.75,1.28,cabin),.36+u*.009)*
+        band(panel+.78*cabin,mix(7.,3.2,cabin),.46+u*.016)*
+        smoothstep(-.42,.24,height)*(1.-smoothstep(3.,3.64,height));
+      vec3 paint=mix(vec3(.023,.327,.386),vec3(.067,.153,.206),cabin);
+      paint+=vec3(.66,.6,.49)*(band(height-1.16,.28,.23)+band(height-3.16,.13,.28));
+      reflected=mix(reflected,paint*(dark?.51:1.),silhouette*.71);
+      reflected*=1.-.68*contact;
+    }
     float shade=.96+crest*.15+clamp(dot(slope,look)*2.3,-.32,.32);
     float body=smoothstep(.5,2.6,shore)*shoal;
     vec3 through=day?vec3(.098,.49,.476):sunset?vec3(.139,.354,.365):vec3(.04,.155,.225);
@@ -224,7 +246,11 @@ export const waterFragment=`
       float cells=smoothstep(-.26,.42,lace+.14*crest);
       float aeration=(1.-smoothstep(.62,4.8,toe))*smoothstep(.03,.65,lace+.2*chop.x);
       float broken=backwash*cells*(1.-smoothstep(1.8,7.5,toe))*(.25+.75*wind);
-      float foam=clamp(contact*.72+broken*.55+aeration*.35,0.,.87);
+      // Let detached pockets of foam fan out into the following trough.
+      float pocket=toe+.48*chop.z+.17*ripple.z-.32*swell.z-.32*sin(p.y*1.35+t*1.3);
+      float vein=band(pocket-1.76-.42*returnFlow,.09,.33)*smoothstep(-.28,.27,lace);
+      float foam=clamp(contact*.72+broken*.55+aeration*.35+
+        vein*(.18+.4*wind)*(rain?1.34:1.),0.,.87);
       rgb*=.51+.49*smoothstep(-.3,1.48,line);
       vec3 white=day?vec3(.81,.94,.95):sunset?vec3(.96,.82,.72):vec3(.39,.51,.66);
       rgb=mix(rgb,white,foam);

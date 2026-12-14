@@ -175,3 +175,25 @@ test('Traffic does not rewind an interrupted walk or teleport the actor on relea
   }
   assert.ok(!npc.resumeOffset)
 })
+
+test('A spectator films the ongoing encounter then lowers the phone before leaving',()=>{
+  const phone={x:4,z:0,style:1,heading:0}
+  const watch={x:6,z:0,style:0,heading:0}
+  const {duel,foe}=scene(1,[phone,watch])
+  duel.start(foe)
+  duel.step(.12)
+  assert.equal(phone.action,'phone')
+  assert.ok(phone.recovery>0&&phone.recovery<1)
+  duel.step(5)
+  assert.equal(phone.recovery,0)
+  duel.leave()
+  assert.ok(!duel.active&&!foe.engaged)
+  duel.step(.28)
+  assert.equal(phone.action,'phone')
+  assert.ok(phone.recovery>.4&&phone.recovery<.7)
+  assert.ok(watch.recovery<phone.recovery)
+  duel.step(.26)
+  assert.ok(!phone.engaged&&!phone.action&&watch.engaged)
+  duel.step(.2)
+  assert.ok(!watch.engaged&&!watch.action)
+})

@@ -1,7 +1,7 @@
 // Short, non-persistent street encounters. All timings use the game clock.
 // Positions, headings, poses and walk phases live on the same actors that the
 // renderer already displays. Street routes pause while an actor participates.
-import {clamp,dist} from './game.js'
+import {clamp,dist,delta} from './game.js'
 
 const {abs,sin,cos,atan2,hypot,max,min,ceil}=Math
 const impactAt=.55, downTime=1.35, riseTime=.8
@@ -19,11 +19,11 @@ function pose(a,action,duration=1){
 // the small displacement continuously, rather than snapping back to the path.
 function hold(p){
   const home={x:p.x-(p.resumeOffset?.x||0),z:p.z-(p.resumeOffset?.z||0)}
-  p.engaged=true;p.waiting=false;p.stride=0;p.watch=0
+  p.engaged=true;p.waiting=false;p.stride=0;p.watch=0;p.recovery=0
   return home
 }
 function release(p,home){
-  p.engaged=false;p.action='';p.progress=0;p.stride=0
+  p.engaged=false;p.action='';p.progress=0;p.stride=0;p.recovery=0
   p.resumeOffset={x:p.x-home.x,z:p.z-home.z}
 }
 
@@ -72,8 +72,9 @@ export function createDuel({player,people=[],blocked=()=>false,play=()=>{},notif
       if(witnesses.size>=3)break
       // The origin of a vehicle event is inside the moving vehicle's hull.
       if(hero&&!clearLine(p,centre)&&dist(p,centre)>6)continue
-      const kind=p.style===2?'flee':p.style===1?'phone':p.style===3?'protest':'watch'
-      witnesses.set(p,{centre,home:hold(p),kind,age:0,duration:3.1+witnesses.size*.65})
+      const kind=p.style===2||p.runner?'flee':p.style===1?'phone':p.style===3?'protest':'watch'
+      const linger=hero&&(kind==='watch'||kind==='phone')
+      witnesses.set(p,{centre,home:hold(p),kind,age:0,linger,duration:3.1+witnesses.size*.65})
     }
   }
   function crowd(dt){
@@ -83,16 +84,25 @@ export function createDuel({player,people=[],blocked=()=>false,play=()=>{},notif
     }
     for(const [p,w] of witnesses){
       w.age+=dt
-      if(w.age>=w.duration){
+      if(w.linger&&rival){
+        w.centre.x=(player.x+rival.body.x)/2;w.centre.z=(player.z+rival.body.z)/2
+        if(dist(p,w.centre)<12)w.duration=max(w.duration,w.age+.65)
+      }
+      const left=w.duration-w.age
+      if(left<=0){
         release(p,w.home);cooldown(p,.6);witnesses.delete(p)
         continue
       }
       const source=hero&&dist(player,p)<1.6?player:rival&&dist(rival.body,p)<1.6?rival.body:w.centre
-      const leave=(w.kind==='flee'&&w.age<1.4)||dist(source,p)<1.6
-      p.heading=face(p,source)+(leave?Math.PI:0)
-      p.action=leave?'flee':w.kind==='flee'?'watch':w.kind
+      const flee=(w.kind==='flee'&&w.age<1.4)||dist(source,p)<1.6
+      const desired=face(p,source)+(flee?Math.PI:0)
+      // Follow the action without instant turns. A startled runner always
+      // steps away from the source, even midway through turning around.
+      p.heading=Number.isFinite(p.heading)?p.heading+clamp(delta(desired,p.heading),-8*dt,8*dt):desired
       p.progress=w.age%1;p.side=1
-      move(p,p.heading,leave?2.55*dt:0,dt)
+      p.recovery=clamp(max(1-w.age/.28,1-left/.5),0,1)
+      move(p,desired,flee?2.55*dt:0,dt)
+      p.action=flee&&p.stride>.3?'flee':w.kind==='flee'?'watch':w.kind
     }
   }
 
@@ -119,17 +129,27 @@ export function createDuel({player,people=[],blocked=()=>false,play=()=>{},notif
     return true
   }
   function finish(){
+    // Let witnesses lower their arms and put phones away at slightly
+    // different times. Scene changes use cancel() for immediate cleanup.
+    let wait=.5
+    for(const w of witnesses.values()){
+      w.duration=min(w.duration,w.age+wait)
+      wait+=.13
+    }
     release(rival.body,home);cooldown(rival.body,2.5)
     player.action='';player.progress=0;player.speed=0
     hero=rival=home=null
   }
-  function cancel(){
+  function leave(){
     if(hero)finish()
+    result=''
+  }
+  function cancel(){
+    leave()
     for(const [p,w] of witnesses)release(p,w.home)
     witnesses.clear()
     for(const p of cooling)p.duelCooldown=0
     cooling.clear()
-    result=''
   }
   function end(reason){
     result=reason
@@ -265,7 +285,7 @@ export function createDuel({player,people=[],blocked=()=>false,play=()=>{},notif
     tickPose(hero,rival,dt)
     if(!result)tickPose(rival,hero,dt)
   }
-  return {start,step,cancel,react,
+  return {start,step,cancel,leave,react,
     get active(){return !!hero},
     get foe(){return rival?.body||null},
     get hp(){return hero?.hp??100},

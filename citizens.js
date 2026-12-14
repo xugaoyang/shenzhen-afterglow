@@ -25,7 +25,17 @@ const sidewalk=[
  [0xffc299,0x542e29,0xffbf36,0x654252,0xf19a46],
  [0xffccab,0x311d2b,0xb3546d,0x384863,0xdfae7a]
 ]
+// Secondary silhouettes and palettes stay the same across all distances.
+const other=[
+ null,
+ [0xefaa7e,0x322437,0x3d619b,0x454761,0xffac56],
+ [0xedad7c,0x544748,0xf0bb78,0x38465d,0xa85e41],
+ [0xe8a479,0x382036,0xd85757,0x392f4c,0x82e1ce],
+ [0xffbf9d,0x4c2f28,0x61997c,0x38394d,0x82f4a9]
+]
+const race=[0xd9936b,0x191924,0xdafa32,0x103e54,0xff7e3e]
 export const coats=sidewalk.map(p=>p?.[2])
+export const alternateCoats=other.map(p=>p?.[2])
 
 // Shared ring vertices preserve curved silhouettes with smooth interpolated
 // normals. Bake occlusion at collars, cuffs, soles and overlap seams.
@@ -91,17 +101,20 @@ export class Part{
     g.setAttribute('position',new T.Float32BufferAttribute(this.pos,3))
     g.setAttribute('color',new T.Float32BufferAttribute(this.rgb,3))
     g.setIndex(this.idx);g.computeVertexNormals()
+    if(this.features)g.userData.features=this.features
     return g
   }
 }
 
 export function portrait(h,style,palette,street){
-  const [skin,hair,coat]=palette,female=style>=3,cap=style<=1&&!street,mature=style===2
+  const alt=palette===other[style]
+  const [skin,hair,coat]=palette,female=style>=3,cap=style<=1&&(!street||alt),mature=style===2
   const neat=h.near,n=neat?32:14
+  const features=neat?(h.features={eyes:[],brows:[]}):null
   const lip=female?0xc35a60:0xb56857,line=0x713b3a
   // One continuous cheek, nose, socket and jaw surface. Interpolate the
   // same section for the lashes and brow so the eyes sit within the face.
-  const jaw=female?.93:mature?1.06:1
+  const jaw=(female?.93:mature?1.06:1)*(alt?style%2?1.048:.946:1)
   const profile=[
     [1,8,10,-52],[5,21,28,-45],[12,36*jaw,41,-39],[21,49*jaw,53,-30],
     [36,63*jaw,67,-19],[47,69*jaw,74,-13],[61,73*jaw,81,-7],
@@ -117,7 +130,7 @@ export function portrait(h,style,palette,street){
     return 14*hill(x,y-108,11,26)+(female?15:18)*hill(x,y-94,11,9)
       +6.5*hill(u-12,y-88,6,5)-2.1*hill(u-8,y-83,4,4)
       +3.1*hill(u-36,y-143,26,8)-3.3*hill(u-33,y-125,22,12)
-      +5.8*hill(u-46,y-102,25,19)+4*hill(x,y-62,23,10)
+      +6.5*hill(u-46,y-102,25,19)+4*hill(x,y-62,23,10)
       +5*hill(x,y-26,27,13)-2.2*hill(x,y-46,17,6)
   }
   h.surface(neat?46:18,ring.length,(i,a)=>{
@@ -144,7 +157,7 @@ export function portrait(h,style,palette,street){
       h.oval(0xcc795c,s*.098,.107,-.002,.007,.016,.009)
       h.cord(0xf0ac86,.0024,[[s*.1,.111,-.01,.2],[s*.098,.121,-.009],[s*.092,.122,-.01],[s*.088,.116,-.014,.3]])
     }
-    const lid=[],base=[],fold=[]
+    const lid=[],base=[],fold=[],start=h.pos.length
     const cols=neat?19:9,rows=neat?7:3
     const center=s*(mature?35:34),spread=female?19:18
     // Tapered, slightly tilted eye with a shaded upper lid. The iris is
@@ -178,15 +191,18 @@ export function portrait(h,style,palette,street){
     if(neat){
       h.cord(0xbb785a,.0011,base,4)
       h.cord(0xb7785c,.0012,fold,4)
+      features.eyes.push([start,h.pos.length,center*.001,spread*.001])
       const pad=point(7*s,86,2.9)
       h.oval(0xa35848,...pad.slice(0,3),.0034,.0017,.0025,0,0,0,6)
     }
+    const archStart=h.pos.length
     const brow=mature?0x554340:hair
     const arc=(female?1.5:0)+(s>0?1.1:-.33)
     h.cord(brow,mature?.0046:female?.0027:.00375,
       [[15,143,.37],[25,145,1.07],[39,147,.91],[49,146,.66],[60,142,.06]].map(([x,y,r])=>point(x*s,y+arc,neat?1.6:2.2,r)),neat?6:3)
+    if(neat)features.brows.push([archStart,h.pos.length])
   }
-  const upper=[],lower=[],crease=[]
+  const lips=h.pos.length,upper=[],lower=[],crease=[]
   const count=neat?12:6
   for(let i=0;i<=count;i++){
     const k=i/count*2-1,x=k*(mature?23:25),t=1-k*k
@@ -198,7 +214,8 @@ export function portrait(h,style,palette,street){
   if(neat)h.cord(lip,.0024,upper)
   h.cord(female?0xd77972:0xda8e70,female?.0037:.0031,lower,neat?6:3)
   h.cord(line,neat?.0016:.0024,crease,neat?6:3)
-  if(mature&&neat){
+  if(neat)features.lips=[lips,h.pos.length]
+  if(mature&&neat&&!alt){
     h.loft(0x695854,[[.006,.018,.018,-.067],[.013,.055,.04,-.067],[.027,.066,.028,-.077],[.038,.044,.016,-.085],[.041,.02,.013,-.085]],14)
     for(const s of [-1,1]){
       h.cord(0x62504c,.005,[[s*.003,.078,-.096,.54],[s*.019,.075,-.094],[s*.031,.067,-.088,.16]])
@@ -222,7 +239,7 @@ export function portrait(h,style,palette,street){
   }
   h.loft(hair,[[.109,.182,.18,.008,.56],[.132,.196,.216,.009],[.184,.199,.222,.008],[.219,.184,.211,.007],[.252,.139,.168,.012],[.273,.003,.008,.018]],n,.91,wave)
   if(cap){
-    const dye=style?0x18364e:0x11253c
+    const dye=palette===race?0x14435a:alt?0xf5ede5:style?0x18364e:0x11253c
     h.loft(dye,[[.166,.203,.237,.008,.59],[.175,.21,.243,.009,.85],[.205,.207,.241,.008],[.243,.183,.214,.008],[.273,.122,.142,.008],[.284,.016,.022,.011]],n,.94,(p,a,i)=>p[1]+=(1-i/5)*.016*cos(a))
     if(neat&&style===0){
       h.oval(0x08182a,0,.178,.124,.055,.029,.008)
@@ -236,7 +253,7 @@ export function portrait(h,style,palette,street){
       for(const s of [-1,1]){
         h.cord(0x43546a,.0014,[[s*.068,.185,-.087],[s*.065,.22,-.09],[s*.05,.258,-.071],[0,.284,.011]])
         h.cord(white,.0045,[[s*.007-.009,.211,-.116],[s*.007+.003,.225,-.11],[s*.007+.007,.228,-.109,.4]])
-        if(style===1){
+        if(style===1&&!alt){
           h.oval(white,s*.102,.107,-.006,.008,.011,.011)
           h.oval(white,s*.103,.097,-.009,.004,.015,.004)
         }
@@ -279,7 +296,7 @@ export function portrait(h,style,palette,street){
         h.cord(sheen,.0021,[[s*.082,.172,-.055,.04],[s*.088,.146,-.052],[s*.084,.124,-.051,.03]],4)
       }
     }
-    if(style===4){
+    if(style===4&&!alt||style===3&&alt){
       // Blunt bob, cut just above the collar.
       h.oval(hair,0,.079,.056,.108,.129,.084)
       for(const s of [-1,1]){
@@ -287,7 +304,11 @@ export function portrait(h,style,palette,street){
         if(neat)h.cord(sheen,.007,[[s*.068,.219,-.036],[s*.092,.147,-.064],[s*.093,.066,-.066],[s*.078,.008,-.039,.03]])
       }
     }
-    if(style===3||style===5){
+    if(style===4&&alt){
+      h.oval(hair,0,.245,.092,.072,.079,.067)
+      h.oval(0xffbf74,0,.224,.111,.059,.014,.072)
+    }
+    if(style===3&&!alt||style===5){
       const tie=style===5?0xfb5695:0xf19639
       h.oval(hair,0,.227,.111,.065,.06,.058)
       h.oval(tie,0,.201,.145,.049,.015,.045)
@@ -330,6 +351,22 @@ function jersey(b,style,palette,street){
   b.loft(collar,[[.484,.193,.181,-.008],[.498,.176,.158,-.007],[.505,.144,.131,-.004],[.499,.123,.116,-.004]],n,1,(p,a)=>p[1]-=.023*max(cos(a),0))
   if(female)b.loft(pants,[[-.027,.225,.17,.008],[.022,.351,.245,.001],[.044,.35,.243],[.089,.302,.224],[hem+.009,.262,.211],[hem+.023,.24,.18]],n,.9)
   if(near){
+    // Raglan seams, a narrow reflective yoke and a race bib. Keep the pacer
+    // recognisable from behind as well as at the starting line.
+    if(palette===race){
+      for(const s of [-1,1]){
+        b.cord(navy,.018,[[s*.155,.038,0],[s*.164,.123,.006],[s*.163,.252,.003],[s*.184,.36,.022],[s*.217,.429,.022]])
+        b.cord(white,.005,[[s*.174,.414,.078],[s*.098,.394,.114],[0,.387,.133]])
+        b.cord(0x005361,.009,[[s*.14,.431,-.108],[s*.106,.464,-.088],[s*.083,.487,-.038]])
+      }
+      for(const side of [-1,1]){
+        const z=side*.132-.005
+        b.loft(navy,[[.168,.15,.009,z],[.172,.178,.019,z],[.301,.178,.019,z],[.306,.154,.009,z]],12,.34)
+        for(const x of [-.034,.034]){
+          b.cord(white,.009,[[x-.022*side,.277,z+.013*side],[x+.021*side,.277,z+.013*side],[x-.007*side,.197,z+.013*side]],6)
+        }
+      }
+    }
     if(style===0){
       // Vented running jacket, front runner and slanted pockets.
       b.cord(navy,.006,[[0,.04,-.129],[0,.109,-.13],[0,.218,-.125],[0,.351,-.154],[0,.404,-.147],[0,.478,-.089]])
@@ -355,7 +392,7 @@ function jersey(b,style,palette,street){
       b.loft(0xd79053,[[.154,.18,.042,.202],[.172,.225,.062,.193],[.251,.209,.064,.192],[.258,.174,.051,.186]],14,.62)
       b.oval(0xffcc76,0,.206,.226,.011,.014,.004)
     }
-    if(sport&&style===1){
+    if(sport&&style===1&&palette!==race){
       // Reflective arcs follow the seams of the running top.
       for(const s of [-1,1]){
         b.cord(0xffc69a,.006,[[s*.185,.432,-.087],[s*.141,.445,-.102],[s*.099,.46,-.112],[s*.077,.478,-.084]])
@@ -428,6 +465,13 @@ function trousers(leg,shin,style,palette,street){
   const sock=capri||little?white:casual?0xe1b382:pants
   shin.loft(sock,[[-.399,.084,.09],[cuff-.035,.103,.112,.003,.84],[cuff-.015,.102,.116],[cuff,.115,.124,.002],[cuff+.006,.092,.104]],n)
   if(near){
+    shin.oval(pants,0,-.006,-.003,.059,.06,.064,0,0,0,10)
+    if(!capri&&!little){
+      for(const s of [-1,1]){
+        leg.cord(0x202837,.0028,[[s*.084,-.053,.047],[s*.088,-.109,.01],[s*.07,-.251,.017],[s*.061,-.34,.012]])
+        leg.cord(0x202837,.0025,[[s*.065,-.093,-.068],[s*.079,-.124,-.047],[s*.085,-.165,.002]])
+      }
+    }
     if(capri||little)shin.loft(accent,[[cuff-.024,.107,.116],[cuff-.016,.107,.116]],n)
     else if(!casual)for(const y of [-.248,-.304])shin.loft(pants,[[y-.019,.1,.114,0,.78],[y,.107,.117,.003,1.07],[y+.016,.09,.099]],n,1,(p,a)=>p[1]+=.014*sin(2*a))
   }
@@ -454,6 +498,15 @@ function sleeves(upper,fore,style,palette,street,opposite=false){
   if(near&&style===0)for(const s of [-1,1]){
     upper.cord(0x0b706e,.007,[[s*.056,.008,-.032],[s*.069,-.038,-.029],[s*.068,-.117,-.03],[s*.064,-.182,-.026]])
     upper.cord(0x98e9d9,.0046,[[s*.06,-.005,-.035],[s*.068,-.03,-.035],[s*.067,-.076,-.036]])
+  }
+  if(near){
+    // Cap the inside of bent elbows so a wrist turn never opens a seam.
+    upper.oval(long||work?coat:skin,0,-.272,.004,long?.054:.047,.047,.051,0,0,0,10)
+    if(palette===race){
+      upper.loft(navy,[[-.14,.133,.141],[-.09,.138,.152]],n)
+      upper.loft(accent,[[-.13,.137,.15],[-.117,.138,.154]],n)
+      fore.loft(accent,[[-.224,.078,.089,-.005],[-.153,.091,.102,-.002]],n)
+    }
   }
   if(near&&style===1)upper.loft(white,[[-.138,.134,.14],[-.129,.14,.149]],n)
   fore.loft(skin,[[-.255,.055,.061,-.012],[-.211,.063,.069,-.004],...(long?[]:[[-.144,.076,.086],[-.088,.094,.108,.002],[-.044,.097,.111,.003],[.004,.092,.1,.004],[.024,.082,.091,.004]])],n)
@@ -530,9 +583,9 @@ function sleeves(upper,fore,style,palette,street,opposite=false){
   fore.grip=closed
 }
 
-export function figure(style,articulated=style===0||style===5,street=false){
-  const key=style+(articulated?10:0)+(street?20:0)
-  const palette=(street?sidewalk:styles)[style]
+export function figure(style,articulated=style===0||style===5,street=false,variation=0){
+  const key=style+(articulated?10:0)+(street?20:0)+variation*40
+  const palette=variation===2?race:(street?variation?other:sidewalk:styles)[style]
   if(kits.has(key))return kits.get(key)
   const [body,head,leg,calf,arm,fore]=Array.from({length:6},()=>new Part(articulated))
   portrait(head,style,palette,street);jersey(body,style,palette,street)
@@ -551,4 +604,55 @@ export function figure(style,articulated=style===0||style===5,street=false){
   }
   kits.set(key,local)
   return local
+}
+
+// The crowd swaps rigs as people pass the camera. Keep each moving face's
+// positions private, while sharing immutable normals, colours and indices.
+const facialState=new WeakMap()
+export function animatePortrait(mesh,t,{blink=0,gaze=0,smile=0,tension=0,seed=0}={}){
+  const source=mesh.geometry
+  const features=source.userData.features
+  if(!features)return
+  let state=facialState.get(mesh)
+  if(!state||state.geo!==source){
+    const geo=new T.BufferGeometry()
+    for(const key of ['normal','color'])geo.setAttribute(key,source.attributes[key])
+    geo.setIndex(source.index)
+    const pos=source.attributes.position.clone().setUsage(T.DynamicDrawUsage)
+    geo.setAttribute('position',pos)
+    geo.userData.features=features
+    mesh.geometry=geo
+    state={geo,pos,base:source.attributes.position.array}
+    facialState.set(mesh,state)
+  }
+  const {pos,base}=state,out=pos.array
+  const cycle=3.87+.7*sin(seed*5)
+  const q=((t+seed*3)%cycle+cycle)%cycle
+  const shut=max(blink,min(1,q/.069,max(0,(.207-q)/.111)))
+  // Keep a settled face completely static between glances and blinks.
+  gaze=Math.round(16*min(1,max(-1,gaze)))/16
+  if(state.shut===shut&&state.gaze===gaze&&state.smile===smile&&state.tension===tension)return
+  Object.assign(state,{shut,gaze,smile,tension})
+  const squeeze=min(1,shut+tension*.27+smile*.12)
+  for(const [start,end,center,r] of features.eyes){
+    for(let j=start;j<end;j+=3){
+      const u=(base[j]-center)/r
+      const shift=.0036*gaze*max(0,1-u*u)*(1-squeeze)
+      out[j]=base[j]+shift
+      out[j+1]=base[j+1]+(.123+.0016*u*Math.sign(center)+.0014*u*u-base[j+1])*.96*squeeze
+      out[j+2]=base[j+2]+shift*base[j]*10
+    }
+  }
+  for(const [start,end] of features.brows){
+    for(let j=start;j<end;j+=3){
+      out[j+1]=base[j+1]+tension*(.147*abs(base[j])-.007)+smile*.002-shut*.0012
+    }
+  }
+  const [start,end]=features.lips
+  for(let j=start;j<end;j+=3){
+    const k=base[j]/.025
+    out[j+1]=base[j+1]+k*k*(.0042*smile-.0046*tension)-.001*tension
+  }
+  const low=features.eyes[0][0]
+  pos.clearUpdateRanges();pos.addUpdateRange(low,end-low);pos.needsUpdate=true
 }

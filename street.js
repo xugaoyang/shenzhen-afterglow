@@ -53,7 +53,13 @@ export function streetSession({player,car,world,blocked,notify,play}){
  const {people,vehicles,scenery}=world
  const occupied=(x,z,r)=>blocked(x,z,r)||overlaps(x,z,r,car)
  const duel=createDuel({player,people,blocked:occupied,play,notify})
- const ride=createTakeover({player,car,vehicles,scenery,notify,play,react:(x,z)=>duel.react(x,z)})
+ // Project the torso with a generous margin before retiring a distant actor.
+ const visible=p=>{
+  if(!world.screenspace||typeof innerWidth==='undefined')return true
+  const q=world.screenspace(p,.93)
+  return q.visible&&q.x>-80&&q.x<innerWidth+80&&q.y>-100&&q.y<innerHeight+100
+ }
+ const ride=createTakeover({player,car,vehicles,people,visible,scenery,notify,play,react:(x,z)=>duel.react(x,z)})
  let locked=null,age=0,partner=null,intro=false,commands={}
  function stopWaiting(p){
   if(!p)return
@@ -112,7 +118,7 @@ export function streetSession({player,car,world,blocked,notify,play}){
  }
  function pulse(name){
   if(!duel.active||duel.ending)return
-  if(name==='leave'){duel.cancel();resetInput();notify('已脱离对峙 · 继续漫游',1.45)}
+  if(name==='leave'){duel.leave();resetInput();notify('已脱离对峙 · 继续漫游',1.45)}
   else commands[name]=true
  }
  function step(dt,controls){

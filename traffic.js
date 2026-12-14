@@ -1,6 +1,6 @@
 // Traffic runs on the simulation clock. Route coordinates and stride phases
 // remain valid even when a camera, the renderer or the whole street is absent.
-import {trafficSignal} from './game.js';
+import {trafficSignal,clamp,delta} from './game.js';
 
 const {PI, sin, cos, min, max, abs, hypot} = Math;
 
@@ -27,7 +27,27 @@ function circuit(left,right,top,bottom,r,reverse=false) {
       return;
     }
   }
-  return {sample,length};
+  // Project onto each straight. The corner arcs are short enough to
+  // approach via their ends. This avoids scanning kilometres of pavement.
+  function joins(p,candidates){
+    const along=[sz[0]-p.z,sx[1]-p.x,p.z-sz[2],p.x-sx[3]];
+    let s=0;
+    for(let i=0;i<4;i++){
+      const d=lengths[i%2],near=clamp(along[i],0,d);
+      const gap=i%2?abs(p.z-sz[i]):abs(p.x-sx[i]);
+      if(hypot(gap,near-along[i])<32){
+        for(const off of [0,2,-2,5,-5]){
+          const arc=s+clamp(near+off,0,d);
+          const item={s:reverse?length-arc:arc};
+          sample(item,item.s);
+          item.distance=hypot(item.x-p.x,item.z-p.z);
+          candidates.push(item);
+        }
+      }
+      s+=d+bend;
+    }
+  }
+  return {sample,length,joins};
 }
 
 function fleet() {
@@ -207,6 +227,32 @@ function trafficStep(vehicles,dt,t,car,player,guest,people){
   }
 }
 
+// Regular pedestrians and drivers leaving their vehicles use the same
+// pavements. Only the arc-length cursor belongs to an individual walker.
+const sidewalks=[];
+{
+  const stroll=(path,count,seed)=>sidewalks.push([path,count,seed]);
+  for(let j=0;j<5;j++) for(let i=0;i<3;i++){
+    const x=-360+i*120,z=-300+j*120;
+    stroll(circuit(x+13.21,x+106.79,z+13.21,z+106.79,1.05),i===2?8:4,i*23+j);
+  }
+  stroll(circuit(26.61,30.16,-293,294,1.62),35,12);
+  stroll(circuit(12.74,14.08,-287,291,.65,true),31,7);
+}
+
+// On handover, consider the nearest entry points first. Try a little
+// farther along the pavement when a parked vehicle blocks the direct path.
+export function joinSidewalk(p,accessible){
+  const options=[];
+  for(const [route] of sidewalks){
+    const start=options.length;
+    route.joins(p,options);
+    for(let i=start;i<options.length;i++)options[i].route=route;
+  }
+  options.sort((a,b)=>a.distance-b.distance);
+  return options.find(accessible)||null;
+}
+
 function crowd() {
   const people=[];
   function stroll(route,count,seed){
@@ -219,12 +265,7 @@ function crowd() {
         speed:seed===12&&i%5===0?3.15:1.17+.12*cos(a*2),phase:seed+i*.9});
     }
   }
-  for(let j=0;j<5;j++) for(let i=0;i<3;i++){
-    const x=-360+i*120,z=-300+j*120;
-    stroll(circuit(x+13.21,x+106.79,z+13.21,z+106.79,1.05),i===2?8:4,i*23+j);
-  }
-  stroll(circuit(26.61,30.16,-293,294,1.62),35,12);
-  stroll(circuit(12.74,14.08,-287,291,.65,true),31,7);
+  for(const [route,count,seed] of sidewalks)stroll(route,count,seed);
   return people;
 }
 
@@ -243,6 +284,7 @@ export function createTraffic(){
     const onFoot=guest&&guest.phase!=='riding';
     if(!player.driving)gait.player+=dt*min(17,abs(player.speed||0)*4.27);
     if(onFoot)gait.guest+=dt*min(17,abs(guest.speed||0)*4.27);
+    const tangent={};
     for(const p of people){
       if(p.engaged)continue;
       if(p.waiting){p.stride=0;p.heading=p.waitingHeading??p.heading;continue;}
@@ -251,13 +293,25 @@ export function createTraffic(){
       if(p.resumeOffset){
         const d=p.resumeOffset,r=hypot(d.x,d.z),travel=min(r,dt*1.8);
         if(r>1e-5){
-          p.heading=Math.atan2(-d.x,d.z);
+          const toRoute=Math.atan2(-d.x,d.z);
+          p.heading+=clamp(delta(toRoute,p.heading),-9*dt,9*dt);
           p.x-=d.x*travel/r;p.z-=d.z*travel/r;
           d.x*=1-travel/r;d.z*=1-travel/r;
           p.stride=travel/dt;p.phase+=travel*4.27;
         }
-        if(r<=travel+1e-5)p.resumeOffset=null;
+        if(r<=travel+1e-5){
+          p.resumeOffset=null;
+          p.route.sample(tangent,p.s);
+          p.reorient=tangent.heading;
+        }
         continue;
+      }
+      if(p.reorient!==undefined){
+        const turn=delta(p.reorient,p.heading);
+        p.heading+=clamp(turn,-7*dt,7*dt);
+        p.stride=0;
+        if(abs(turn)>7*dt)continue;
+        p.reorient=undefined;
       }
       const gap=(people[p.next].s-p.s+p.route.length)%p.route.length;
       const blocked=hypot(p.x-viewer.x,p.z-viewer.z)<1.15 ||

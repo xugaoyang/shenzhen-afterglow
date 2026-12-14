@@ -50,6 +50,13 @@ function fist(limb,on){
   limb.elbow.geometry=on&&limb.open.userData.grip||limb.open
 }
 
+// One grip point in the same local frame as the instanced canopy.
+export function holdCanopy({limbs,torso},rain){
+  const arm=limbs[1]
+  fist(arm,rain)
+  if(rain)aim(arm,.145-torso.position.x,1.074-torso.position.y,-.16,torso)
+}
+
 function signals(p,t){
   const a=p.action,u=p.progress||0,side=p.side<0?-1:1
   const wind=a==='punch'?arc(u,0,.295,.5):0
@@ -151,6 +158,13 @@ export function poseAction(rig,p,t,phase){
   if(combat.has(a))return combatPose(rig,p,t,phase)
   if(a==='enter'||a==='exit')return boarding(rig,p,u)
   const sway=sin(2*PI*(a==='protest'?t*.72:u))
+  // Copy the existing gait before posing. Returning to these quaternions
+  // leaves a bystander in the same stance as the walker on the next tick.
+  const release=ramp(0,1,p.recovery||0)
+  if(release){
+    rig.rest??=[torso,head,limbs[0].shoulder,limbs[0].elbow,limbs[1].shoulder,limbs[1].elbow].map(bone=>[bone,new Q()])
+    for(const [bone,base] of rig.rest)base.copy(bone.quaternion)
+  }
   if(a==='reach'){
     const weight=ramp(0,.75,u)
     torso.rotation.set(-.065-.36*weight,side*.12*weight,-side*.03)
@@ -161,7 +175,7 @@ export function poseAction(rig,p,t,phase){
     head.rotation.x=-.08
     aim(limbs[1],.095,.504+.011*sway,-.432,torso)
     aim(limbs[0],-.037,.46+.011*sway,-.426,torso)
-    recording(limbs[1],true)
+
   }else if(a==='watch'){
     head.rotation.set(-.064+.063*sway,.12*sway,side*.086)
     torso.rotation.x=-.117
@@ -174,6 +188,8 @@ export function poseAction(rig,p,t,phase){
     head.rotation.y=side*(.32+.53*max(0,sway))
     torso.rotation.x-=.08
   }
+  if(release)for(const [bone,base] of rig.rest)bone.quaternion.slerp(base,release)
+  if(a==='phone')recording(limbs[1],release<.91)
 }
 
 // Actors share a small pool across successive pedestrians. Restore every

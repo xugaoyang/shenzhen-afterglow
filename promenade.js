@@ -1,5 +1,6 @@
 import * as T from 'three'
 import {stops} from './coast.js'
+import {flight,gullLaunch} from './gull.js'
 
 // Bake each rigid part into one vertex-colour mesh, including the small brass
 // details. Only the bells, the swivel of the scope and the wings need joints.
@@ -85,60 +86,123 @@ function scope(root){
  const head=p.finish();head.position.y=1.63;head.rotation.z=.14
  return t=>head.rotation.y=.25+.08*sin(.7*t)
 }
+const ramp=(a,lo,hi)=>T.MathUtils.smoothstep(a,lo,hi)
+
+// The rail is a .099 × .084 m ellipse centred at y=1.062. Put the feet
+// on its crown and wrap the contact patch around the tube, not over it.
+function shadows(root){
+ const pts=[],tri=[]
+ for(let j=0;j<=10;j++){
+   const a=(j-5)*.19
+   for(const s of [-1,1])pts.push(.101*sin(a),1.062+.086*cos(a),.116*s*cos(a*1.43))
+   const k=j*2
+   if(k)tri.push(k-2,k-1,k,k-1,k+1,k)
+ }
+ const arc=new T.BufferGeometry()
+ arc.setAttribute('position',new T.Float32BufferAttribute(pts,3));arc.setIndex(tri)
+ const outline=new T.Shape()
+ outline.moveTo(.27,0)
+ for(const s of [-1,1]){
+   const line=[[.12,.08],[.08,.29],[-.16,.67],[-.08,.33],[-.14,.08],[-.33,.09],[-.29,0]]
+   for(const [x,y] of s<0?line:line.reverse())outline.lineTo(x,s*y)
+ }
+ outline.closePath()
+ const silhouette=new T.ShapeGeometry(outline).rotateX(-half)
+ function shade(geo,name){
+   const o=new T.Mesh(geo,new T.MeshBasicMaterial({color:0x0b2634,transparent:true,depthWrite:false,side:T.DoubleSide}))
+   o.material.forceSinglePass=true;o.name=name;root.add(o)
+   return o
+ }
+ return ()=>{
+   const contact=shade(arc,'Rail contact'),sea=shade(silhouette,'Gull on water')
+   return (o,flap)=>{
+     const {x,y,z}=o.position
+     contact.visible=y<1.6
+     contact.position.z=z
+     contact.material.opacity=.48*(1-ramp(y,1.36,1.6))
+     sea.visible=x>2.35
+     if(!sea.visible)return
+     sea.position.set(x,-1.05,z+.23)
+     sea.rotation.y=o.rotation.y
+     sea.scale.z=1.1-.37*Math.abs(flap)
+     sea.material.opacity=.32*ramp(x,2.35,3.45)
+   }
+ }
+}
+
 function gulls(root){
  const body=part(root,'Black-headed gull')
- body.bulb(0xf7f5f1,0,0,0,.232,.104,.104,.15)
- body.bulb(0xffffff,.124,.061,0,.094,.123,.086,-.42)
- body.bulb(0x3d3840,.172,.158,0,.082,.086,.084)
- body.tube(0xe56339,.289,.151,0,.003,.105,0,-half,.024)
- body.bulb(0xb8c2d3,-.155,.038,0,.195,.041,.091,.06)
- for(const s of [-1,1]){
-   body.bulb(0xeee0c9,.198,.173,s*.078,.021,.016,.008)
-   body.bulb(0x1c2533,.203,.173,s*.081,.011,.012,.007)
-   body.tube(0xd46836,-.01,-.135,s*.042,.008,.15)
-   body.box(0xf17c32,.012,-.209,s*.042,.066,.01,.025)
+ body.bulb(0xf7f5f1,0,0,0,.221,.108,.104,.15)
+ body.bulb(0xffffff,.118,.055,0,.091,.111,.086,-.42)
+ body.bulb(0xb8c2d3,-.113,.046,0,.14,.041,.091,.08)
+ for(let i=-3;i<=3;i++){
+   body.bulb(0xf7f5f1,-.21,.011,.024*i,.119-.003*Math.abs(i),.017,.02)
  }
  const master=body.finish()
- const wingRoot=new T.Group()
- const w=part(wingRoot,'Primary feathers')
- w.bulb(0xd2d7de,-.017,.022,.203,.126,.033,.224)
- for(let i=0;i<6;i++){
-   const z=.435-i*.019,x=-.103+i*.029
-   w.bulb(i<3?0x38485d:0xbec8d6,x,.028,z,.031,.016,.184-i*.01)
- }
- const wing=w.finish()
  const group=[master,master.clone(),master.clone(),master.clone()]
- const wings=group.map((o,i)=>{
-   if(i)root.add(o)
-   o.scale.setScalar(1-.051*i)
-   return [-1,1].map(side=>{
-     const p=wing.clone()
-     p.scale.z=side;o.add(p);return p
+ for(const bird of group.slice(1))root.add(bird)
+ // Build one rig then share its geometry between the four birds.
+ const templates=new T.Group()
+ const h=part(templates,'Gull head')
+ h.bulb(0x322b30,.03,.042,0,.087,.09,.083)
+ h.tube(0xea5733,.153,.035,0,.004,.093,0,-half,.018)
+ h.tube(0x7c3533,.201,.035,0,.002,.018,0,-half,.005)
+ for(const s of [-1,1]){
+   h.bulb(0xfff9f0,.051,.055,s*.077,.018,.021,.008)
+   h.bulb(0x0c131b,.054,.055,s*.081,.015,.015,.008)
+   h.bulb(0xffffff,.059,.061,s*.089,.004,.004,.003)
+ }
+ const head=h.finish()
+ const f=part(templates,'Gull foot')
+ f.tube(0xd46836,0,-.065,0,.009,.133)
+ f.box(0xf28737,.013,-.134,0,.071,.013,.025)
+ const foot=f.finish()
+ const w=part(templates,'Primary feathers')
+ w.bulb(0xd2d7de,-.017,.022,.188,.122,.037,.209)
+ for(let i=0;i<8;i++){
+   const z=.51-i*.04,x=-.165+i*.025
+   w.bulb(i<3?0x38485d:0xe7edf7,x,.024,z,.033,.016,.185-i*.009)
+   if(i<3)w.bulb(0xffffff,x,.027,z+.154,.021,.013,.034)
+ }
+ const wing=w.finish(),shade=shadows(root)
+ const flock=group.map(o=>{
+   const face=head.clone()
+   o.add(face)
+   const sides=[-1,1].map(s=>{
+     const p=wing.clone(),leg=foot.clone()
+     p.position.set(.046,.031,s*.055)
+     o.add(leg,p)
+     return {s,p,leg}
    })
+   return {o,face,sides,shadow:shade(),start:-Infinity}
  })
- // Running up to the rail causes a staggered flutter. The deliberate
- // "watch" action still owns the full flight, camera and stamp.
- const alert=group.map(()=>-Infinity)
- return (t,age,visitor)=>group.forEach((o,i)=>{
-   const a=Math.max(0,age-.25*i)
-   const z=(i-1.5)*1.46,dir=i%2?1:-1
-   if(age>=0)alert[i]=-Infinity
-   else if(visitor&&!visitor.driving&&visitor.speed>5.5&&t-alert[i]>4){
-     const d=Math.hypot(visitor.x-root.position.x,visitor.z-root.position.z-z)
-     if(d<3.9)alert[i]=t+.06*d
+ return (t,age,visitor)=>flock.forEach((b,i)=>{
+   const {o,face,sides}=b,dir=i%2?1:-1,z=(i-1.5)*1.46
+   const d=visitor&&!visitor.driving?Math.hypot(visitor.x-root.position.x,visitor.z-root.position.z-z):Infinity
+   if(age>=0)b.start=-Infinity
+   else if(d<3.9&&visitor.speed>5.5&&t-b.start>4)b.start=t+.065*d
+   const active=age>=0
+   const a=Math.max(0,active?age-gullLaunch(i):Math.min(1.3,t-b.start))
+   const u=Math.min(1,a/1.3),arc=4*u*(1-u)
+   const air=active?ramp(a,0,.27):ramp(arc,0,.58)
+   const focus=(active?1:1-ramp(d,1.35,4.5))*(1-air)
+   const beat=sin(13.5*a-.9)
+   const flutter=active?air*(1-.77*ramp(a,1.31,1.95)+.58*ramp(a,2.06,2.83)):air
+   const travel=active?flight(a,i):{x:3.45*arc,y:.94*arc,z:.56*arc*(.5-u)}
+   const zStep=.091*focus*sin(t*3.2+i)
+   o.position.set(travel.x,1.36+travel.y,z+travel.z+zStep)
+   o.rotation.set(air*.10*sin(t*4+i),dir*1.37*(1-air)+air*(active?.62+.14*sin(t+i):PI*u),
+      air*(.15-.14*ramp(a,1,2)+.052*beat),'YXZ')
+   face.position.set(.14,.111+.025*focus+.006*sin(t*3+i),0)
+   face.rotation.set(0,dir*(.56*focus+.24*sin(t*1.87+i)*(1-air)),.13*focus+.06*sin(t*3+i))
+   for(const {s,p,leg} of sides){
+     const footLift=.034*focus*Math.max(0,s*sin(t*3.2+i))
+     leg.position.set(-.012,-.079+footLift,s*.041)
+     leg.rotation.z=-1.17*air
+     p.rotation.set(-s*(.13*air+.81*beat*flutter),-s*1.41*(1-air),0,'YXZ')
+     p.scale.z=s*(.54+.46*air)
    }
-   const hop=Math.max(0,Math.min(1,(t-alert[i])/.62))
-   const arc=4*hop*(1-hop)
-   const lift=Math.min(1,a*4)+.8*arc
-   o.position.set(a*a*1.3+.14*arc,1.36+1.47*a+.36*lift*sin(a*4)+.31*arc,z+a*dir*1.55)
-   o.rotation.set(0,dir*(1.1-.69*lift)+.2*sin(t+i),.2*lift+.038*sin(t*3.2+i))
-   wings[i].forEach((p,j)=>{
-     const s=j?1:-1
-     p.rotation.y=-s*1.28*(1-lift)
-     p.rotation.x=s*lift*(.17+.89*sin(12*a+hop*PI*4))
-     p.scale.z=s*(.56+.44*lift)
-     p.position.z=s*.046
-   })
+   b.shadow(o,beat*flutter)
  })
 }
 
@@ -169,9 +233,16 @@ export function viewStop(camera,out,ratio){
    camera.fov=40-17*Math.min(1,t/1.2)+zoom*24
    camera.lookAt(141+k*56,39,-368)
  }else if(out.id==='gulls'){
-   camera.position.set(30.53,1.76,z+3.03)
-   camera.fov=56+zoom*21
-   camera.lookAt(33.6+1.22*t*t,1.39+1.41*t,z-1)
+   const f=flight(Math.max(0,t-gullLaunch(1.5)))
+   const slide=1-ramp(t,3,4.5)*.65
+   const x=33.6+f.x*slide,mid=z+f.z*slide,height=1.36+f.y*.89
+   const narrow=1-ramp(ratio,.84,1.85)
+   const dolly=1+narrow*(.06+.53*ramp(t,.4,4.5))
+   const length=dolly*(1+zoom*.85)
+   const lead=(.29+.45*narrow)*slide
+   camera.position.set(x-2.58*length,height+.88*length,mid+4.66*length)
+   camera.fov=40+zoom*59+8*narrow
+   camera.lookAt(x+lead,height,mid+.38)
  }else{
    camera.position.set(30.04-zoom*1.4,1.74,z+.89-1.7*k)
    camera.fov=42+zoom*18

@@ -1,3 +1,7 @@
+import {bayView} from './bookView.js'
+import {gullFrame} from './gull.js'
+import {createPacer} from './pacer.js'
+import {nextCar,settlePace,snapWings,wingTitle,createTrial,pairs} from './baybook.js'
 import {streetSession,trafficNames} from './street.js'
 import {createStreetUI} from './streetUI.js'
 import {photoAlbum} from './album.js'
@@ -129,10 +133,10 @@ function startJob(index,intro=true){
  if(intro)notify(job===3?'小夏  ·  我在路边挥灯，别开过啦！':j.brief,3.5)
 }
 function outside(){
- return !model.showcase&&!model.room&&!errand&&job===null&&!model.framing&&!model.outing&&!model.handover
+ return !running&&!trial.active&&!model.showcase&&!model.room&&!errand&&job===null&&!model.framing&&!model.outing&&!model.handover
 }
 function streets(){
- open('streets',header('FREE ROAM　 /　 07','街头互动')+
+ open('streets',header('FREE ROAM　 /　 STREET','街头互动')+
  '<div class="street-choices">'+
  '<button data-act="try-car"><span>'+icon('wheel')+'便利店抢车</span><b>鹏城便利　/　出租车</b><p>站在驾驶门旁，长按「抢车」。下车后可再开，召车会换回自己的车。</p></button>'+
  '<button data-act="try-duel"><span>'+icon('walk')+'海边对峙</span><b>深圳湾步道　/　一对一</b><p>面向路人，长按「对峙」。出拳、格挡或闪避，后退可以离开。</p></button></div>'+
@@ -282,8 +286,9 @@ function resume(){
  mode='';release();dirty=true;$('overlay').hidden=true;prevTime=performance.now();radarTime=0
 }
 function menu(){
+ if(running||trial.active)return specialMenu()
  if(street?.ride.busy||street?.duel.active){
-   open('menu',header('STREET　 /　 07',street.ride.busy?'上车中':'街头对峙')+
+   open('menu',header('STREET　 /　 PAUSED',street.ride.busy?'上车中':'街头对峙')+
     row(btn('resume','继续',true),btn('stop-street',street.ride.busy?'取消上车':'离开对峙'),btn('title','主界面')))
    return
  }
@@ -297,11 +302,11 @@ function menu(){
    return
  }
  const active=jobs[job]||errand
- open('menu',header('SHENZHEN   /   AFTERGLOW　·　0.7','鹏城余晖')+
+ open('menu',header('SHENZHEN   /   AFTERGLOW　·　0.8','鹏城余晖')+
  '<p class="hint">'+(active?'<strong>'+active.title+'</strong>　'+(errand?.guide||active.brief):street.ride.vehicle?'正在驾驶临时车辆。召回自车、快速移动车辆或接单后会恢复自有车。':'靠近停稳的驾驶门或面向路人，长按可触发街头互动。')+'</p>'+
  row(btn('resume',icon('play')+'继续',true),btn('explore','街区'),btn('jobs','委托'),btn('map','地图'),btn('garage','车库'))+
  row(active?btn('retry','重新挑战'):'',active?btn('free','放弃挑战'):'',btn('recover',street.ride.vehicle?'召回自车':player.driving?'车辆脱困':'召车并上车'),btn('help','操作指南'),btn('title','主界面'))+
- row(!active?btn('streets','街头互动'):'',btn('album','我的影集'),!active?btn('stroll','海湾漫步  '+save.stamps.length+'/3'):'',!active&&save.rainStory==='unlocked'?btn('postcard',icon('view')+'拍明信片'):'')+
+ row(!active?btn('streets','街头互动'):'',btn('album','我的影集'),!active?btn('journal','海湾手记'):'',!active&&save.rainStory==='unlocked'?btn('postcard',icon('view')+'拍明信片'):'')+
  '<p style="margin-top:18px">委托 '+completed(save)+' / 5　·　邂逅 '+save.streetCount+' 次　·　唱片 '+save.collected.length+' / 6　·　'+money(wallet(save))+'</p>')
 }
 function listJobs(){
@@ -334,7 +339,7 @@ function garage(){
 }
 function help(){
  open('help',header('CONTROLS','操作指南')+
- '<p>自由漫游中，面向停稳的车靠近驾驶门，长按 F 抢车。面向普通行人长按 G 对峙。J 出拳、K 格挡、空格闪避、Q 离开。手机用摇杆移动，拖动画面转向，长按屏幕动作键开始。<br><br>电脑使用 WASD 或方向键移动。按住 S 刹车，停稳后继续按可倒车。空格手刹过弯，Shift 加速或奔跑，H 鸣笛。<br><br>按 E 与市民互动或进店，按 F 上下车或离开室内，V 切换第一或第三人称，拖动画面看向四周。按 M 查看地图，J 选任务，N 切换电台与音效，R 脱困或召车，Esc 暂停。<br><br>手机建议横屏。左手转向，右手控制油门与刹车，按住闪电加速。点小地图设置导航，点左上角查看街区或当前挑战。<br><br>摄影委托需要下车并走进光圈。拖动构图，居中或左右三分都可得高分。点拍摄或按 E，按 V 退出。确认的照片可在「我的影集」查看。<br><br>停车需在黄圈内停稳 0.6 秒。计时中脱困加 5 秒，不记录最快成绩。竞速和环线完成后可挑战自己的车影。</p>'+row(btn('menu','返回菜单'),btn('resume','继续',true)))
+ '<p>海湾手记里，沿海跟跑时向前推摇杆或按 W，跟在领跑员身后。海鸥展翅时点抓拍或按空格，按 Esc 可跳过。<br><br>自由漫游中，面向停稳的车靠近驾驶门，长按 F 抢车。面向普通行人长按 G 对峙。J 出拳、K 格挡、空格闪避、Q 离开。手机用摇杆移动，拖动画面转向，长按屏幕动作键开始。<br><br>电脑使用 WASD 或方向键移动。按住 S 刹车，停稳后继续按可倒车。空格手刹过弯，Shift 加速或奔跑，H 鸣笛。<br><br>按 E 与市民互动或进店，按 F 上下车或离开室内，V 切换第一或第三人称，拖动画面看向四周。按 M 查看地图，J 选任务，N 切换电台与音效，R 脱困或召车，Esc 暂停。<br><br>手机建议横屏。左手转向，右手控制油门与刹车，按住闪电加速。点小地图设置导航，点左上角查看街区或当前挑战。<br><br>摄影委托需要下车并走进光圈。拖动构图，居中或左右三分都可得高分。点拍摄或按 E，按 V 退出。确认的照片可在「我的影集」查看。<br><br>停车需在黄圈内停稳 0.6 秒。计时中脱困加 5 秒，不记录最快成绩。竞速和环线完成后可挑战自己的车影。</p>'+row(btn('menu','返回菜单'),btn('resume','继续',true)))
 }
 function mapState(){
  return {player,car,angle:model.angle,collected:save.collected,target:model.searching?null:model.goal,path:model.path,locations:locations(),vehicles:world.vehicles}
@@ -491,6 +496,9 @@ function title(){
  audio.update({paused:true,driving:false,speed:0})
 }
 function clearActivity(){
+ if(trial.stop())applyCar()
+ running=pacing=false;pace.cancel()
+ birdPhoto=null;$('birdCam').hidden=true
  street?.releasePartner();street?.duel.cancel()
  model.speaker=null;clock.reset()
  txt('notice','')
@@ -509,7 +517,7 @@ function explore(){
  const sideStory=save.streetCount>0&&save.rainStory!=='unlocked'&&job===null&&!errand
  open('explore',header('SHENZHEN  /  '+save.visits.length+' OF 03','街区地图')+
  '<button class="contact" data-act="visit-npc">'+icon('talk')+'<span><b>'+candidate.title+'</b><p>'+p.area+' · '+p.name+'　+'+money(candidate.reward)+'</p></span>'+icon('arrow')+'</button>'+
- (job===null&&!errand?'<button class="walklink" data-act="stroll">'+icon('walk')+'海湾漫步 <small>风铃 · 海鸥 · 望远镜</small><b>'+save.stamps.length+' / 3</b>'+icon('arrow')+'</button>':'')+
+ (job===null&&!errand?'<button class="walklink" data-act="journal">'+icon('walk')+'海湾手记 <small>漫步 · 跟跑 · 抓拍</small><b>'+save.stamps.length+' / 3</b>'+icon('arrow')+'</button>':'')+
  (job===null&&!errand?'<button class="walklink streetlink" data-act="streets">'+icon('street')+'街头互动 <small>抢车 · 海边对峙</small><b>'+icon('arrow')+'</b></button>':'')+
  '<div class="places">'+places.map(o=>'<button data-act="visit-'+o.id+'">'+icon(o.id)+o.name+'<small>'+placeDetails[o.id][0]+'</small></button>').join('')+'</div>'+
  '<p class="fine">选个地点，自己导航或快速前往。停稳后点互动按钮，也可按 E。</p>'+
@@ -545,12 +553,142 @@ function postcard(){
    '<a href="'+captured+'" download="鹏城余晖-'+area+'-'+light+'.jpg">保存明信片</a>'+
    row(btn('resume','继续取景'),btn('keep','收入影集',true)))
 }
+// Waterfront sessions use the same movement, render and pause clocks as
+// street events. Neither retry nor leaving an activity can pay a visit twice.
+const pace=createPacer(),trial=createTrial(car)
+const book=bayView({save,btn,header,row,carArt,icon})
+const gulls=stops.find(p=>p.id==='gulls')
+let running=false,birdPhoto=null
+function journal(){
+ if(errand||job!==null||model.room)return
+ open('journal',book.journal())
+}
+function quickBird(light){
+ if(errand||job!==null||model.room)return
+ if(dist(player,gulls)>4.65||player.driving||model.showcase){
+   routeStop(stops.indexOf(gulls),true)
+   if(player.driving||dist(player,gulls)>4.65)return
+ }else free()
+ if(weatherOrder.includes(light)){setWeather(light);store()}
+ beginStop(gulls)
+}
+function stopControls(){
+ $('birdCam').hidden=true
+ $('hud').hidden=false
+ $('returnCase').hidden=true
+}
+function birdHUD(p){
+ const f=gullFrame(p.age)
+ txt('birdTip',f.hint)
+ $('birdCam').dataset.light=f.quality
+ $('birdLine').style.transform='scaleX('+clamp(p.age/4.5,0,1)+')'
+}
+function birdShoot(){
+ const p=model.outing
+ if(!p||p.id!=='gulls'||mode)return
+ const light=model.weather
+ let src
+ try{
+   model.postcard=true;world.render(0,time,true)
+   src=makePostcard($('screen'),'海鸥栈道',weatherNames[light])
+ }finally{model.postcard=false}
+ const result=snapWings(save,p.age,light)
+ const award=stamp(save,p.id)
+ birdPhoto={src,title:wingTitle(light,result.quality),...result,light,award}
+ if(award||result.fresh)store()
+ model.outing=null;stopControls();updateQuest()
+ feedback('camera')
+ $('flash').classList.add('on');setTimeout(()=>$('flash').classList.remove('on'),330)
+ showBird()
+}
+function showBird(){
+ const {src,quality,fresh,paint,light,kept,award}=birdPhoto
+ const next=weatherOrder.find(w=>!save.wingLights.includes(w)&&w!==light)
+ const tips=quality==='early'?'早了一点，等鸟群展开翅膀。':quality==='late'?'海鸥飞远了，试试早一点按快门。':
+   paint?'已解锁「'+paint+'」车漆，去车库换色。':!next?'四种天气已集齐，可以在影集对比不同光线。':fresh?'新天气已记录，换个光线再拍一张。':'已拍到展翅，试试其他天气。'
+ open('wings',header('BAY PHOTO　 /　 '+weatherNames[light]+(award?'　·　纪念章 +¥'+award:''),quality==='perfect'?'展翅瞬间':'海鸥掠影')+
+  '<div class="wing-result"><img class="shot" alt="本次抓拍" src="'+src+'"><div><p>'+tips+'</p>'+book.lights()+
+  row(kept?btn('album','已收藏 · 看影集'):btn('bird-keep','收入影集',true),btn('bird-start','原地重拍'))+
+  row(quality==='perfect'&&next?btn('bird-light-'+next,'拍'+weatherNames[next],true):btn('journal','海湾手记'),paint?btn('garage','车库'):btn('stroll','去集章'))+
+  '<a download="鹏城余晖-海鸥栈道-'+weatherNames[light]+'.jpg" href="'+src+'">下载这张明信片</a></div></div>')
+}
+function paceInfo(){
+ open('pacer',header('听风廊　 /　 海鸥栈道','沿海跟跑')+
+  '<p class="hint">跟住黄衣领跑员，落后 1–5 米得同步分。30 秒内抵达栈道，获得 60 分就过关。'+(isTouch()?'向前推摇杆，暂时不用按闪电。':'按住 W 跟上，暂时不用冲刺。')+'</p>'+
+  '<p class="fine">'+(save.paceBest?'普通最佳 '+save.paceBest+' 分':'首次完成 +¥120')+'　·　'+(Math.max(save.paceBest,save.paceRush)>=85?'已解锁柠檬黄':'85 分解锁柠檬黄车漆')+'</p>'+
+  (save.paceBest?'<p class="fine">变速挑战'+(save.paceRush?' · 最佳 '+save.paceRush+' 分':'')+'　首尾两段用'+(isTouch()?'闪电':'Shift')+'间歇冲刺，中段放慢。</p>':'')+
+  row(btn('journal','海湾手记'),btn('pace-start',save.paceBest?'普通跟跑':'去起点',!save.paceBest),save.paceBest?btn('pace-rush','变速挑战',true):''))
+}
+function startPace(advanced=false){
+ if(advanced&&!save.paceBest)return
+ const start=findFootPoint(pace.spawn,car,blocked)
+ if(!start||dist(start,pace.spawn)>1.2){
+   open('busy',header('海湾手记','起点暂时被挡住了')+row(btn('resume','返回'),btn('recover','召车到路上')));return
+ }
+ free()
+ startOnFoot(model,{...start,heading:0});player.firstPerson=false
+ alignCam(0);pace.reset()
+ running=pace.start(player,advanced)
+ controlHints();updateQuest();txt('notice','');feedback('event')
+}
+let pacing=false
+function paceTick(dt,ctrl){
+ walk(dt,ctrl)
+ if(player.speed>.1)pacing=true
+ if(!pacing)return
+ const result=pace.step(dt,player)
+ if(!result)return
+ running=pacing=false
+ const advanced=pace.advanced
+ const {bonus,record,paint}=settlePace(save,result,advanced)
+ if(record)store()
+ updateQuest();feedback(result.ok?'win':'fail')
+ open('run-end',header((advanced?'变速挑战':'沿海跟跑')+'　 /　 '+result.reason,result.score+' 分'+(record?' · 个人新高':''))+
+  '<p class="hint">'+(result.ok?'听到海鸥了吗？就在前面。':advanced?'首尾两段间歇冲刺，中段放慢，保持 1–5 米。':'跟在领跑员身后 1–5 米，保持同一方向。')+
+  (bonus?'　首次完成 +¥'+bonus:'')+(paint?'　已解锁「柠檬黄」':'')+'</p>'+
+  row(btn('resume','回到步道'),result.ok&&!advanced?btn('pace-info','变速挑战'):btn(advanced?'pace-rush':'pace-start','再跑一次',!result.ok),result.ok?btn('bird-start','抓拍海鸥',true):btn('journal','海湾手记'))+
+  book.progress())
+}
+function trialInfo(){
+ if(save.owned.includes(1))return garage()
+ open('trial-info',header('BAY MOTORS　 /　 45 秒','试驾薄荷 S')+
+  '<p class="hint">从滨海大道出发，试试两厢车的转向。踩下油门或刹车开始计时。可随时结束，免费归还，不会自动扣款。</p>'+
+  row(btn('resume','返回'),wallet(save)>=fleet[1].cost?btn('auto-1','查看购车'):'',btn('trial-start','免费试驾',true)))
+}
+function startTrial(){
+ if(errand||job!==null||save.owned.includes(1))return
+ free();returnCar();trial.start()
+ world.reserveSpawn(spawn);teleport(spawn);world.paint(undefined,1)
+ txt('notice','');updateQuest();feedback('door')
+}
+function endTrial(){
+ if(!trial.stop())return
+ applyCar();syncPlayer();alignCam(car.heading);updateQuest()
+ const c=nextCar(save)
+ open('trial-over',header('BAY MOTORS　 /　 已归还','试驾结束')+
+  '<p class="hint">已换回'+fleet[save.vehicle].name+'，余额 '+money(wallet(save))+'。'+(c.short?'离薄荷 S 还差 '+money(c.short)+'。':'可以在车坊购买薄荷 S。')+'</p>'+
+  row(btn('resume','继续驾驶'),btn('trial-start','再试一次'),c.short?btn('journal','海湾手记',true):btn('auto-1','查看购车',true)))
+}
+function specialMenu(){
+ open('activity',header('海湾手记',running?'沿海跟跑':'薄荷 S 试驾')+row(btn('resume','继续',true),btn('end-activity',running?'结束跟跑':'归还试驾车'),btn('title','主界面')))
+}
+function activityHUD(){
+ const visible=running||trial.active
+ $('activity').hidden=!visible
+ $('hud').classList.toggle('activity',visible)
+ if(!visible)return
+ txt('guideTitle',running?(pace.advanced?'变速 ':'跟跑 ')+pace.segment+'/3　同步 '+pace.score+' 分':'薄荷 S　免费试驾')
+ txt('guideHint',running?(pacing?pace.hint:(isTouch()?'向前推摇杆起跑':'按 W 起跑')):trial.moving?'随时可归还 · 不扣款':'踩油门开始试驾')
+ txt('guideTime',Math.ceil(running?pace.remaining:trial.time)+'s')
+ $('guideBar').style.transform='scaleX('+(running?pace.progress:trial.time/45)+')'
+}
+
 function stroll(){
  if(errand||job!==null||model.room)return
  open('stroll',header('BAY WALK　 /　 '+save.stamps.length+' OF 03','海湾漫步')+
  '<p>沿海步行，收集三枚纪念章。首访 +¥80，集齐时最后一站 +¥220。</p>'+
  stops.map((p,i)=>'<div class="stop" style="--ink:'+p.color+'"><b>'+ (save.stamps.includes(p.id)?'✓':pad(i+1))+'</b><div><strong>'+p.name+'</strong><p>'+p.hint+'</p></div>'+btn('trail-'+i,'导航')+btn('near-'+i,'到附近')+'</div>').join('')+
- row(btn('explore','街区地图'),btn('album','我的影集'),btn('roam','自由漫游')))
+ row(btn('journal','海湾手记'),btn('album','我的影集'),btn('roam','自由漫游')))
 }
 function routeStop(i,jump){
  const p=stops[i]
@@ -568,7 +706,8 @@ function routeStop(i,jump){
  notify('步行靠近'+p.name+' · '+p.action,2.6)
 }
 function beginStop(p){
- release()
+ release();txt('notice','')
+ if(p.id==='gulls'){$('birdCam').hidden=false;birdHUD({age:0})}
  model.goal=null;model.path=[]
  model.outing={...p,age:0}
  $('hud').hidden=true;$('returnCase').hidden=false
@@ -579,20 +718,23 @@ function endStop(){
  if(!p)return
  const award=stamp(save,p.id)
  if(award)store()
- model.outing=null;$('hud').hidden=false;$('returnCase').hidden=true
+ model.outing=null;stopControls()
  const next=stops.findIndex(s=>!save.stamps.includes(s.id))
  updateQuest()
  if(award)feedback('pickup')
  open('stamp',header('海湾漫步　/　'+save.stamps.length+' OF 03',p.name)+
  '<p class="hint">'+(award?'获得纪念章　+'+money(award):'这枚纪念章已收藏')+(next<0?'　·　海湾漫步已集齐':'')+'</p>'+
  '<div class="seals">'+stops.map(s=>'<span class="'+(save.stamps.includes(s.id)?'done':'')+'">'+s.name+'</span>').join('')+'</div>'+
- row(btn('resume','继续散步'),btn('stroll','全部地点'),next<0?btn('job-2','拍摄海风来信',true):btn('trail-'+next,'走去'+stops[next].name,true)))
+ book.progress('journal')+
+ row(btn('resume','继续散步'),p.id==='gulls'?btn('bird-start','重拍海鸥'):'',btn('stroll','全部地点'),next<0?btn('job-2','拍摄海风来信',true):btn('trail-'+next,'走去'+stops[next].name,true)))
 }
 function gallery(){
+ const indices=pairs(album.photos)
  const images=album.photos
  open('album',header('BAY ALBUM　/　'+images.length+' OF 12','我的影集')+
  '<p class="fine">'+(album.transient?'本次游玩暂存，请及时下载。':'此浏览器最多保留 12 张。选中照片可以下载或设为封面。')+'</p>'+
- (images.length?'<div class="shelf">'+images.map((p,i)=>'<button data-act="show-'+i+'"><img alt="'+p.title+'" src="'+p.src+'"><span>'+(i?'':'封面 · ')+p.title+'</span></button>').join('')+'</div>':'<p class="hint">完成「海风来信」，或把自由漫游中拍下的明信片收入影集。</p>')+
+ (indices.length>=2?'<h2>展翅对照　/　'+indices.length+' 种天气</h2><div class="wing-pairs">'+indices.map(i=>'<button data-act="show-'+i+'"><img alt="展翅" src="'+album.photos[i].src+'">'+album.photos[i].title+'</button>').join('')+'</div><h2>全部明信片</h2>':'')+
+ (images.length?'<div class="shelf">'+album.photos.map((p,i)=>'<button data-act="show-'+i+'"><img alt="'+p.title+'" src="'+p.src+'"><span>'+(i?'':'封面 · ')+p.title+'</span></button>').join('')+'</div>':'<p class="hint">完成「海风来信」，或把自由漫游中拍下的明信片收入影集。</p>')+
  row(btn('resume','返回'),!errand&&job===null&&!model.room?btn('job-2','去拍海风来信',true):''))
 }
 function photoView(i,confirm=false){
@@ -641,9 +783,10 @@ function rest(){
  '<h2>休息到什么时候？</h2>'+weatherButtons()+'<p class="fine">选好时段后就可以出门了。雨夜行车记得提前减速。</p>'+row(btn('resume','起身'),btn('leave','出门',true)))
 }
 function nearby(){
- if(job!==null||errand||model.framing)return null
+ if(running||trial.active||job!==null||errand||model.framing)return null
  if(!model.room&&!player.driving){
    const site=stops.find(s=>dist(player,s)<4.65)
+   if(pace.near(player)&&(!site||dist(player,pace.runner)<dist(player,site)))return {id:'pace',title:'加入沿海跟跑',icon:'walk'}
    if(site)return {id:'stop',site,title:site.action,icon:site.id==='scope'?'view':'loc'}
  }
  if(model.room){
@@ -661,6 +804,7 @@ function interact(){
  const spot=nearby()
  if(!spot||mode)return
  if(player.driving&&Math.abs(car.speed)>2.5){notify('先刹车停稳',1);return}
+ if(spot.id==='pace')return paceInfo()
  if(spot.id==='stop'){beginStop(spot.site);return}
  if(spot.id==='leave'){leaveRoom();return}
  if(spot.id==='action'){
@@ -747,6 +891,7 @@ function finishStreet(t,result){
  clearActivity();updateQuest()
  open('streetresult',header('街头邂逅  /  '+t.title,result.fail||['“还好有你，跑步又有音乐了！”','“相机收到了，辛苦啦！”','“好车手，下回再来试车！”'][t.index])+
  (result.fail?'<p>'+t.guide+'</p>':'<div class="money">+'+money(result.reward)+'</div><p>用时 '+t.clock.toFixed(1)+' 秒'+(result.bonus?'　·　含漂移奖励 ¥150':'')+'　·　余额 '+money(wallet(save))+'</p>')+
+ (!result.fail?book.progress():'')+
  (!result.fail&&t.index===0&&save.rainStory!=='unlocked'?
    row(btn('resume','回到街头'),btn('visit-npc','下一站 · '+candidate.title),btn('invitation','雨前最后一单',true)):
    row(btn('resume','回到街头'),btn('garage','车库'),btn('visit-npc',result.fail?'再次挑战':'下一站 · '+candidate.title,true))))
@@ -757,6 +902,7 @@ function carArt(i){
  return '<svg viewBox="0 0 162 60" style="stroke:none"><path fill="#'+fleet[i].color.toString(16)+'" d="'+path+'"/><path fill="#0a2133" d="'+windows+'"/><path stroke="#fbffff" stroke-width="3" d="M134 29h14"/><path stroke="#0e2134" stroke-width="4" d="M66 9v15"/>'+[36,121].map(x=>'<circle cx="'+x+'" cy="41" r="13" fill="#0c111f"/><circle cx="'+x+'" cy="41" r="7" fill="#9aafc4"/>').join('')+'</svg>'
 }
 function chooseCar(i,confirm=false){
+ if(street.ride.vehicle)return garage()
  const v=fleet[i]
  if(!v)return
  if((job!==null&&started)||errand){notify('挑战结束后可换车');resume();return}
@@ -765,25 +911,34 @@ function chooseCar(i,confirm=false){
    open('purchase',header('BAY MOTORS  /  '+money(wallet(save)),v.name+' · '+v.type)+
    '<p>'+v.detail+'。切换车型时恢复原厂色，已解锁的涂装都能继续使用。</p><div class="money">'+money(v.cost)+'</div>'+
    (lack>0?'<p>还差 '+money(lack)+'。完成委托或去鹏城便利做兼职赚取奖金。</p>':'<p>使用游戏余额购入并立即换车？</p>')+
-   row(btn('garage','返回车库'),lack>0?(model.room?btn('leave','回到街头',true):btn('visit-shop','去便利店',true)):btn('buy-'+i,'确认购入',true)))
+   row(btn('garage','返回车库'),i===1&&job===null&&!model.room?btn('trial-info','免费试驾'):'',lack>0?(model.room?btn('leave','回到街头',true):btn('visit-shop','去便利店',true)):btn('buy-'+i,'确认购入',true)))
    return
  }
  applyCar();store();updateQuest();feedback('chime');garage()
 }
 function command(act){
  if(mode==='kiosk')return
+ if(running||trial.active){
+   if(act==='end-activity'){
+     if(trial.active)return endTrial()
+     pace.cancel();running=pacing=false;updateQuest();resume();notify('已结束跟跑');return
+   }
+   if(!['menu','view','title','audio','resume'].includes(act))return
+ }
  if(street?.ride.busy||street?.duel.active){
    if(act==='stop-street'){
-    street.ride.cancel();street.duel.cancel()
+    street.ride.cancel();street.duel.leave()
     release();alignCam(player.heading);resume();notify('已回到街头');return
    }
    if(!['menu','resume','audio','title'].includes(act)&&!(act==='view'&&street.duel.active))return
  }
  if(model.guest?.phase==='thanks'&&!mode&&act==='interact'){run.motion=null;pass();return}
  if(model.outing){
+   if(act==='bird-shoot')return birdShoot()
    if(['skip','interact','menu'].includes(act))endStop()
    return
  }
+ if(act.startsWith('bird-light-')&&mode==='wings')return quickBird(act.slice(11))
  if(act.startsWith('trail-')||act.startsWith('near-'))return routeStop(+act.split('-')[1],act.startsWith('near-'))
  if(mode==='album'){
    const [action,idx]=act.split('-'),i=Number(idx)
@@ -831,12 +986,24 @@ function command(act){
  switch(act){
   case 'title':title();break
   case 'roam':free();break
+  case 'journal':journal();break
+  case 'bird-start':quickBird();break
+  case 'bird-keep':
+    if(mode==='wings'&&birdPhoto&&!birdPhoto.kept){
+      album.add({title:birdPhoto.title,src:birdPhoto.src});birdPhoto.kept=true;showBird()
+    }
+    break
+  case 'pace-info':paceInfo();break
+  case 'pace-start':startPace();break
+  case 'pace-rush':startPace(true);break
+  case 'trial-info':trialInfo();break
+  case 'trial-start':startTrial();break
   case 'streets':streets();break
   case 'try-duel':tryStreet('duel');break
   case 'try-car':tryStreet('car');break
   case 'return-garage':returnCar();garage();break
   case 'seaside':
-    if(mode!=='title')return
+    if(!['title','journal','stamp','run-end','streetresult'].includes(mode))return
     candidate=encounter(0)
     travel('npc',true)
     interact()
@@ -901,7 +1068,7 @@ function bind(){
  window.addEventListener('keydown',e=>{
    if(mode==='kiosk')return
    if(model.handover||model.outing){
-     if(['KeyE','Space','Escape','Enter'].includes(e.code)&&!e.repeat){e.preventDefault();command('skip')}
+     if(['KeyE','Space','Escape','Enter'].includes(e.code)&&!e.repeat){e.preventDefault();command(model.outing?.id==='gulls'&&e.code!=='Escape'?'bird-shoot':'skip')}
      return
    }
    if(mode==='title'&&e.code==='Enter'&&!e.target.closest('button')){e.preventDefault();audio.unlock();free();return}
@@ -1071,6 +1238,9 @@ function step(dt,ctrl,raceTime=dt){
    return
  }
  if(model.room){walk(dt,ctrl);return}
+ if(running){paceTick(dt,ctrl);return}
+ if(trial.active&&trial.tick(dt,ctrl)){endTrial();return}
+ if(job===null&&!errand)pace.step(dt,player)
  if(outside()){
    const stick=streetUI.stick
    const result=street.step(dt,{x:stick?.x??ctrl.turn,y:stick?.y??(Number(ctrl.gas)-Number(ctrl.brake)),sprint:ctrl.boost,guard:streetUI.guarding||down('KeyK')})
@@ -1117,6 +1287,7 @@ function step(dt,ctrl,raceTime=dt){
    const yaw=car.heading+steerLook+car.slip*.42
    model.angle+=delta(yaw,model.angle)*(1-Math.exp(-dt*(player.firstPerson?36:10)))
  }else walk(dt,ctrl)
+ if(trial.active)return
  tokens.forEach((p,i)=>{
    if(save.collected.includes(i)||dist(player,p)>(player.driving?2.65:1.7))return
    save.collected.push(i);save.credits+=200;store();updateQuest()
@@ -1232,6 +1403,7 @@ function objective(){
  document.querySelector('#diamond svg').style.transform='rotate('+((outside?(diff>0?0:180):model.turn==='left'?180:model.turn==='right'?0:90)-45)+'deg)'
 }
 function hud(){
+ if(model.outing?.id==='gulls')birdHUD(model.outing)
  if(model.handover||model.outing)return
  if(time>noteEnd)txt('notice','')
  if(!model.room&&radarTime<=time){
@@ -1254,7 +1426,7 @@ function hud(){
  txt('gear',car.speed<-.1?'R':speed<1?'N':String(Math.min(6,1+Math.floor(speed/28))))
  $('energy').style.width=car.energy+'%'
  cockpit(run?.motion?{player:{driving:false},car}:model,time)
- objective()
+ objective();activityHUD()
  const walk=!player.driving&&!model.room&&!model.framing&&!run?.motion&&!model.outing&&!model.handover
  const {ride,duel}=street
  const target=walk&&outside()?street.targetHUD():null
@@ -1297,7 +1469,8 @@ function frame(now){
  model.path=model.searching?[]:navigation(player,model.goal,run?.points[stage+1]||errand?.points[errand.step+1])
  const crowd=clamp(1-Math.hypot(player.x+22,player.z+120)/105,0,1)
  audio.update({speed:player.speed,gas:ctrl.gas,driving:player.driving,boost:car.boost,drift:car.drift,crowd,weather:model.weather,room:model.room?.id||null,vehicle:car.vehicle,paused:!!mode})
- model.streetWalk=outside()&&!player.driving&&!player.firstPerson&&!street.ride.busy&&!street.duel.active
+ model.pacer=job===null&&!errand&&!model.room?pace.runner:null
+ model.streetWalk=(outside()||running)&&!player.driving&&!player.firstPerson&&!street.ride.busy&&!street.duel.active
  world.render(mode?0:dt,time,!!mode);hud();dirty=false
  requestAnimationFrame(frame)
 }

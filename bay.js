@@ -3,6 +3,7 @@ import {SUN} from './sky.js'
 import {parkFurniture} from './waterfront.js'
 import {buildCocoon} from './cocoon.js'
 import * as THREE from 'three';
+import {ferryTrack,commuterWake,shoreSpray} from './breakers.js'
 import {swellTile,waterFragment} from './tide.js';
 
 const TAU = Math.PI * 2;
@@ -69,7 +70,7 @@ function water(scene) {
   waves.anisotropy=2;
   waves.needsUpdate=true;
   const material = new THREE.ShaderMaterial({
-    uniforms:{clock,waves:{value:waves},bayPeriod:{value:0},sun:{value:SUN}},
+    uniforms:{clock,ferry:{value:new THREE.Vector4()},waves:{value:waves},bayPeriod:{value:0},sun:{value:SUN}},
     vertexShader:`
       varying vec3 world;
       uniform float clock;
@@ -507,18 +508,35 @@ function boats(scene) {
     hull.quad([-7,.76,z*1.01],[6.45,.88,z*.49],[7.6,1.48,z*.18],[-7,1.48,z*1.01],0xf2e0cf);
     hull.quad([-7,1.48,z],[7.6,1.48,z*.18],[7.6,1.48,0],[-7,1.48,0],0xffe9c8);
     hull.quad([-2.8,1.48,z*.76],[3,1.48,z*.76],[1.2,3.15,z*.64],[-3.9,3.15,z*.64],0x203452,0x597688);
-    hull.quad([-7,.065,z*.9],[-4,.065,z*.98],[-21,.065,z*2.7],[-17,.065,z*1.81],0xc0dada,0x84b8c2);
+    // Teal livery, glazing mullions, aft rails and a sloping windscreen.
+    hull.quad([-7,.41,z*1.015],[5.85,.46,z*.62],[6.45,.89,z*.50],[-7,.89,z*1.015],0x008a92);
+    hull.quad([-4.13,1.44,z*.79],[-2.75,1.44,z*.79],[-3.85,3.18,z*.67],[-4.13,3.18,z*.67],0xfcecd6);
+    for(let j=0;j<5;j++){
+      const x=-2.79+j*1.42;
+      hull.strut([x,1.48,z*.78],[x-1.1-j*.177,3.15,z*.66],.053,0xffead8);
+    }
+    for(const x of [-6.83,-5.62,-4.41])hull.strut([x,1.42,z],[x,2.22,z],.041,0xffeedb);
+    hull.strut([-6.83,2.22,z],[-4.1,2.22,z],.048,0xffeedb);
+    hull.block(-4.88,1.47,z*.52,.63,.72,.68,0xe2744e,0xffb46b);
+    hull.block(.71,3.42,z*.72,.26,.17,.22,side>0?0x43ffbd:0xff573a);
   }
-  hull.block(-1.5,3.15,0,5.5,.26,2.8,0xf9e0ca);
+  hull.quad([3,1.48,-1.33],[3,1.48,1.33],[1.2,3.15,1.12],[1.2,3.15,-1.12],0x26334b,0x87aabc);
+  hull.strut([3.03,1.48,0],[1.23,3.15,0],.055,0xf9e0ca);
+  hull.block(-7,-.41,0,.1,1.86,3.48,0x2b475c,0xf7e5cd);
+  hull.block(-4.13,1.48,0,.1,1.67,2.39,0x365477,0x7387a3);
+  hull.block(-1.5,3.15,0,5.74,.26,2.8,0xf9e0ca);
   hull.block(-.36,3.25,0,.1,1.44,.1,0x3f445b);
   hull.block(-.36,4.67,0,.5,.17,.32,0xff9951);
   const boat=weatherTint(hull.mesh('Bay commuter'),0xffffff,0x989beb,0x91abc2);
   scene.add(boat);
+  const station=scene.userData.bayWater.uniforms.ferry.value;
+  const stern=commuterWake(scene);
   return t => {
-    const a=t*.042;
-    boat.position.set(217+149*sin(a),-1.1+.065*sin(t*2.6),49-173*cos(a));
-    boat.rotation.y=-Math.atan2(173*sin(a),149*cos(a));
-    boat.rotation.z=.018*sin(t*2.3);
+    ferryTrack(t,station);
+    const roll=scene.userData.period===3?1.8:1;
+    boat.position.set(station.x,-1.1+.065*roll*sin(t*2.6),station.y);
+    boat.rotation.set(.026*roll*sin(t*1.41),-Math.atan2(station.w,station.z),.018*roll*sin(t*2.3),'YZX');
+    stern(t,station);
   };
 }
 
@@ -560,13 +578,14 @@ export function buildBay(scene, solids) {
   port(scene);
   const fixtures=parkFurniture(scene,solids,batch);
   const hall=buildCocoon(scene,solids,batch,sign);
-  const moveBoat=boats(scene), fly=birds(scene),updatePromenade=promenade(scene);
+  const moveBoat=boats(scene), spray=shoreSpray(scene), fly=birds(scene),updatePromenade=promenade(scene);
   function updateBay(t,camera) {
     if(camera)fixtures(camera);
     hall(camera);
     updatePromenade(camera);
     time.value=t;
     moveBoat(t);
+    spray(t,camera);
     fly(t);
   }
   updateBay(0);

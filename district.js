@@ -2,6 +2,7 @@ import * as T from 'three'
 import {martBackdrop,fitMart} from './shop-window.js'
 import {figure} from './life.js'
 import {runnerLook} from './runner-look.js'
+import {animatePortrait} from './citizens.js'
 
 // Door markers are on the public side of the threshold. The local +Z of
 // each storefront faces the street (+X in the district's map coordinates).
@@ -505,7 +506,7 @@ function storefront(scene,solids,signs,index,reflectionsMap){
   }
 }
 
-function resident(scene,atlasSun){
+function resident(scene,atlasSun,earbuds){
   const root=new T.Group()
   root.visible=false;root.name='Street commissions';scene.add(root)
   const actor=new T.Group();root.add(actor)
@@ -550,15 +551,12 @@ function resident(scene,atlasSun){
     if(i!==0)props.build(torso,lit,'Personal effects')
     return {outfit,torso,head,left:limbs[0],right:limbs[1]}
   })
-  // The case appears on the extended palm during the return animation.
-  const received=new Batch()
-  received.round(0,0,0,.054,.044,0xd3e4eb,16,'y',.064)
-  received.round(0,.026,0,.064,.009,0xffffff,16)
-  received.round(0,.033,0,.054,.005,0x334451)
-  for(const s of [-1,1])received.round(s*.023,.037,0,.017,.024,white,9)
-  const caseMesh=received.build(outfits[0].right.hand,lit,'Returned earbuds')
-  caseMesh.position.set(.001,-.078,-.044)
-  caseMesh.scale.z=.683
+  // Same shell, sockets, indicator and hinged lid as the find on the promenade.
+  const caseMesh=earbuds.clone()
+  caseMesh.name='Returned earbuds'
+  outfits[0].right.hand.add(caseMesh)
+  caseMesh.rotation.x=-pi/2
+  caseMesh.position.set(.001,-.068,-.059)
   const badge=new Batch(),mint=0x45ffe6
   badge.box(0,0,0,.724,.724,.06,dark,pi/4)
   for(const x of [-1,1])for(const y of [-1,1])
@@ -653,22 +651,44 @@ function resident(scene,atlasSun){
       head.rotation.x-=.42*check
       head.rotation.y+=.23*check+.53*scan
       head.rotation.z+=.065*check
-      runnerLook.animateHead(head,{t,distance,look:look+check*.86,nod,scan})
+      runnerLook.animateHead(head,{t,distance,look:look+check*.86,nod,scan,check,progress:p})
       left.shoulder.rotation.x-=.19
       left.elbow.rotation.x+=.359
-      left.hand.rotation.y=-1.09
+      left.hand.rotation.set(0,-1.09,0)
       right.hand.rotation.y=1.15*(1-Math.max(wave,reach))
       right.hand.rotation.x=-.107+(1.17-(torso.rotation.x+right.shoulder.rotation.x+right.elbow.rotation.x))*reach
-      left.shoulder.rotation.x+=.29*check
-      left.shoulder.rotation.z+=.128*check
-      left.elbow.rotation.x+=.43*check
-      left.elbow.rotation.z+=.49*check
-      left.hand.rotation.z=.12*check*Math.sin(t*12)
-      left.bend(check*.64);right.bend(fade(p,.27,.46))
+      // Land the thumb on the running belt, keep it there while he
+      // checks the zip, and ease the shoulder back on the way down.
+      if(check){
+        left.shoulder.rotation.x+=check*(-.158-left.shoulder.rotation.x)
+        left.shoulder.rotation.y+=.128*check
+        left.shoulder.rotation.z+=.269*check
+        left.elbow.rotation.x+=check*(1.003-left.elbow.rotation.x)
+        left.elbow.rotation.y+=.582*check
+        left.elbow.rotation.z+=.525*check
+        left.hand.rotation.set(-.596*check,-1.09+.219*check,(.624+.052*Math.sin(12*t))*check)
+      }
+      left.bend(check*.32);right.bend(fade(p,.29,.46))
+    }else if(distance<9){
+      // The courier taps her camera, the driver checks his satchel.
+      // Both look back at the player before lowering the arm.
+      const courier=index===1
+      const beat=(t+index*1.56)%6.9
+      const point=fade(beat,.37,1.29)*(1-fade(beat,2.5,3.37))*(1-wave)
+      const down=fade(beat,.14,1)*(1-fade(beat,1.88,2.6))*(1-wave)
+      const nod=Math.sin(pi*fade(beat,2.61,3.27))
+      head.rotation.x-=.42*down+.128*nod
+      head.rotation.y-=.17*down+.049*Math.sin(1.75*t)
+      head.rotation.z+=.055*nod
+      torso.rotation.x-=.08*down
+      const mix=T.MathUtils.lerp
+      const a=right.shoulder.rotation,b=right.elbow.rotation
+      a.set(mix(a.x,courier?-.054:-.19,point),mix(a.y,-.197,point),mix(a.z,.278,point))
+      b.set(mix(b.x,courier?1.474:1.328,point),mix(b.y,-.517,point),mix(b.z,-.842,point))
+      animatePortrait(head,t,{seed:index,gaze:.74*down+.15*idle,smile:.27+.6*nod})
     }
-    caseMesh.visible=p>.325&&index===0
-    caseMesh.rotation.x=-pi/2
-    caseMesh.scale.setScalar(.86*fade(p,.325,.41));caseMesh.scale.z*=.729
+    caseMesh.visible=p>.32&&index===0
+    caseMesh.scale.setScalar(.16*fade(p,.32,.355))
     cast.visible=scene.userData.weather==='day'||scene.userData.weather==='sunset'
     const sun=scene.userData.weather==='day'?.69:1
     cast.position.set(-.943*sun,.023,1.752*sun)
@@ -684,9 +704,8 @@ function resident(scene,atlasSun){
 }
 // An open charging case, with the two earpieces floating just above their
 // sockets. Baked bevel colours also read clearly in the software renderer.
-function missingEarbuds(scene){
-  const root=new T.Group(),item=new T.Group(),body=new Batch(),halo=new Batch()
-  root.name='Lost earphones';root.visible=false;scene.add(root);root.add(item)
+function chargingCase(){
+  const body=new Batch()
   const pearl=0xfffefa, frost=0xdceaf8, steel=0x93b1cf, mint=0x51ffe2
   function loft(rings,colors,point,exponent=.62,n=16){
     const curve=v=>Math.sign(v)*Math.pow(Math.abs(v),exponent)
@@ -723,7 +742,14 @@ function missingEarbuds(scene){
       [0x38485d,0x12263e,0x48576c],(x,y,z)=>p(x-.081,y,z+.042),1,10)
     body.box(side*.227,.221,.184,.06,.023,.021,dark,side*.27)
   }
-  body.build(item,neon,'Wireless earbuds and charging case')
+  return body
+}
+
+function missingEarbuds(scene,earbuds){
+  const root=new T.Group(),item=new T.Group(),halo=new Batch()
+  root.name='Lost earphones';root.visible=false;scene.add(root);root.add(item)
+  const mint=0x51ffe2,pearl=0xfffefa
+  item.add(earbuds)
   halo.ring(0,.031,0,.63,.041,mint)
   halo.ring(0,.031,0,.539,.012,pearl)
   const pulse=halo.build(root,new T.MeshBasicMaterial({vertexColors:true,side:T.DoubleSide,
@@ -759,7 +785,8 @@ export function buildDistrict(scene,solids,atlasSun){
   const panels=new T.MeshBasicMaterial({map:artwork(),side:T.DoubleSide})
   const glass=reflections()
   const fronts=places.map((p,i)=>storefront(scene,solids,panels,i,glass))
-  const citizen=resident(scene,atlasSun),earbuds=missingEarbuds(scene)
+  const prop=chargingCase().build(new T.Group(),neon,'Wireless earbuds and charging case')
+  const citizen=resident(scene,atlasSun,prop),earbuds=missingEarbuds(scene,prop)
   return function update(model,t){
     const viewer=model.player
     for(const front of fronts)front(viewer,t)

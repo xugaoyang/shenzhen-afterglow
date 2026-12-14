@@ -99,9 +99,10 @@ function eye(h,side,iris){
   const arch=side>0?1:-.75
   h.cord(hair,.00395,[[13,143,.49],[20,144,1.04],[31,146,1.1],[41,147,.98],[48,147,.83],[57,144,.48],[61,142,.03]].map(([x,y,r])=>point(side*x,y+arch,1.5,r)),8)
   h.cord(0x493035,.0012,[[17,141,.08],[24,142,.79],[38,145,.84],[53,145,.1]].map(([x,y,r])=>point(side*x,y+arch,.7,r)))
+  const brow=h.pos.length
   h.cord(0xc78060,.00087,[[22,116,.02],[31,114,.82],[43,114,.55],[50,117,.08]].map(([x,y,r])=>point(side*x,y,.8,r)))
   h.oval(0x9f5142,side*.008,.086,(depth(8,86)-.6)*.001,.003,.0016,.0018,side*.19,0,0,8)
-  return [start,end]
+  return [start,end,brow]
 }
 function smile(h){
   const upper=[],lower=[],crease=[]
@@ -114,9 +115,13 @@ function smile(h){
     crease.push(point(x,y,3.6,.13+.81*sqrt(t)))
   }
   h.cord(0xb05d49,.0026,upper,7)
+  const lip=h.pos.length
   h.cord(0xd28161,.0032,lower,7)
-  h.cord(0x763c37,.00165,crease,6)
+  const line=h.pos.length
+  h.cord(0x663833,.00165,crease,6)
+  const creaseCount=h.pos.length-line
   h.cord(0xf7b883,.00068,[point(-8,57,4,.03),point(-1,56,4.8),point(8,56,4,.09)])
+  return {lip,line,creaseCount}
 }
 
 function earsAndHair(h){
@@ -166,7 +171,7 @@ function closeHead(){
   complexion(h)
   const eyelids=[eye(h,-1,iris),eye(h,1,iris)]
   const lips=h.pos.length
-  smile(h)
+  const {lip,line,creaseCount}=smile(h)
   const end=h.pos.length
   // A narrow occlusion stroke marks the nose wing without a separate mesh.
   for(const s of [-1,1]){
@@ -176,8 +181,15 @@ function closeHead(){
   earsAndHair(h);hat(h)
   const geo=h.finish(),pos=geo.attributes.position,rgb=geo.attributes.color
   const base=pos.array.slice()
-  let previous=-1,focusX,focusY,expression
-  function animate(blink,horizontal=0,vertical=0,smirk=0){
+  let previous=-1,focusX,focusY,expression,raise,open
+  function animate(blink,horizontal=0,vertical=0,smirk=0,brows=0,part=0){
+    if(raise!==brows){
+      for(const [,from,to] of eyelids)for(let j=from;j<to;j+=3){
+        const weight=clamp((.063-abs(base[j]))/.049)
+        pos.array[j+1]=base[j+1]+brows*weight*(base[j]<0?.0047:.0062)
+      }
+      raise=brows;pos.needsUpdate=true
+    }
     if(blink!==previous){
       for(const [from,to] of eyelids)for(let j=from;j<to;j+=3){
         const q=(abs(base[j])-.033)/.0185
@@ -197,9 +209,17 @@ function closeHead(){
       }
       focusX=horizontal;focusY=vertical;rgb.needsUpdate=true
     }
-    if(expression!==smirk){
-      for(let j=lips;j<end;j+=3)pos.array[j+1]=base[j+1]+smirk*.002*pow(abs(base[j])/.024,1.4)
-      expression=smirk;pos.needsUpdate=true
+    if(expression!==smirk||part!==open){
+      for(let j=lips;j<end;j+=3){
+        const x=base[j]/.026
+        const weight=max(0,1-x*x)
+        const inside=j>=line&&j<line+creaseCount
+        const seam=.060+.0041*x*x-.0017*x
+        const move=inside?clamp(.5+(seam-base[j+1])/.0029):j>=lip?1:0
+        pos.array[j+1]=base[j+1]+smirk*.0035*x*x-part*.004*weight*move
+        pos.array[j+2]=base[j+2]-.0008*part*weight
+      }
+      open=part;expression=smirk;pos.needsUpdate=true
     }
   }
   animate(0)
@@ -220,13 +240,22 @@ export function head(){
   return geo
 }
 
-export function animateHead(head,{t,distance,look,nod,scan=0}){
+export function animateHead(head,{t,distance,look,nod,scan=0,check=0,progress=0}){
   const {near,far,animate}=heads.get(head.geometry)
   const useFar=distance>(head.geometry===far?9:11)
   head.geometry=useFar?far:near
   if(useFar)return
+  // Quick eye motion leads the head turn. During the handover, glance
+  // down at the case, make eye contact again, then nod and smile.
+  const wave=(n,w)=>bell((progress-n)/w)
   const eyeTime=abs(t%4.07-2.71)
-  const close=clamp((.109-eyeTime)/.087)
-  const glance=.35*Math.round(sin(t*1.17))
-  animate(close*close*(3-2*close),glance+2.5*look-2.3*scan,-2.2*look,.21*sin(t*1.95)+.82*nod)
+  const close=progress?wave(.715,.027):clamp((.109-eyeTime)/.087)
+  const glance=.46*Math.tanh(4*sin(t*1.17))+.31*Math.tanh(5*cos(2.2*t))
+  const inspect=progress?wave(.45,.19):0
+  const relief=progress?clamp((progress-.53)/.26):0
+  const focus=progress?inspect*3.6:-check*2.8-scan*3.9
+  const syllable=progress?wave(.794,.038)+wave(.904,.04):0
+  animate(close*close*(3-2*close),glance+focus,-3.1*look-.8*inspect,
+    .11*sin(t*1.95)+.94*relief+.37*nod-.77*check,
+    .74*scan-.35*check+.99*inspect+.42*relief,syllable)
 }

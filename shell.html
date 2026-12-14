@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="zh-CN"><head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
-<meta name="description" content="在深圳湾追赶日落。自由驾驶、临时换车、参与海边对峙，或漫步、拍照、听风。"><meta name="theme-color" content="#0e1726"><title>鹏城余晖 · 深圳湾 v0.7.0</title>
+<meta name="description" content="在深圳湾追赶日落。沿海跟跑、抓拍海鸥、试驾新车，或探索街头与城市委托。"><meta name="theme-color" content="#0e1726"><title>鹏城余晖 · 深圳湾 v0.8.0</title>
 <style>/*STYLE*/</style>
 </head><body>
 <svg style="display:none" xmlns="http://www.w3.org/2000/svg">
@@ -53,6 +53,7 @@
  <button id="forecast" data-act="climate" aria-label="切换天气"></button>
  <div id="notice"></div><div id="prompt"></div>
  <button id="radar" data-act="map" title="打开地图 (M)"><canvas id="mini" width="400" height="400"></canvas><span id="place"><svg><use href="#loc"/></svg><b id="area"></b></span></button>
+ <div id="activity" hidden><button data-act="end-activity">结束</button><span><b id="guideTitle"></b><em id="guideHint"></em><i><u id="guideBar"></u></i></span><strong id="guideTime"></strong></div>
  <div id="telemetry"><div class="dash"><i id="gear">1</i><strong id="speed">000</strong><span>KM/H</span></div><div id="boostbar"><svg><use href="#bolt"/></svg><div><i id="energy"></i></div></div></div>
  <div id="keys"></div>
  <div id="touch">
@@ -63,22 +64,28 @@
  </div>
  <button id="snap" data-act="shoot" hidden><svg><use href="#view"/></svg> 拍摄</button>
 </main>
+<aside id="birdCam" hidden>
+ <div class="bird-hint"><strong id="birdTip"></strong><div><i id="birdLine"></i></div></div>
+ <button aria-label="抓拍海鸥" data-act="bird-shoot"><svg><use href="#view"/></svg><span>抓拍</span></button>
+</aside>
 <button id="returnCase" data-act="skip" hidden>跳过 <svg><use href="#arrow"/></svg></button>
 <section id="welcome" hidden>
  <div class="brandline"><svg viewBox="0 0 50 30"><path fill="currentColor" stroke="none" d="M1 24 15 5h8L9 24zm12 0L27 5h8L21 24zm12 0L39 5h8L33 24z"/></svg> SHENZHEN <span>AFTERGLOW</span></div>
  <div class="cover">
-  <div class="edition">深圳湾<span></span>自由街区</div>
+  <div class="edition">深圳湾<span></span>海风相伴</div>
   <h1>鹏城<em>余晖</em></h1>
   <div class="coveractions">
-   <button class="go" data-act="streets"><svg><use href="#street"/></svg> 街头互动 <span>抢车 · 对峙</span><svg><use href="#arrow"/></svg></button>
+   <button class="go" data-act="journal"><svg><use href="#view"/></svg> 海湾手记 <span>抓拍 · 跟跑</span><svg><use href="#arrow"/></svg></button>
+   <button data-act="streets"><svg><use href="#street"/></svg>街头互动</button>
    <button data-act="roam"><svg><use href="#wheel"/></svg>自由漫游</button>
    <button data-act="seaside"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 15v-3a9 9 0 0 1 18 0v3M3 14q0-2 2-2h2v8H5q-2 0-2-2zM21 14q0-2-2-2h-2v8h2q2 0 2-2z"/></svg>海边寻音</button>
    <button data-act="jobs"><svg><use href="#flag"/></svg>城市委托</button>
    <button data-act="explore"><svg><use href="#map"/></svg>街区地图</button>
+   <button data-act="garage"><svg><use href="#garage"/></svg>我的车库</button>
   </div>
  </div>
  <div id="skySwitch"></div>
- <div class="showCar"><em id="carLabel"></em><span>v0.7.0</span></div>
+ <div class="showCar"><em id="carLabel"></em><span>v0.8.0</span></div>
 </section>
 <section id="overlay" hidden><article id="panel"></article></section>
 <div id="flash"></div>

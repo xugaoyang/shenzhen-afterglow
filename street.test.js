@@ -94,7 +94,10 @@ test('The beach shortcut reliably finds a live opponent and releases the crowd o
    assert.ok(street.duel.guard)
    street.pulse('leave')
    assert.ok(!street.duel.active)
-   assert.ok(!world.people.some(p=>p.waiting||p.engaged))
+   assert.ok(!p.engaged&&!world.people.some(q=>q.waiting))
+   // Spectators put away phones and lower their arms before returning.
+   tick(72)
+   assert.ok(!world.people.some(q=>q.engaged||q.action))
  }
 })
 

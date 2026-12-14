@@ -4,12 +4,12 @@ import {dist,overlaps} from './game.js'
 import {createTakeover,doorHandle,streetTaxi} from './takeover.js'
 import {createTraffic} from './traffic.js'
 
-const setup=(scenery=()=>false)=>{
+const setup=(scenery=()=>false,visible=()=>true)=>{
   const car={x:3,z:130,heading:0,vehicle:2,width:2.04,length:4.68,speed:0,kit:2,energy:56}
   const player={x:-11.25,z:111.7,heading:1.24,speed:0,driving:false,firstPerson:true}
   const sim=createTraffic(),{vehicles,people}=sim
   const events=[]
-  const api=createTakeover({car,player,vehicles,scenery,react:(x,z)=>events.push([x,z]),play:s=>events.push(s)})
+  const api=createTakeover({car,player,vehicles,people,scenery,visible,react:(x,z)=>events.push([x,z]),play:s=>events.push(s)})
   let time=0
   function run(n){
     for(let i=1;i<=n;i++){
@@ -154,4 +154,55 @@ test('The blue sedan at the first light remains selectable beside the 4.8 m self
   run(220)
   assert.equal(api.vehicle,sedan)
   assert.equal(car.tempPaint,0x3773ad)
+})
+
+test('Pengcheng Mart driver walks along the storefront, pauses by the door and never vanishes in sight',()=>{
+  let visible=true
+  const {api,run,taxi,player}=setup((x,z,r)=>x-r< -15.68,()=>visible)
+  assert.ok(api.start(taxi))
+  run(212)
+  const driver=api.driver
+  assert.equal(driver.action,'protest')
+  assert.equal(api.drivers.length,1)
+  const start={...driver}
+  let called=false
+  for(let i=1;i<=24*90;i++){
+    const prev={...driver}
+    api.step(1/90)
+    assert.equal(api.driver,driver)
+    assert.ok(driver.x> -15.35&&driver.x< -10)
+    assert.ok(dist(prev,driver)<.028)
+    if(driver.action==='phone'){
+      assert.ok(dist(driver,{x:-13.8,z:103})<1.21)
+      called=true
+    }
+    if(i===90*5)assert.ok(dist(start,driver)>4)
+    if(i===90*10)assert.ok(called&&driver.z<103)
+  }
+  assert.ok(dist(player,driver)>20)
+  visible=false;run(45);visible=true;run(3)
+  assert.equal(api.driver,driver)
+  visible=false;run(145)
+  assert.equal(api.driver,null)
+  assert.equal(api.drivers.length,0)
+  assert.ok(!taxi.onFoot&&taxi.claimed)
+})
+
+test('Cancelling a second handover restores the first driver with no duplicate or stale on-foot actor',()=>{
+  const {api,run,taxi,vehicles,player}=setup()
+  api.start(taxi);run(230)
+  const first=api.driver,v=vehicles[0]
+  Object.assign(v,{x:-6,z:96,heading:0,speed:0})
+  Object.assign(player,{driving:false,x:-8,z:96,heading:Math.PI/2})
+  assert.ok(api.start(v))
+  for(let i=0;i<102;i++)api.step(1/90)
+  assert.equal(api.drivers.length,2)
+  assert.ok(api.drivers.includes(first))
+  api.cancel()
+  assert.equal(api.driver,first)
+  assert.equal(api.drivers.length,1)
+  assert.equal(taxi.onFoot,first)
+  api.reset()
+  assert.equal(api.drivers.length,0)
+  assert.ok(!vehicles.some(v=>v.onFoot))
 })

@@ -1,0 +1,89 @@
+/* The booklet lives in the existing pause sheet. The cutscene controls are
+   outside the driving HUD, so they never enter a captured postcard. */
+@media(min-aspect-ratio:106/100) and (max-height:510px){
+ .coveractions{gap:5px}
+ .coveractions button:not(.go){padding:7px 4px}
+ .cover{top:46.5%}
+ .edition{margin-bottom:0}
+}
+@media(min-aspect-ratio:106/100) and (max-height:376px){
+ .cover .edition{display:none}
+ .cover h1{font-size:36px}
+ .coveractions button:not(.go){padding:5px 4px}
+}
+@media(min-aspect-ratio:106/100) and (max-height:326px){.brandline{display:none}}
+#panel .book-grid{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+#panel .book-grid button:not(.round){display:block;border-radius:12px;border:1px solid #e2faff4a;overflow:hidden;padding:0;text-align:left;background:#0a3849}
+#panel .book-grid button:last-child{background:#422940}
+#panel .book-grid button:hover,#panel .mint-goal:hover{border-color:#fff9;filter:brightness(1.1)}
+#panel .book-grid span,#panel .book-grid small{display:flex;align-items:center;padding:0 14px;justify-content:space-between;font-size:19px;font-weight:800;margin-top:10px}
+#panel .book-grid b{font-size:13px;color:var(--lime)}
+#panel .book-grid small{font-size:13px;font-weight:500;letter-spacing:0;margin:4px 0 13px;color:#dbf5ff}
+.book-grid svg{width:100%;display:block;height:clamp(76px,15vh,140px);stroke:none;stroke-width:1;fill:none}
+.book-grid .run-art{background:repeating-linear-gradient(159deg,#fff1 0 1px,transparent 1px 22px),linear-gradient(145deg,#883653,#59234c)}
+#panel .mint-goal:not(.round){padding:9px 13px;margin-top:12px;display:flex;align-items:center;text-align:left;width:100%;gap:13px;background:linear-gradient(104deg,#224153,#18303d);border:1px solid #84e7cd40}
+.mint-goal svg:first-child{width:100px;height:42px;stroke:none}
+.mint-goal span{flex:1;font-size:14px}
+.mint-goal b{font-size:14px;color:var(--aqua)}
+.mint-goal svg:last-child{width:16px;color:var(--aqua)}
+.mint-goal i,#activity i,.bird-hint div{display:block;height:4px;border-radius:10px;overflow:hidden;background:#ecf9ff2b;margin-top:6px}
+.mint-goal u,#activity u,.bird-hint i{width:100%;height:100%;display:block;transform-origin:left center;background:var(--aqua)}
+#birdCam{position:fixed;inset:0;pointer-events:none;color:white;--tint:white}
+#birdCam[data-light=perfect]{--tint:var(--lime)}
+.bird-hint,#birdCam button{background:#071927dc;border:1px solid #effff862;backdrop-filter:blur(12px);position:absolute;box-shadow:0 2px 8px #08192338}
+.bird-hint{text-align:center;min-width:174px;top:var(--top);left:50%;transform:translateX(-50%);color:var(--tint);border-radius:12px;padding:9px 16px;font-size:14px}
+.bird-hint i{background:var(--tint)}
+.bird-hint div{background:linear-gradient(90deg,#b4cdda47 26.67%,#9bd86377 26.67% 66.67%,#b4cdda47 66.67%)}
+#birdCam button{pointer-events:auto;right:var(--left);top:50%;transform:translateY(-50%);height:78px;width:78px;border-radius:50%;border:4px solid #0d1f2c;outline:2px solid white;font-size:14px;display:grid;align-content:center;justify-items:center;gap:2px;background:var(--tint);color:#0a2031;font-weight:800}
+#birdCam button svg{width:27px;height:27px}
+#birdCam button:active{transform:translateY(-50%) scale(.92)}
+#returnCase{pointer-events:auto}
+.wing-result{display:grid;align-items:center;grid-template-columns:1.35fr 1fr;gap:16px}
+.wing-result .shot{margin:0 auto;border-radius:6px}
+.wing-list,.wing-pairs{display:grid;grid-template-columns:1fr 1fr;gap:6px}
+.wing-list{margin-top:10px}
+.wing-list span{color:#aec2d4;font-size:13px;display:flex;gap:5px;align-items:center}
+.wing-list span.lit{color:var(--lime);font-weight:700}
+.wing-list span.lit:after{content:'✓'}
+#panel .wing-result .buttons{margin-top:10px;gap:6px}
+#panel .wing-result .buttons button{padding:9px 6px;font-size:14px;min-width:0}
+#panel .wing-result a{margin-top:12px;font-size:13px}
+#panel .wing-pairs button{flex-direction:column;font-size:12px;padding:6px}
+.wing-pairs img{width:100%;object-fit:contain;max-height:26vh}
+.wing-pairs{margin:8px 0 14px}
+#hud.activity :is(#keys,#quest,#wallet,#objective,#ticket,#use,#prompt,#swap,#forecast,#radar){display:none!important}
+#activity{position:absolute;top:var(--top);left:var(--left);display:flex;align-items:center;gap:14px;min-width:min(345px,53vw);max-width:calc(100% - 175px);border-radius:13px;border:1px solid #e3faff40;background:#0c1a30ed;padding:8px 13px 9px 8px;color:#fff;pointer-events:auto}
+#activity span{flex:1;font-size:14px}
+#activity em{font-style:normal;font-size:12px;display:block;color:#cbdded}
+#activity strong{font:italic 800 22px Arial;color:var(--lime)}
+#activity button{font-size:13px;background:#ffffff17;padding:10px 12px;border-radius:8px}
+#activity i{height:3px}
+#hud.activity #notice{top:28%}
+@media(max-height:510px) and (orientation:landscape){
+ #panel:has(.book-grid){max-width:640px;padding:12px 16px}
+ #panel:has(.book-grid) header{margin-bottom:8px}
+ #panel .book-grid span{font-size:16px;margin-top:6px}
+ #panel .book-grid small{font-size:12px;margin:2px 0 7px}
+ .book-grid svg{height:clamp(49px,19vh,89px)}
+ #panel .mint-goal:not(.round){padding:6px 11px;margin-top:9px}
+ .mint-goal svg:first-child{width:74px;height:32px}
+ #panel .wing-result .buttons button{padding:7px 5px;font-size:13px}
+ #panel .wing-result .shot{max-height:60vh}
+}
+@media(max-width:570px){
+ .wing-result{display:block}
+ #panel .wing-result .shot{max-height:37vh;margin-bottom:12px}
+ #birdCam button{top:auto;bottom:var(--bt);left:50%;transform:translateX(-50%)}
+ #birdCam button:active{transform:translateX(-50%) scale(.92)}
+ #panel .book-grid{grid-template-columns:1fr}
+ #panel .book-grid button:not(.round){display:grid;grid-template-columns:32% 1fr;gap:0;align-items:center}
+ #panel .book-grid span{padding:0 9px;font-size:16px}
+ #panel .book-grid small{font-size:11px;padding:0 9px}
+ .book-grid svg{grid-row:1/3;height:100%;min-height:85px}
+ #panel .mint-goal:not(.round){gap:7px;padding:10px 9px}
+ .mint-goal svg:first-child{width:53px}
+ .mint-goal b,.mint-goal span{font-size:12px}
+ .mint-goal svg:last-child{display:none}
+ #hud.activity nav{top:calc(var(--top) + 87px)}
+ #activity{width:calc(100% - 2 * var(--left));max-width:none}
+}

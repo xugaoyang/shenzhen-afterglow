@@ -340,13 +340,41 @@ function audience(scene,map){
   }
 }
 
+// A warm pool of light around the ticket gates, stronger on the face
+// and raised arm. Tint the guest's materials only. This works on the
+// software path and avoids adding a per-pixel lamp to the whole city.
+function gateLighting(scene){
+  const fan=scene.getObjectByName('Encore • guest')
+  if(!fan)return ()=>{}
+  const {head,limbs}=fan.userData
+  const body=head.material.clone(),face=body.clone(),hand=body.clone()
+  fan.traverse(m=>{if(m.material===head.material&&m!==head)m.material=body})
+  head.material=face
+  limbs[1].elbow.material=hand
+  let previous=0
+  return g=>{
+    const dark=scene.userData.weather==='night'||scene.userData.weather==='rain'
+    const distance=g?Math.hypot(g.x+24,g.z+120):100
+    const k=(dark?1:scene.userData.weather==='sunset'?.24:.09)*
+      (1-T.MathUtils.smoothstep(distance,4.1,9.8))
+    if(previous===k)return
+    previous=k
+    // The entrance key is peach, with cooler ambient light in the folds.
+    body.color.setRGB(1+1.27*k,1+.63*k,1+.14*k)
+    face.color.setRGB(1+2.84*k,1+1.45*k,1+.34*k)
+    hand.color.setRGB(1+2.28*k,1+1.06*k,1+.25*k)
+  }
+}
+
 export function buildConcert(scene){
   const map=artwork(),pulse=entrance(scene,map),cheer=audience(scene,map)
+  const light=gateLighting(scene)
   pickup(scene,map)
   return function update(model,t,camera){
     const {x,z}=model.player
     const distance=Math.hypot(x+18,z+120)
     pulse(t,distance)
+    light(model.guest)
     cheer(distance,t,camera,model.guest?.phase==='thanks'?Math.min(1,model.guest.progress*3):0)
   }
 }
