@@ -318,10 +318,10 @@ function shop(k){
         box(tangerine,a+side*.512,y,.33,.039,.074,3.57)
         for(let j=0;j<15;j++){
           const z=-1.303+.23*j
-          const idx=(Math.floor(j/3)+row+(s>0?1:3))%6
-          const px=a+side*.32,h=[.191,.234,.197,.21,.22,.213][idx]
+          const idx=(Math.floor(j/3)+row+(s>0?1:3)+(row===3?2:0))%6
+          const px=a+side*(.308-.016*Math.sin(j*2+row)),h=[.191,.234,.197,.21,.22,.213][idx]*(1-.06*((j+row)%3))
           // Deliberate gaps break up the long grid of packages.
-          if((j+7*row+(s>0?13:4))%23===0)continue
+          if((j+7*row+(s>0?13:4))%11===0)continue
           const level=y+.03+h/2,d=.219+.033*((row+j)%3)
           box(flavors[idx],px,level,z,d,h,.199)
           plaque(product,px+(d/2+.002)*side,level,z,.194,h,side*PI/2,[(idx+.01)/6,.01,(idx+.99)/6,.99])

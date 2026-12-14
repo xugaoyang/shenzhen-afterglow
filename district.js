@@ -625,6 +625,10 @@ function resident(scene,atlasSun){
     const {torso,head,left,right}=outfits[index]
     const p=handover?.progress||0,reach=fade(p,0,.36),fold=fade(p,.52,.82)
     const nod=Math.sin(pi*fade(p,.66,.96))
+    // A runner checks an empty pouch, looks along the promenade, then waves.
+    const cycle=(t+1.85)%6.2
+    const check=index===0&&!handover&&distance<12?fade(cycle,.4,1.15)*(1-fade(cycle,1.8,2.45)):0
+    const scan=index===0&&!handover?fade(cycle,1.75,2.65)*(1-fade(cycle,3.18,4.05)):0
     const wave=handover?0:fade(distance,2.85,5.4)*(1-fade(distance,10,17))
     const idle=Math.sin(2*t)
     torso.position.y=.867+.0035*idle
@@ -644,13 +648,23 @@ function resident(scene,atlasSun){
       head.rotation.x+=.064-.106*look
       head.rotation.y+=-.127+.092*reach-.14*look
       head.rotation.z-=.049
-      runnerLook.animateHead(head,{t,distance,look,nod})
+      torso.rotation.x-=.087*check
+      torso.rotation.y+=.12*scan
+      head.rotation.x-=.42*check
+      head.rotation.y+=.23*check+.53*scan
+      head.rotation.z+=.065*check
+      runnerLook.animateHead(head,{t,distance,look:look+check*.86,nod,scan})
       left.shoulder.rotation.x-=.19
       left.elbow.rotation.x+=.359
       left.hand.rotation.y=-1.09
       right.hand.rotation.y=1.15*(1-Math.max(wave,reach))
       right.hand.rotation.x=-.107+(1.17-(torso.rotation.x+right.shoulder.rotation.x+right.elbow.rotation.x))*reach
-      left.bend(0);right.bend(fade(p,.27,.46))
+      left.shoulder.rotation.x+=.29*check
+      left.shoulder.rotation.z+=.128*check
+      left.elbow.rotation.x+=.43*check
+      left.elbow.rotation.z+=.49*check
+      left.hand.rotation.z=.12*check*Math.sin(t*12)
+      left.bend(check*.64);right.bend(fade(p,.27,.46))
     }
     caseMesh.visible=p>.325&&index===0
     caseMesh.rotation.x=-pi/2
@@ -714,19 +728,30 @@ function missingEarbuds(scene){
   halo.ring(0,.031,0,.539,.012,pearl)
   const pulse=halo.build(root,new T.MeshBasicMaterial({vertexColors:true,side:T.DoubleSide,
     blending:T.AdditiveBlending,transparent:true,depthWrite:false,forceSinglePass:true}),'Search pulse')
-  const shadow=new T.Mesh(new T.CircleGeometry(.305,16).rotateX(-east),
+  // The prop is at the same scale as the case on the runner's palm.
+  item.scale.setScalar(.16)
+  item.position.y=.052
+  item.rotation.y=-.72
+  const glint=new Batch()
+  for(const [dx,dy] of [[.009,.145],[.086,.01]]){
+    glint.face([-dx,0,0],[0,dy,0],[dx,0,0],[0,-dy,0],0xfffbd9)
+  }
+  const star=glint.build(root,neon,'Locator reflection')
+  const shadow=new T.Mesh(new T.CircleGeometry(.089,16).rotateX(-east),
     new T.MeshBasicMaterial({color:0x0c243e,opacity:.25,transparent:true,depthWrite:false}))
   shadow.position.y=.022;root.add(shadow)
   return function animate(model,t){
     const {goal,player,searching}=model
-    root.visible=!!(searching&&goal&&Math.hypot(player.x-goal.x,player.z-goal.z)<15)
+    const gap=searching&&goal?Math.hypot(player.x-goal.x,player.z-goal.z):Infinity
+    root.visible=gap<17
     if(!root.visible)return
     root.position.set(goal.x,.074,goal.z)
-    const breath=.5+.5*Math.sin(t*3.32)
-    item.position.y=.884+.105*breath
-    item.rotation.set(.13,Math.atan2(player.x-goal.x,player.z-goal.z)+.25*Math.sin(t*1.83),0,'YXZ')
-    pulse.scale.setScalar(.88+.21*breath)
-    pulse.material.opacity=.41+.35*breath
+    const beam=model.pulse||0
+    star.position.y=.164+.051*beam
+    star.rotation.y=Math.atan2(player.x-goal.x,player.z-goal.z)
+    star.scale.setScalar((.54+.86*beam)*Math.min(2,gap/4))
+    pulse.scale.setScalar(.61+.52*(1-beam))
+    pulse.material.opacity=.38+.57*beam
   }
 }
 

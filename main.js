@@ -1,3 +1,5 @@
+import {photoAlbum} from './album.js'
+import {locator,subjects,composition,stops,stamp,vinylTip} from './coast.js'
 import {simulation} from './simulation.js'
 import {enterInterior,exitInterior,planEncounter,startOnFoot,advanceEncounter,planHandover} from './visits.js'
 import {talkPanel} from './talk.js'
@@ -15,7 +17,7 @@ import {canStand,findFootPoint} from './placement.js'
 
 import {restoreProfile} from './profile.js'
 
-const clock=simulation()
+const clock=simulation(),album=photoAlbum()
 const $=id=>document.getElementById(id)
 const icon=name=>'<svg><use href="#'+name+'"/></svg>'
 const txt=(id,value)=>{if($(id).textContent!==value)$(id).textContent=value}
@@ -26,7 +28,7 @@ const saveKey='afterglow-v1'
 let saved
 try{saved=JSON.parse(localStorage.getItem(saveKey)||'{}')}catch{}
 const save=restoreProfile(saved)
-let candidate=encounter([0,1,2].includes(save.nextResident)?save.nextResident:0),errand=null,nextPing=0
+let candidate=encounter([0,1,2].includes(save.nextResident)?save.nextResident:0),errand=null,signal=locator()
 const cockpit=makeCockpit()
 let run=null
 const store=()=>{try{localStorage.setItem(saveKey,JSON.stringify(save))}catch{}}
@@ -135,6 +137,11 @@ function advanceGuest(dt){
  const m=run.motion,g=model.guest
  m.age+=dt
  g.progress=clamp(m.age/m.duration,0,1)
+ if(g.phase==='thanks'){
+   g.heading=m.heading+delta(1.94,m.heading)*Math.min(1,g.progress*3)
+   if(g.progress>=1){run.motion=null;pass()}
+   return
+ }
  const f=clamp((g.progress-.08)/.8,0,1)
  g.x=m.from.x+(m.to.x-m.from.x)*f;g.z=m.from.z+(m.to.z-m.from.z)*f
  g.speed=f>0&&f<1?dist(m.from,m.to)/(.8*m.duration):0
@@ -235,11 +242,11 @@ function menu(){
    return
  }
  const active=jobs[job]||errand
- open('menu',header('SHENZHEN   /   AFTERGLOW　·　0.5','鹏城余晖')+
+ open('menu',header('SHENZHEN   /   AFTERGLOW　·　0.6','鹏城余晖')+
  '<p class="hint">'+(active?'<strong>'+active.title+'</strong>　'+(errand?.guide||active.brief):'去街区地图找人聊聊，或在沿途收集六张黑胶唱片。')+'</p>'+
  row(btn('resume',icon('play')+'继续',true),btn('explore','街区'),btn('jobs','委托'),btn('map','地图'),btn('garage','车库'))+
  row(active?btn('retry','重新挑战'):'',active?btn('free','放弃挑战'):'',btn('recover',player.driving?'车辆脱困':'召车并上车'),btn('help','操作指南'),btn('title','主界面'))+
- (!active&&save.rainStory==='unlocked'?row(btn('postcard',icon('view')+'拍明信片')):'')+
+ row(btn('album','我的影集'),!active?btn('stroll','海湾漫步  '+save.stamps.length+'/3'):'',!active&&save.rainStory==='unlocked'?btn('postcard',icon('view')+'拍明信片'):'')+
  '<p style="margin-top:18px">委托 '+completed(save)+' / 5　·　邂逅 '+save.streetCount+' 次　·　唱片 '+save.collected.length+' / 6　·　'+money(wallet(save))+'</p>')
 }
 function listJobs(){
@@ -266,7 +273,7 @@ function garage(){
 }
 function help(){
  open('help',header('CONTROLS','操作指南')+
- '<p>电脑使用 WASD 或方向键移动。按住 S 刹车，停稳后继续按可倒车。空格手刹过弯，Shift 加速或奔跑，H 鸣笛。<br><br>按 E 与市民互动或进店，按 F 上下车或离开室内，V 切换第一或第三人称，拖动画面看向四周。按 M 查看地图，J 选任务，N 切换电台与音效，R 脱困或召车，Esc 暂停。<br><br>手机建议横屏。左手转向，右手控制油门与刹车，按住闪电加速。点小地图设置导航，点左上角查看街区或当前挑战。<br><br>摄影委托需要下车并走进光圈。拖动对准青色标记，点拍摄或按 E。按 V 退出取景。<br><br>停车需在黄圈内停稳 0.6 秒。计时中脱困加 5 秒，不记录最快成绩。竞速和环线完成后可挑战自己的车影。</p>'+row(btn('menu','返回菜单'),btn('resume','继续',true)))
+ '<p>电脑使用 WASD 或方向键移动。按住 S 刹车，停稳后继续按可倒车。空格手刹过弯，Shift 加速或奔跑，H 鸣笛。<br><br>按 E 与市民互动或进店，按 F 上下车或离开室内，V 切换第一或第三人称，拖动画面看向四周。按 M 查看地图，J 选任务，N 切换电台与音效，R 脱困或召车，Esc 暂停。<br><br>手机建议横屏。左手转向，右手控制油门与刹车，按住闪电加速。点小地图设置导航，点左上角查看街区或当前挑战。<br><br>摄影委托需要下车并走进光圈。拖动构图，居中或左右三分都可得高分。点拍摄或按 E，按 V 退出。确认的照片可在「我的影集」查看。<br><br>停车需在黄圈内停稳 0.6 秒。计时中脱困加 5 秒，不记录最快成绩。竞速和环线完成后可挑战自己的车影。</p>'+row(btn('menu','返回菜单'),btn('resume','继续',true)))
 }
 function mapState(){
  return {player,car,angle:model.angle,collected:save.collected,target:model.searching?null:model.goal,path:model.path,locations:locations(),vehicles:world.vehicles}
@@ -303,9 +310,9 @@ function endJob(success,reason=''){
    const unlocks=[...kits.filter((k,i)=>!oldKits[i]&&kitReady(save,i)).map(k=>k[0]+'调校'),
      ...paints.filter((p,i)=>!oldPaints[i]&&!paintLock(save,i)).map(p=>p[0]+'车漆')]
    store()
-   const metrics=['碰撞 '+run.crashes+' 次','咖啡剩余 '+Math.ceil(run.comfort)+'%','取景准确度 '+r.points+'%',
+   const metrics=['碰撞 '+run.crashes+' 次','咖啡剩余 '+Math.ceil(run.comfort)+'%','两张照片平均 '+r.points+' 分',
      (run.choice==='live'?'全程护送':'滨海直达')+' · 好感 '+Math.ceil(run.comfort)+'%','漂移 '+Math.floor(run.drift)+' 米']
-   const target=['少碰撞，切弯前先减速','入弯前松油门，保留更多咖啡','把地标准星移到取景框中心',
+   const target=['少碰撞，切弯前先减速','入弯前松油门，保留更多咖啡','试试左、右三分构图',
      run.choice==='coast'?'试试绕行护送，陪小夏走到东门':'尽量平稳地完成护送','手刹过弯，累计漂移 45 米']
    const tip=r.grade===3?(index===0||index===4?'再跑一次，挑战自己的最佳车影。':'已获最高评级，去探索下一段旅程。'):
      (j.time?'S 级目标 '+run.par+' 秒内 · ':'S 级目标 92 分 · ')+target[index]
@@ -313,6 +320,9 @@ function endJob(success,reason=''){
    result='<div class="report"><b>'+ranks[r.grade]+'</b><div><strong>'+j.title+' · '+r.points+' 分</strong><p>'+(j.time?elapsed.toFixed(1)+' 秒　':'')+metrics[index]+'</p><small>'+mark+'</small></div><span>+'+money(r.change)+'</span></div>'+
     '<p class="fine">'+(r.awards.map(([label,n])=>label+' +'+n).join('　')||'刷新纪录或提高评级可再获奖金。')+'</p>'+
     (unlocks.length?'<p class="new">解锁了 '+unlocks.join(' · ')+'</p>':'')+'<p>'+tip+'</p>'
+ }
+ if(success&&index===2){
+   result+='<div class="shelf pair">'+run.pictures.map((p,i)=>'<button data-act="album"><img src="'+p.src+'" alt="'+p.title+'"><span>'+subjects[i].name+'　'+run.shots[i]+' 分 · 影集</span></button>').join('')+'</div>'
  }
  feedback(success?'win':'fail')
  job=null;model.goal=model.ghost=model.guest=model.turn=run=null;updateQuest()
@@ -332,22 +342,27 @@ function pass(){
  else if(job===2)notify('沿海滨步道向北走，可长按加速奔跑',3)
 }
 function accuracy(){
- const aim=model.goal.aim,p=world.screenspace(aim,aim.y)
- const dx=p.x-innerWidth/2,dy=p.y-innerHeight/2,unit=Math.min(innerWidth,innerHeight)
- const miss=Math.hypot(dx,dy)/unit
- return {dx,dy,miss,ok:p.visible&&miss<.115,score:Math.round(clamp(100-miss*305,0,100))}
+ const aim=model.goal.aim,{low,high}=subjects[stage]
+ return composition([aim.y,high,low].map(y=>world.screenspace(aim,y)),innerWidth,innerHeight)
 }
 function shoot(){
  if(!model.framing||mode)return
- const aim=accuracy()
- if(!aim.ok){notify('拖动画面，把青色标记移入取景框');return}
- world.render(0,time,true)
- captured=$('screen').toDataURL('image/jpeg',.94)
- $('flash').classList.add('on');setTimeout(()=>$('flash').classList.remove('on'),420)
- feedback('camera')
- const name=stage?'深圳湾大桥':'春笋'
- run.shots[stage]=aim.score
- open('picture',header('POSTCARD   /   '+pad(stage+1),name+'  ·  '+aim.score+' 分')+'<img class="shot" alt="'+name+' 游戏实拍" src="'+captured+'"><a href="'+captured+'" download="深圳湾-'+name+'.jpg">保存明信片</a>'+row(btn('resume','重拍'),btn('accept','确认照片',true)))
+ model.postcard=true
+ try{
+   world.render(0,time,true)
+   const aim=accuracy(),subject=subjects[stage]
+   if(!aim.ok){notify(aim.hint);return}
+   if(world.obstructed(model.goal.aim,subject.high,subject.low)){
+     notify('地标被挡住了 · 退出取景，换个位置试试');return
+   }
+   captured=makePostcard($('screen'),subject.name,weatherNames[model.weather])
+   $('flash').classList.add('on');setTimeout(()=>$('flash').classList.remove('on'),420)
+   feedback('camera')
+   run.shots[stage]=aim.score
+   run.pictures??=[]
+   run.pictures[stage]={src:captured,title:subject.name+' · '+weatherNames[model.weather]}
+   open('picture',header('海风来信   /   '+pad(stage+1)+'　'+aim.name,subject.name+'  ·  '+aim.score+' 分')+'<img class="shot" alt="'+subject.name+' 游戏实拍" src="'+captured+'"><a href="'+captured+'" download="深圳湾-'+subject.name+'.jpg">保存明信片</a>'+row(btn('resume','重拍'),btn('accept','收入影集并继续',true)))
+ }finally{model.postcard=false}
 }
 function framePhoto(){
  const aim=model.goal.aim
@@ -365,7 +380,7 @@ function framePhoto(){
 }
 function adjustPhoto(dx,dy){
  const {yaw,pitch}=run.aim
- model.angle=player.heading=yaw+clamp(delta(player.heading+dx,yaw),-.46,.46)
+ model.angle=player.heading=yaw+clamp(delta(player.heading+dx,yaw),-.66,.66)
  model.pitch=pitch+clamp(model.pitch+dy-pitch,-.35,.35)
 }
 
@@ -417,7 +432,7 @@ function title(){
 function clearActivity(){
  model.speaker=null;clock.reset()
  txt('notice','')
- model.handover=null;$('returnCase').hidden=true
+ model.outing=model.handover=null;$('returnCase').hidden=true
  if(model.room)leaveRoom()
  model.showcase=false;$('welcome').hidden=true;$('hud').hidden=false
  if(errand&&candidate===errand)candidate=encounter(errand.index)
@@ -432,9 +447,10 @@ function explore(){
  const sideStory=save.streetCount>0&&save.rainStory!=='unlocked'&&job===null&&!errand
  open('explore',header('SHENZHEN  /  '+save.visits.length+' OF 03','街区地图')+
  '<button class="contact" data-act="visit-npc">'+icon('talk')+'<span><b>'+candidate.title+'</b><p>'+p.area+' · '+p.name+'　+'+money(candidate.reward)+'</p></span>'+icon('arrow')+'</button>'+
+ (job===null&&!errand?'<button class="walklink" data-act="stroll">'+icon('walk')+'海湾漫步 <small>风铃 · 海鸥 · 望远镜</small><b>'+save.stamps.length+' / 3</b>'+icon('arrow')+'</button>':'')+
  '<div class="places">'+places.map(o=>'<button data-act="visit-'+o.id+'">'+icon(o.id)+o.name+'<small>'+placeDetails[o.id][0]+'</small></button>').join('')+'</div>'+
  '<p class="fine">选个地点，自己导航或快速前往。停稳后点互动按钮，也可按 E。</p>'+
- row(btn('map','导航地图'),btn('jobs','城市委托'),btn('garage','我的车库'))+
+ row(btn('map','导航地图'),btn('jobs','城市委托'),btn('garage','我的车库'),btn('album','我的影集'))+
  (sideStory?row(btn('invitation','阿泽的邀请 · 雨前最后一单')):''))
 }
 function invitation(){
@@ -444,9 +460,11 @@ function invitation(){
  row(btn('resume','继续散步'),btn('walk-shop','沿街导航'),btn('help-shop','快速到店门口',true)))
 }
 function rewardCard(amount){
+ const tip=vinylTip(save,building('shop'))
  open('reward',header('雨前最后一单　/　+'+money(amount),'解锁湾区明信片')+
  '<p class="hint">“谢谢你帮忙！我弟刚跑到桥边，说雨里的湾区灯火，拍下来特别好看。”</p>'+
  '<p>自由漫游中调好视角，打开暂停菜单，选择「拍明信片」。也可以留在店里，稍后再去。</p>'+
+ (tip?row(btn('vinyl','薄荷 S 还差 '+money(tip.short)+' · 去找'+tip.point.name+'  +¥200')):'')+
  row(btn('resume','留在店里'),btn('bay-rain','快速前往 · 雨夜海湾',true)))
 }
 function postcard(){
@@ -462,7 +480,64 @@ function postcard(){
  open('postcard',header('SHENZHEN BAY   /   '+light,area+' · 明信片')+
    '<img class="shot" alt="游戏内拍摄的湾区明信片" src="'+captured+'">'+
    '<a href="'+captured+'" download="鹏城余晖-'+area+'-'+light+'.jpg">保存明信片</a>'+
-   row(btn('resume','继续取景',true)))
+   row(btn('resume','继续取景'),btn('keep','收入影集',true)))
+}
+function stroll(){
+ if(errand||job!==null||model.room)return
+ open('stroll',header('BAY WALK　 /　 '+save.stamps.length+' OF 03','海湾漫步')+
+ '<p>沿海步行，收集三枚纪念章。首访 +¥80，集齐时最后一站 +¥220。</p>'+
+ stops.map((p,i)=>'<div class="stop" style="--ink:'+p.color+'"><b>'+ (save.stamps.includes(p.id)?'✓':pad(i+1))+'</b><div><strong>'+p.name+'</strong><p>'+p.hint+'</p></div>'+btn('trail-'+i,'导航')+btn('near-'+i,'到附近')+'</div>').join('')+
+ row(btn('explore','街区地图'),btn('album','我的影集'),btn('roam','自由漫游')))
+}
+function routeStop(i,jump){
+ const p=stops[i]
+ if(!p||errand||job!==null||model.room)return
+ let start
+ if(jump){
+   start=findFootPoint({x:28.1,z:p.z+2.4,heading:1.06},car,blocked)
+   if(!start){routeStop(i,false);notify('步道临时被挡住，已开始导航');return}
+ }
+ free({...p,kind:'waypoint'})
+ if(start){
+   startOnFoot(model,start)
+   alignCam(Math.atan2(p.x-start.x,start.z-p.z));controlHints()
+ }
+ notify('步行靠近'+p.name+' · '+p.action,2.6)
+}
+function beginStop(p){
+ release()
+ model.goal=null;model.path=[]
+ model.outing={...p,age:0}
+ $('hud').hidden=true;$('returnCase').hidden=false
+ feedback(p.id==='scope'?'camera':p.id==='chimes'?'windbell':'gulls')
+}
+function endStop(){
+ const p=model.outing
+ if(!p)return
+ const award=stamp(save,p.id)
+ if(award)store()
+ model.outing=null;$('hud').hidden=false;$('returnCase').hidden=true
+ const next=stops.findIndex(s=>!save.stamps.includes(s.id))
+ updateQuest()
+ if(award)feedback('pickup')
+ open('stamp',header('海湾漫步　/　'+save.stamps.length+' OF 03',p.name)+
+ '<p class="hint">'+(award?'获得纪念章　+'+money(award):'这枚纪念章已收藏')+(next<0?'　·　海湾漫步已集齐':'')+'</p>'+
+ '<div class="seals">'+stops.map(s=>'<span class="'+(save.stamps.includes(s.id)?'done':'')+'">'+s.name+'</span>').join('')+'</div>'+
+ row(btn('resume','继续散步'),btn('stroll','全部地点'),next<0?btn('job-2','拍摄海风来信',true):btn('trail-'+next,'走去'+stops[next].name,true)))
+}
+function gallery(){
+ const images=album.photos
+ open('album',header('BAY ALBUM　/　'+images.length+' OF 12','我的影集')+
+ '<p class="fine">'+(album.transient?'本次游玩暂存，请及时下载。':'此浏览器最多保留 12 张。选中照片可以下载或设为封面。')+'</p>'+
+ (images.length?'<div class="shelf">'+images.map((p,i)=>'<button data-act="show-'+i+'"><img alt="'+p.title+'" src="'+p.src+'"><span>'+(i?'':'封面 · ')+p.title+'</span></button>').join('')+'</div>':'<p class="hint">完成「海风来信」，或把自由漫游中拍下的明信片收入影集。</p>')+
+ row(btn('resume','返回'),!errand&&job===null&&!model.room?btn('job-2','去拍海风来信',true):''))
+}
+function photoView(i,confirm=false){
+ const p=album.photos[i]
+ if(!p)return gallery()
+ open('album',header('BAY ALBUM　/　'+pad(i+1),p.title)+'<img class="shot" alt="'+p.title+'" src="'+p.src+'">'+
+ '<a download="鹏城余晖-'+p.title+'.jpg" href="'+p.src+'">下载明信片</a>'+
+ (confirm?row(btn('show-'+i,'取消'),btn('remove-'+i,'确认移出影集',true)):row(btn('album','影集'),btn('delete-'+i,'移出'),i?btn('cover-'+i,'设为封面',true):'')))
 }
 function visit(id){
  const npc=id==='npc',p=npc?contact():building(id)
@@ -504,6 +579,10 @@ function rest(){
 }
 function nearby(){
  if(job!==null||errand||model.framing)return null
+ if(!model.room&&!player.driving){
+   const site=stops.find(s=>dist(player,s)<4.65)
+   if(site)return {id:'stop',site,title:site.action,icon:site.id==='scope'?'view':'loc'}
+ }
  if(model.room){
    const r=model.room
    if(dist(player,r.action)<2.15)return {id:'action',title:placeDetails[r.id][2],icon:r.id}
@@ -519,6 +598,7 @@ function interact(){
  const spot=nearby()
  if(!spot||mode)return
  if(player.driving&&Math.abs(car.speed)>2.5){notify('先刹车停稳',1);return}
+ if(spot.id==='stop'){beginStop(spot.site);return}
  if(spot.id==='leave'){leaveRoom();return}
  if(spot.id==='action'){
    switch(model.room.id){
@@ -555,27 +635,26 @@ function streetTarget(){
 function takeErrand(){
  const t=candidate,plan=planEncounter(t,car,blocked)
  if(!plan){resume();notify('步道被挡住，请挪车后再试');return}
- errand=t;lastHit=-10
+ errand=t;lastHit=-10;signal=locator();model.pulse=0
  if(plan.driving){
    world.reserveSpawn(plan.spot);teleport(plan.spot)
  }else{
    startOnFoot(model,plan.spot);controlHints();alignCam(player.heading)
  }
- streetTarget();resume();feedback('event');notify(t.index?t.guide:'靠近耳机时提示音会加快',2.2)
+ streetTarget();resume();feedback('event');notify(t.index?t.guide:'跟着信号走 · 越近闪得越快',2.2)
 }
 function tickStreet(dt,impact,wallTime=dt){
  const t=errand
  if(t.index===1&&impact>8&&!t.damage)notify('相机有磕碰 · 再重撞一次就会损坏')
- if(model.searching&&time>nextPing){
-   const gap=dist(player,model.goal)
-   nextPing=time+clamp(gap/32,.16,1.5)
-   if(gap<30)audio.play('event')
+ if(model.searching){
+   if(signal.tick(dt,dist(player,model.goal)))audio.play('locator')
+   model.pulse=signal.intensity
  }
  const result=advanceEncounter(t,model,dt,impact,wallTime)
  if(!result)return
  if(result.advance){
    streetTarget();feedback('checkpoint')
-   if(t.index===0){player.heading=Math.atan2(t.npc.x-player.x,player.z-t.npc.z);alignCam(player.heading);notify('找到了！沿原路送回给阿泽')}
+   if(t.index===0)notify('已拾取耳机 · 沿箭头送回给阿泽')
    return
  }
  if(!result.fail){
@@ -629,6 +708,21 @@ function chooseCar(i,confirm=false){
 }
 function command(act){
  if(mode==='kiosk')return
+ if(model.guest?.phase==='thanks'&&!mode&&act==='interact'){run.motion=null;pass();return}
+ if(model.outing){
+   if(['skip','interact','menu'].includes(act))endStop()
+   return
+ }
+ if(act.startsWith('trail-')||act.startsWith('near-'))return routeStop(+act.split('-')[1],act.startsWith('near-'))
+ if(mode==='album'){
+   const [action,idx]=act.split('-'),i=Number(idx)
+   if(action==='show'||action==='delete')return photoView(i,action==='delete')
+   if(action==='cover'||action==='remove'){
+     if(action==='remove')album.remove(i)
+     else album.cover(i)
+     return gallery()
+   }
+ }
  if(model.handover){
    if(['skip','interact','menu'].includes(act))finishStreet(errand,model.handover.result)
    return
@@ -688,6 +782,17 @@ function command(act){
     notify('拖动画面取景 · 在暂停菜单拍明信片',4)
     break
   }
+  case 'vinyl':{
+    const tip=vinylTip(save,building('shop'))
+    if(tip){free({...tip.point,vinyl:true,kind:'waypoint'});notify('找唱片 · 走近拾取  +¥200')}
+    else resume()
+    break
+  }
+  case 'stroll':stroll();break
+  case 'keep':
+    if(mode==='postcard')album.add({src:captured,title:district(player)+' · '+weatherNames[model.weather]})
+    // fall through
+  case 'album':{const page=mode;album.ready.then(()=>{if(page===mode)gallery()});break}
   case 'postcard':postcard();break
   case 'take':takeErrand();break
   case 'interact':interact();break
@@ -710,7 +815,9 @@ function command(act){
   case 'recover':recover();break
   case 'retry':if(job!==null)startJob(job);else if(errand){candidate=encounter(errand.index);travel('npc',true);takeErrand()}break
   case 'shoot':shoot();break
-  case 'accept':resume();pass();break
+  case 'accept':
+    if(mode!=='picture')break
+    album.add(run.pictures[stage]);resume();pass();break
  }
 }
 const keymap={KeyN:'audio',KeyF:'swap',KeyV:'view',KeyH:'horn',KeyM:'map',KeyJ:'jobs',KeyR:'recover',KeyE:'interact',Escape:'menu',KeyP:'menu'}
@@ -718,7 +825,7 @@ const keys=['ArrowLeft','ArrowRight','ArrowUp','ArrowDown','KeyW','KeyA','KeyS',
 function bind(){
  window.addEventListener('keydown',e=>{
    if(mode==='kiosk')return
-   if(model.handover){
+   if(model.handover||model.outing){
      if(['KeyE','Space','Escape','Enter'].includes(e.code)&&!e.repeat){e.preventDefault();command('skip')}
      return
    }
@@ -747,7 +854,7 @@ function bind(){
  })
  document.addEventListener('pointerdown',e=>{
    audio.unlock()
-   if(mode||run?.motion||model.handover)return
+   if(mode||run?.motion||model.handover||model.outing)return
    const b=e.target.closest('[data-key]')
    if(b){
      e.preventDefault();b.setPointerCapture(e.pointerId);b.classList.add('held')
@@ -780,7 +887,7 @@ function bind(){
     model.pitch=clamp(model.pitch-dy,-.57,player.firstPerson?1.35:.55)
  })
  window.addEventListener('blur',release)
- document.addEventListener('visibilitychange',()=>{prevTime=performance.now();if(document.hidden&&!mode&&!model.handover)menu()})
+ document.addEventListener('visibilitychange',()=>{prevTime=performance.now();if(document.hidden&&!mode&&!model.handover&&!model.outing)menu()})
  window.addEventListener('resize',()=>{dirty=true;radarTime=0})
  document.addEventListener('contextmenu',e=>{if(!mode)e.preventDefault()})
 }
@@ -811,7 +918,7 @@ function mission(dt,raceTime=dt){
  if(!target)return
  const gap=dist(player,target)
  if(target.kind==='waypoint'){
-   if(gap<(target.id&&!player.driving?5:8)){model.goal=null;notify('已抵达目的地');feedback('checkpoint');updateQuest()}
+   if(target.vinyl?gap<=(player.driving?2.65:1.7):gap<(target.id&&!player.driving?4.5:8)){model.goal=null;if(!target.vinyl){notify(target.action?(player.driving?'停稳下车，沿步道靠近':'步行靠近 · '+target.action):'已抵达目的地');feedback('checkpoint')};updateQuest()}
    return
  }
  if(target.kind==='photo'){
@@ -830,7 +937,13 @@ function mission(dt,raceTime=dt){
      if(g.speed>.01)g.heading=dx<0?-Math.PI/2:Math.PI/2
      g.x+=Math.sign(dx)*g.speed*dt;g.z=-120+clamp((-13-g.x)*.55,0,1.85)
    }
-   if(!player.driving&&gap<3.15&&(!g||dist(g,target)<3.5)){feedback('crowd');pass()}
+   if(!player.driving&&gap<3.15&&(!g||dist(g,target)<3.5)){
+     feedback('crowd')
+     if(!g){pass();return}
+     release()
+     run.motion={duration:2.05,age:0,heading:g.heading}
+     Object.assign(g,{phase:'thanks',speed:0,progress:0})
+   }
    return
  }
  if(!player.driving||!started)return
@@ -846,6 +959,11 @@ function mission(dt,raceTime=dt){
 }
 function step(dt,ctrl,raceTime=dt){
  time+=dt
+ if(model.outing){
+   model.outing.age+=dt
+   if(model.outing.age>4.5)endStop()
+   return
+ }
  if(model.handover){
    const cut=model.handover
    cut.progress=Math.min(1,cut.progress+dt/2.1)
@@ -869,6 +987,7 @@ function step(dt,ctrl,raceTime=dt){
    if(run){
      const before=run.comfort
      stress(run,car,ctrl,dt,crash?impact:0,model.guest?.phase==='riding')
+     if(job===3&&run.comfort>before)notify('小夏  ·  这样好多了，谢谢。  好感 +'+Math.ceil(run.comfort-before),2)
      if(run.comfort<before&&(crash||Math.ceil(before/20)>Math.ceil(run.comfort/20))){
        if(job===1)feedback('spill')
        notify(job===1?'咖啡洒了 · 入弯前先松油门':'小夏  ·  开慢点，我有点晕。',1.9)
@@ -889,7 +1008,7 @@ function step(dt,ctrl,raceTime=dt){
  tokens.forEach((p,i)=>{
    if(save.collected.includes(i)||dist(player,p)>(player.driving?2.65:1.7))return
    save.collected.push(i);save.credits+=200;store();updateQuest()
-   feedback('pickup');notify('拾获'+p.name+' · '+save.collected.length+' / 6　+¥200',1.45)
+   feedback('pickup');notify('拾获'+p.name+' · +¥200'+(model.goal?.vinyl?'　余额足够购买薄荷 S':' · '+save.collected.length+' / 6'),2.25)
  })
  if(errand)tickStreet(dt,eventCrash,raceTime)
  else mission(dt,raceTime)
@@ -916,6 +1035,15 @@ function objective(){
  $('touch').classList.toggle('inactive',filming)
  document.body.classList.toggle('inside',player.driving&&player.firstPerson)
  const progress=$('progress')
+ progress.classList.toggle('seeking',model.searching)
+ if(model.searching)progress.style.setProperty('--signal',model.pulse||0)
+ const cup=$('cup')
+ cup.hidden=job!==1||filming
+ if(!cup.hidden){
+   cup.style.setProperty('--tilt',Math.round(run.tilt*34)+'deg')
+   cup.style.setProperty('--level',(88-run.comfort*.63)+'%')
+   cup.classList.toggle('risk',Math.abs(run.tilt)>.61||(gap<48&&Math.abs(car.speed)>18)||down('KeyS','ArrowDown')&&Math.abs(car.speed)>13)
+ }
  progress.hidden=(!errand&&![1,3,4].includes(job))||filming
  if(errand){
    const search=errand.index===0,fragile=errand.index===1
@@ -926,7 +1054,7 @@ function objective(){
    progress.classList.toggle('danger',fragile&&amount<100)
  }else if(!progress.hidden){
    const amount=job===4?Math.min(100,run.drift/45*100):run.comfort
-   txt('statusName',job===4?'漂移距离':job===1?'咖啡余量':'乘客好感')
+   txt('statusName',job===4?'漂移距离':job===1?'咖啡余量':run.steady>1&&run.restored<12?'平稳驾驶…':'乘客好感')
    txt('quality',job===4?Math.floor(run.drift)+' / 45 m':Math.ceil(amount)+'%')
    $('fill').style.width=amount+'%'
    progress.classList.toggle('danger',job!==4&&amount<40)
@@ -934,28 +1062,32 @@ function objective(){
  if(onFoot&&!errand&&!model.room&&dist(player,car)<4.8)prompt=touch?'点方向盘上车':'按 F 上车'
  if(goal){
    if(errand?.index===0){
-     if(!model.searching)prompt='把耳机送还给阿泽'
+     if(!model.searching){
+       const angle=delta(Math.atan2(goal.x-player.x,player.z-goal.z),player.heading)
+       prompt=Math.abs(angle)>.85?(angle>0?'向右转，回到阿泽身边 →':'← 向左转，回到阿泽身边'):'把耳机送还给阿泽'
+     }
      else {
        const target=player.x<21&&gap>15?{x:26,z:player.z}:goal
        const angle=delta(Math.atan2(target.x-player.x,player.z-target.z),player.heading)
-       prompt=Math.abs(angle)>.68?(angle>0?'向右转  →':'←  向左转'):gap<14?'附近有信号，寻找白色耳机盒':target===goal?'沿步道向前，留意信号强弱':'走到海边的步道上'
+       prompt=Math.abs(angle)>.68?(angle>0?'向右转  →':'←  向左转'):gap<14?'留意长椅脚边的闪光':target===goal?'沿步道向前，留意信号强弱':'走到海边的步道上'
      }
    }
    else if(goal.kind==='photo'){
      if(model.framing){
-       const {dx,dy,score,ok}=accuracy()
-       if(ok&&$('notice').textContent.includes('拖动画面，把'))txt('notice','')
+       const {dx,dy,score,ok,zone,name,hint}=accuracy()
+       $('lens').style.setProperty('--zone',zone*100+'%')
        $('lens').classList.toggle('ready',ok)
        $('lens').style.setProperty('--dx',clamp(dx,-innerWidth*.4,innerWidth*.4)+'px')
        $('lens').style.setProperty('--dy',clamp(dy,-innerHeight*.36,innerHeight*.36)+'px')
-       txt('focusText',ok?'构图 '+score+' 分':touch?'拖动对准青色标记':'拖动画面或用方向键构图')
+       txt('focusText',ok?name+'  ·  '+score+' 分':hint)
        prompt='';$('snap').classList.toggle('ready',ok)
      }else prompt=player.driving&&gap<45?(touch?'停稳后点左侧下车':'停稳后按 F 下车'):goal.name
-   }else if(goal.kind==='walk')prompt=player.driving?(touch?'点左侧下车，步行到东门':'按 F 下车，步行到东门'):'走到东门灯牌下'
+   }else if(model.guest?.phase==='thanks')prompt='小夏  ·  谢谢你陪我走到这里！'
+   else if(goal.kind==='walk')prompt=player.driving?(touch?'点左侧下车，步行到东门':'按 F 下车，步行到东门'):'走到东门灯牌下'
    else if(filming)prompt=model.guest.phase==='boarding'?'小夏正在上车':'小夏  ·  谢谢，赶上开场了！'
    else if(onFoot&&job!==null&&dist(player,car)>=4.8)prompt='上车继续当前挑战'
    else if(model.turn==='stop'&&gap<75)prompt=(run||errand).park>0?'保持停车…':gap<30?'在黄圈内刹车停稳':goal.name
-   else if(['left','right'].includes(model.turn)&&gap<95)prompt=gap<45&&Math.abs(car.speed)>21?'减速 · '+goal.name.slice(0,2):goal.name
+   else if(['left','right'].includes(model.turn)&&gap<95)prompt=gap<45&&Math.abs(car.speed)>21?(job===1?'先松油门 · 留意液面':'减速 · '+goal.name.slice(0,2)):gap>48?goal.name:''
    else if(!started&&job===0&&!onFoot&&player.firstPerson)prompt=touch?'按住油门出发':'按 W 出发，沿箭头过弯'
    else if(job===4&&gap<100&&model.turn==='straight')prompt=goal.name
  }
@@ -988,7 +1120,7 @@ function objective(){
  document.querySelector('#diamond svg').style.transform='rotate('+((outside?(diff>0?0:180):model.turn==='left'?180:model.turn==='right'?0:90)-45)+'deg)'
 }
 function hud(){
- if(model.handover)return
+ if(model.handover||model.outing)return
  if(time>noteEnd)txt('notice','')
  if(!model.room&&radarTime<=time){
    radarTime=time+.062

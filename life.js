@@ -190,6 +190,25 @@ function motor(style) {
   return layers;
 }
 
+// One instanced canopy pass in rain. The shaft meets the bent right arm.
+function rainCanopy(){
+  const fabric=new Parts()
+  const point=(i,r)=>{
+    const a=i*PI/16,fold=cos(i*PI/2)
+    return [.145+r*cos(a),2.125-.78*r*r-.016*r*fold,-.16+r*sin(a)]
+  }
+  const bands=[0,.18,.35,.509,.535,.57]
+  for(let i=0;i<32;i++)for(let k=1;k<bands.length;k++){
+    const a=bands[k-1],b=bands[k]
+    const dye=k===4?0xfffde8:i%4===0?0x99a8bb:i%4===3?0xc2ccda:0xf7f9ff
+    fabric.quad(point(i,a),point(i+1,a),point(i+1,b),point(i,b),dye)
+  }
+  fabric.box(0x929ba8,.145,1.565,-.16,.014,1.2,.014)
+  fabric.box(0x403b4d,.145,1.024,-.16,.035,.22,.031)
+  fabric.box(0x2e3244,.145,2.141,-.16,.031,.05,.031)
+  return fabric.finish()
+}
+
 function runner(scene,style=0) {
   const fan=style===5,street=!fan&&style!==0;
   const [body,face,thigh,calf,sleeve,wrist]=figure(style,true,street);
@@ -225,7 +244,7 @@ function runner(scene,style=0) {
   root.userData.pose=(t,p,phase)=>{
     root.visible=!!p && (fan?p.phase!=='riding':!p.driving&&!p.firstPerson);
     if(!root.visible)return;
-    root.position.set(p.x,0,p.z); root.rotation.y=-p.heading;
+    root.position.set(p.x,0,p.z); root.rotation.y=-p.heading-(p.watch||0)*1.34;
     const speed=abs(street?p.stride:p.speed||0),walk=min(speed/1.24,1),run=min(1,max(0,(speed-2)/4));
     if(street)root.scale.set(p.height*p.width,p.height,p.height);
     const pulse=sin(t*2.31+(street?p.width*11:0));
@@ -251,11 +270,28 @@ function runner(scene,style=0) {
     ground=max(.867-.022*run,ground)+.033*run*reach*reach;
     torso.position.y=ground+.004*pulse;
     for(const limb of limbs)limb.hip.position.y=ground;
+    if(street&&scene.userData.weather==='rain'){
+      const {shoulder,elbow}=limbs[1]
+      shoulder.rotation.x=-.36
+      shoulder.rotation.z=.068
+      elbow.rotation.x=1.99
+      elbow.rotation.z=-.36
+    }else if(p.watch){
+      const {shoulder,elbow}=limbs[1]
+      shoulder.rotation.x+=p.watch*1.16
+      elbow.rotation.x+=p.watch*1.87
+      shoulder.rotation.z+=p.watch*.24
+      head.rotation.y-=.22*p.watch
+    }
     if(fan){
       const {shoulder,elbow}=limbs[1], progress=min(1,max(0,p.progress||0));
       const wave=p.phase==='waiting'?1:p.phase==='boarding'?max(0,1-progress*6):0;
       // Lower the light stick when walking, lift it again for a goodbye.
-      const raise=p.phase==='leaving'?max(0,1-abs(progress-.64)*3):wave;
+      const raise=p.phase==='thanks'?min(1,progress*4)*(1-max(0,progress-.78)*4):p.phase==='leaving'?max(0,1-abs(progress-.64)*3):wave;
+      if(p.phase==='thanks'){
+        head.rotation.x-=.19*sin(progress*PI)
+        head.rotation.z+=.096*sin(progress*PI)
+      }
       shoulder.rotation.z=.22+raise*(1.95+.31*sin(t*6));
       shoulder.rotation.x*=1-raise;
       elbow.rotation.z=raise*(.68+.23*sin(t*6+.68));
@@ -303,6 +339,9 @@ export function buildLife(scene){
     const capacity=vehicles.filter(v=>v.style===style).length;
     motors[style]=motor(style).map(([p,m])=>batch(p.finish(),m||labels,capacity));
   }
+  const umbrellas=batch(rainCanopy(),matte,people.length)
+  umbrellas.name='Rain canopies'
+  const dyes=[0x66d7d9,0xe38c58,0xffc353,0xd97691]
   const figures=[1,2,3,4].map(style=>{
     const capacity=people.filter(p=>p.style===style-1).length;
     return figure(style,false,true).map((g,i)=>batch(g,matte,capacity*(i===0?1:2)));
@@ -426,6 +465,11 @@ export function buildLife(scene){
       }
       const close=hypot(p.x-viewer.x,p.z-viewer.z);
       if(close>116||close<.53) continue;
+      if(scene.userData.weather==='rain'&&close<38){
+        matrix(root,p.x,.07,p.z,-p.heading-(p.watch||0)*1.34,0,p.height*p.width,p.height,p.height)
+        umbrellas.setMatrixAt(umbrellas.count,root)
+        umbrellas.setColorAt(umbrellas.count++,tint.setHex(dyes[p.style]))
+      }
       if(close<(scene.userData.software?6.5:9)){
         const pool=nearby[p.style],index=used[p.style]++;
         const actor=pool[index]??(pool[index]=runner(scene,p.style+1));
@@ -434,7 +478,7 @@ export function buildLife(scene){
         continue;
       }
       const swing=p.stride ? .419*sin(p.phase) : 0;
-      matrix(root,p.x,.07,p.z,-p.heading,0,p.height*p.width,p.height,p.height);
+      matrix(root,p.x,.07,p.z,-p.heading-(p.watch||0)*1.34,0,p.height*p.width,p.height,p.height);
       const hip=.867*cos(swing)+.152*abs(sin(swing));
       function part(mesh,x,y,z,angle){
         matrix(bone,x,y,z,0,angle).premultiply(root);

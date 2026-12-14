@@ -19,6 +19,7 @@ export function restoreProfile(input){
   if(!inRange(s.paint,paints.length))s.paint=0
   if(!inRange(s.kit,kits.length))s.kit=0
   if(!inRange(s.sound,3))s.sound=1
+  s.stamps=[...new Set((Array.isArray(s.stamps)?s.stamps:[]).filter(k=>['chimes','gulls','scope'].includes(k)))]
   s.collected=indices(s.collected,tokens.length)
   s.legacyPaints=indices(s.legacyPaints,paints.length)
   s.grades=Object.fromEntries(Object.entries(fields(s.grades,v=>inRange(v,ranks.length)))

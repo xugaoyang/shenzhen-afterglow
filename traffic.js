@@ -190,7 +190,8 @@ function crowd() {
       const a=(i+seed)*1.39;
       people.push({route,s:route.length*(i+.33+.18*sin(a))/count,next:base+(i+1)%count,
         height:.985+.069*cos(a),width:1+.082*sin(a*.75),style:(people.length*7+seed)%4,
-        speed:1.17+.12*cos(a*2),phase:seed+i*.9});
+        runner:seed===12&&i%5===0,rest:seed===12&&i%5===2,
+        speed:seed===12&&i%5===0?3.15:1.17+.12*cos(a*2),phase:seed+i*.9});
     }
   }
   for(let j=0;j<5;j++) for(let i=0;i<3;i++){
@@ -222,7 +223,11 @@ export function createTraffic(){
       const blocked=hypot(p.x-viewer.x,p.z-viewer.z)<1.15 ||
         hypot(p.x-car.x,p.z-car.z)<3 ||
         (onFoot && hypot(p.x-guest.x,p.z-guest.z)<1.03);
-      p.stride=blocked?0:min(p.speed,max(0,gap-.96));
+      // A few walkers pause toward the water. Keep route heading separate
+      // from their upper-body pose so walkers behind them slow naturally.
+      const chance=p.rest&&p.x>29?Math.max(0,sin(t*.58+p.height*150)-.66):0
+      p.watch=min(1,chance*5)
+      p.stride=blocked?0:min(p.speed*(1-p.watch),max(0,gap-.96));
       p.s=(p.s+dt*p.stride)%p.route.length;
       p.phase+=dt*p.stride*4.27;
       p.route.sample(p,p.s);

@@ -33,7 +33,7 @@ export function paintLock(save,i){
 }
 export function begin(id){
  const j=jobs[id]
- return {id,points:j.points,par:j.par,choice:'',comfort:100,drift:0,shots:[],crashes:0,rescues:0,
+ return {id,points:j.points,par:j.par,choice:'',comfort:100,steady:0,restored:0,tilt:0,drift:0,shots:[],crashes:0,rescues:0,
   park:0,trace:[],motion:null}
 }
 export function chooseRoute(run,kind){
@@ -52,6 +52,17 @@ export function stress(run,car,ctrl,dt,impact,aboard){
  const braking=ctrl.brake?clamp((speed-13)/18,0,1):0
  const loss=(impact>4?clamp(impact*1.5,6,36):0)+dt*(12*lateral+13*braking+(car.drift?12:0))
  run.comfort=clamp(run.comfort-loss*(run.id===1?1:.85),0,100)
+ if(run.id===1){
+   const force=clamp(-car.speed*car.steer/14,-1,1)
+   run.tilt+=(force-run.tilt)*(1-Math.exp(-dt*7))
+ }else{
+   const calm=loss===0&&!ctrl.brake&&speed>=6&&speed<=23&&Math.abs(car.steer)<.18
+   run.steady=calm&&run.comfort<100?run.steady+dt:0
+   if(run.steady>=4&&run.restored<12){
+     const gift=Math.min(4,12-run.restored,100-run.comfort)
+     run.restored+=gift;run.comfort+=gift;run.steady=0
+   }
+ }
 }
 export function score(run,seconds){
  const time=100-1.45*Math.max(0,seconds-run.par)

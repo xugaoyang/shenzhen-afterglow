@@ -1,3 +1,4 @@
+import {promenade,viewStop} from './promenade.js'
 import {createSunAtlas} from './sunAtlas.js'
 import {frameResident} from './dialogueCamera.js'
 import {vehicleShade} from './waterfront.js'
@@ -67,6 +68,7 @@ export function makeWorld(canvas,model){
  const updateStreets=buildStreets(scene,solids,sunAtlas,sky)
  const updateCity=buildCity(scene,solids,sunAtlas,sky)
  const updateDistrict=buildDistrict(scene,solids,sunAtlas)
+ const walkSites=promenade(scene,solids)
  const body=makeFleet()
  const interiors=new Map()
  let paintColor
@@ -113,6 +115,20 @@ export function makeWorld(canvas,model){
  const screenspace=(target,h)=>{
    look.set(target.x,h,target.z).project(camera)
    return {x:(1+look.x)*innerWidth/2,y:(1-look.y)*innerHeight/2,visible:look.z<1&&look.z>0}
+ }
+ // Only at shutter time. Both sample rays stop before the subject itself.
+ const blockers=[]
+ scene.traverse(o=>{
+   if(o.isMesh&&['Lighting masts','Palm bark','Palm fronds','Direction signs','Signal posts','Wind organ','Bay telescope'].includes(o.name))blockers.push(o)
+ })
+ function obstructed(aim,top,base){
+   const ray=new T.Raycaster()
+   return [top,base].every(y=>{
+     const direction=new T.Vector3(aim.x,y,aim.z).sub(camera.position)
+     ray.far=Math.min(45,direction.length()*.8)
+     ray.set(camera.position,direction.normalize())
+     return blockers.some(o=>o.visible&&o.parent.visible&&ray.intersectObject(o,false).length)
+   })
  }
  function tick(dt,t){
    if(!model.room){
@@ -163,8 +179,13 @@ export function makeWorld(canvas,model){
    camera.rotation.set(framing?pitch:tilt+pitch,-angle,drive?-car.steer*speedNorm*.035:0,'YXZ')
    // Let the passenger cross the shot, with the car and meeting point both in view.
    const guest=model.guest
-   const sequence=guest&&['boarding','leaving'].includes(guest.phase)
-   if(sequence){
+   const thanks=guest?.phase==='thanks'
+   const sequence=guest&&['boarding','leaving','thanks'].includes(guest.phase)
+   if(thanks){
+     camera.position.set(guest.x+3.06-.4*guest.progress,1.54,guest.z+1.18)
+     camera.lookAt(guest.x,1.23,guest.z)
+     camera.fov=ratio<1?69:40;camera.updateProjectionMatrix()
+   }else if(sequence){
      const side=guest.phase==='boarding'?1:-1
      camera.position.set(car.x+3.3,2.05,car.z+side*5.65)
      camera.lookAt((guest.x+car.x)/2,1,(guest.z+car.z)/2)
@@ -189,6 +210,8 @@ export function makeWorld(canvas,model){
      camera.rotation.set(portrait?portraitTilt:-.025,-az+(portrait?0:.182),0,'YXZ')
      camera.updateProjectionMatrix()
    }
+   if(model.outing)viewStop(camera,model.outing,ratio)
+   walkSites(camera,t,model.outing)
    const lookFrom=model.speaker?frameResident(camera,model.speaker,ratio):null
    camera.updateMatrixWorld()
    sky.position.copy(camera.position)
@@ -196,14 +219,14 @@ export function makeWorld(canvas,model){
    sunAtlas?.bake()
    updateDistrict(lookFrom?{...model,player:lookFrom,postcard:true}:model,t)
    updateCity?.(camera,t)
-   present(paused?0:dt,t,car,lookFrom?{...player,firstPerson:true}:player,model.guest,camera)
-   guide(lookFrom||sequence||model.searching||model.postcard?{goal:null}:model,t);ghost(model,t);concert(model,t,camera)
+   present(paused?0:dt,t,car,lookFrom||thanks||model.outing?{...player,firstPerson:true}:player,model.guest,camera)
+   guide(lookFrom||model.outing||sequence||model.searching||model.postcard?{goal:null}:model,t);ghost(model,t);concert(model,t,camera)
    shade(car,camera,onRoad(car))
    updateWater(t,camera)
-   markers(player,goal,save.collected,t,framing||sequence||model.searching||model.postcard||!!lookFrom,model.postcard||!!lookFrom)
+   markers(player,goal,save.collected,t,framing||sequence||model.searching||model.postcard||!!lookFrom||!!model.outing,model.postcard||!!lookFrom||!!model.outing||framing)
    updateStreets?.(camera,t)
    if(gl)renderer.render(scene,camera)
    else renderer.render(scene,camera,t,Math.abs(player.speed)>1&&!paused)
  }
- return {render,reserveSpawn,tick,resize,adjustQuality,solids,scenery,vehicles,screenspace,paint,room}
+ return {render,obstructed,reserveSpawn,tick,resize,adjustQuality,solids,scenery,vehicles,screenspace,paint,room}
 }

@@ -220,7 +220,7 @@ export function makeAudio() {
   }
   function play(name) {
     if (!ctx || !mode) return;
-    if (paused && (name === 'chime' || name === 'event')) return;
+    if (paused && ['chime','event','locator','windbell','gulls'].includes(name)) return;
     const t = ctx.currentTime;
     const cooldown = name === 'chime' ? .68 : name === 'event' ? .55 :
       name === 'horn' ? .36 : name === 'crash' ? .2 : .04;
@@ -239,6 +239,23 @@ export function makeAudio() {
           tone(motion, t + delay, 'sine', f, .86, .066, f, .009);
           tone(motion, t + delay, 'sine', f * 2.69, .23, .012);
           tone(motion, t + delay + .049, 'sine', f * 1.004, .65, .019);
+        }
+        break;
+      case 'locator':
+        tone(motion,t,'sine',hz(83),.092,.105,hz(86),.005);
+        tone(motion,t+.019,'sine',hz(95),.062,.028);
+        break;
+      case 'windbell':
+        [78,85,81,90,88,85,93].forEach((n,i)=>{
+          const at=t+[0,.24,.39,.75,1.03,1.48,1.86][i];
+          tone(motion,at,'sine',hz(n),1.36,.084,hz(n),.005);
+          tone(motion,at,'sine',hz(n)*2.72,.39,.016);
+        });
+        break;
+      case 'gulls':
+        for(const delay of [0,.28,1.04]){
+          tone(motion,t+delay,'triangle',hz(87),.27,.038,hz(77),.044);
+          tone(motion,t+delay+.07,'sine',hz(96),.19,.014,hz(88));
         }
         break;
       case 'event':

@@ -120,11 +120,18 @@ export const waterFragment=`
     float crest=.56*swell.z+longwave.z+.46*chop.z+.21*ripple.z;
     vec2 slope=swell.xy*.036+longwave.xy*.071+(chop.xy*rot1)*.074+
                (ripple.xy*rot2)*.071+fine.xy*(rain?.115:.042);
+    // Attenuate sub-pixel ripples instead of flickering on distant rows.
+    float footprint=max(length(dFdx(p)),length(dFdy(p)));
+    float detail=1.-smoothstep(.12,1.65,footprint);
+    slope=mix(swell.xy*.041+longwave.xy*.062+chop.xy*.026,slope,.38+.62*detail);
     slope*=.69+.71*wind;
+
     // Wind waves run into the sloping toe, turn and meet the backwash.
     float surge=sin(shore*1.77+t*2.46+p.y*.36+.94*longwave.z+.45*swell.y);
     float returnFlow=sin(shore*2.23-t*1.46+p.y*.61+longwave.y);
     slope.x+=shoal*(.062*surge+.046*returnFlow);
+    slope.y+=shoal*.049*sin(shore*.91+t*1.68+p.y*1.12+chop.y);
+    slope+=vec2(slope.y,-slope.x)*swell.x*.32;
     slope*=rain?1.28:1.;
     vec3 N=normalize(vec3(-slope.x,1.,-slope.y));
     vec3 r=reflect(incident,N);
@@ -182,7 +189,7 @@ export const waterFragment=`
     // into a low-contrast streak towards the horizon as waves subpixel-filter.
     float miss2=dot(r-sun,r-sun);
     // Broaden subpixel glints and reduce their peaks to avoid strobing.
-    float scatter=1.+min(2.9,13.*length(fwidth(r)));
+    float scatter=1.+min(3.9,15.*length(fwidth(r)))+1.25*(1.-detail);
     float spec=exp(-miss2*(day?1260.:950.)/scatter)/scatter;
     float glow=exp(-miss2*19.)*.23+exp(-miss2*151.)*.44;
     float distant=smoothstep(32.,260.,d)*exp(-az*az*335.)*along;
@@ -200,7 +207,7 @@ export const waterFragment=`
         vec2 edge=abs(vec2(dx,deckOffset-.13*dx))-(tower?vec2(6.5,10.5):vec2(2.55,4.25));
         float margin=length(max(vec2(0.),edge));
         float ring=margin-.31*crest-.21*chop.z;
-        rgb*=.52+.48*smoothstep(.09,3.6,ring);
+        rgb*=.43+.57*smoothstep(.12,4.8,ring);
         float foam=band(ring-.46,.21,.83)*smoothstep(-.5,.43,longwave.z+ripple.x);
         rgb=mix(rgb,dark?vec3(.21,.35,.51):vec3(.74,.81,.82),foam*.52);
       }

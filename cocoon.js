@@ -86,7 +86,7 @@ export function buildCocoon(scene,solids,batch,sign){
      const a=(i+(j%2)*.5)*da
      const center=shell(a,v)
      const pts=[shell(a-da/2,v),shell(a,max(0,v-dv)),shell(a+da/2,v),shell(a,min(1,v+dv))]
-     const open=.83*(1-smooth(v,.24,.79))*(1-.84*smooth(perimeter(a)[1],4,8))
+     const open=.91*(1-smooth(v,.24,.79))*(1-.84*smooth(perimeter(a)[1],4,8))
      const amount=.56+.36*sin(v*1.9)+.10*cos(2*a-.58)+.04*sin(i*1.276+j*3.5)
      const tone=steelTint.lerpColors(shade,light,min(1,amount))
      if(open<.09||!j||j===2*courses){
@@ -149,10 +149,22 @@ export function buildCocoon(scene,solids,batch,sign){
      else s.block(x+u,y,z+v,w,h,d,col,t)
    }
    const len=n*1.72
-   place(0,.12,-.76,len+1,4.3,1.56,0x101e31)
+   // Recess the inner lobby behind the pulled-open centre doors.
+   place(0,.12,-1.53,len+1,4.3,.15,0x101e31)
+   place(0,.22,-.7,len,.15,1.63,0x9eabae,steel)
+   for(const side of [-1,1])place(side*len*.5,.23,-.73,.18,3.63,1.58,0x32465a)
+   for(let k=-3;k<=3;k++){
+     place(k*1.14,.34,-1.39,.98,2.8,.065,0x562f28,glass,0xffb16e)
+     place(k*1.14,2.93,-1.21,.79,.095,.08,night,led)
+     place(k*1.14,.38,-.62,.073,1.12,.16,0x607484,steel)
+     place(k*1.14,1.48,-.62,.19,.069,.21,0x76ffd8,led)
+   }
    for(let i=0;i<n;i++){
      const u=(i+.5-n*.5)*1.72
-     place(u,.38,.05,1.68,3.38,.057,0x80a5b6,glass,0x1b344b)
+     if(abs(u)<1.8)continue
+     place(u,.38,.05,1.68,3.38,.057,0x698899,glass,0x1b344b)
+     place(u,2.76,.104,1.65,.115,.018,0x95bfd1)
+     place(u,2.25,.104,1.65,.041,.018,0x79a5b8)
      place(u-.83,.37,.12,.061,3.4,.108,0xadc0ca,steel)
      place(u,1.45,.128,1.66,.083,.024,0xe3f3ff)
      place(u+(i%2?-.67:.67),1.05,.175,.056,.81,.095,0xd6dfe3,steel)

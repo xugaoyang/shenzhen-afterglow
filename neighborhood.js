@@ -44,10 +44,10 @@ export function encounter(index,random=Math.random){
  const alt=random()<.5
  const base={npc,index,title:errandNames[index],step:0,clock:0,damage:0,park:0}
  if(index===0){
-   const hidden=walk(26,alt?86:174,'沿海找耳机')
+   const hidden=walk(25.94,alt?91.02:156.02,'去长椅旁找耳机')
    return {...base,limit:80,reward:420,
-     brief:'“跑步时耳机掉在了海滨步道。靠近它就能听到提示音，你能帮我找回来吗？”',
-     guide:alt?'沿步道往北找，留意信号强弱。':'沿步道往南找，留意信号强弱。',
+     brief:'“刚才在步道的长椅边系鞋带，耳机盒不见了。能帮我找找吗？靠近它会响。”',
+     guide:alt?'沿步道往北找，留意长椅边的闪光。':'沿步道往南找，留意长椅边的闪光。',
      points:[hidden,walk(npc.x,npc.z,'送还耳机')]}
  }
  if(index===1){
@@ -73,7 +73,7 @@ export function updateErrand(task,player,car,dt,impact=0,wallTime=dt){
  if(task.index===2&&car.drift&&player.driving)task.drift+=Math.abs(car.speed)*dt
  const fail=task.clock>=task.limit?'没赶上约定时间':task.index===1&&task.damage>=2?'相机摔坏了':''
  let passed=false
- if(p.kind==='walk')passed=!player.driving&&gap<3.6
+ if(p.kind==='walk')passed=!player.driving&&gap<(task.index===0&&task.step===0?2.15:3.6)
  else if(p.kind==='stop'){
    task.park=player.driving&&gap<6.5&&Math.abs(car.speed)<1.5?task.park+dt:0
    passed=task.park>=.6

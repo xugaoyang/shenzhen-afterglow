@@ -456,3 +456,55 @@ body:has(#overlay:not([hidden]) .conversation) #hud{display:none}
  .coveractions button{padding:10px 5px}
  #skySwitch{bottom:max(3vh,env(safe-area-inset-bottom),14px)}
 }
+
+/* 0.6 · bayside walks */
+#progress.seeking::before{content:'';width:7px;height:7px;align-self:center;border-radius:50%;background:#92fff2;opacity:calc(.34 + var(--signal)*.66);box-shadow:0 0 calc(1px + var(--signal)*10px) 2px var(--aqua);transform:scale(calc(1 + var(--signal)*.5))}
+#progress.seeking #statusName{margin-right:auto}
+#progress.seeking #fill{filter:brightness(calc(1 + var(--signal)))}
+#cup{position:absolute;top:calc(var(--top) + 82px);left:calc(var(--left) + 189px);border-radius:6px;background:#0c1929ea;width:34px;height:34px;display:grid;place-items:center}
+#cup div{position:relative;width:17px;height:20px;border:2px solid #ebfffd;border-radius:2px 2px 6px 6px;overflow:hidden}
+#cup i{position:absolute;width:40px;height:38px;left:-13px;top:var(--level);transform-origin:top center;transform:rotate(var(--tilt));background:linear-gradient(#fff1c5 1px,#ebb679 3px,#9b492b 14px)}
+#cup:before{content:'';position:absolute;top:5px;width:21px;background:white;height:2px;border-radius:4px}
+#cup.risk{background:#bc4f29;box-shadow:0 0 0 2px #ffd665}
+#lens .gridlines{position:absolute;inset:0;background:linear-gradient(90deg,#fffc,transparent 1px) center/33.33333% 100%,linear-gradient(#fffc,transparent 1px) center/100% 33.33333%;opacity:.48}
+#lens .focus{left:var(--zone,50%);width:min(12vmin,16vw);height:36vmin;border:2px solid currentColor;border-radius:4px;box-shadow:none;clip-path:polygon(0 0,26% 0,26% 20%,74% 20%,74% 0,100% 0,100% 12%,85% 12%,85% 88%,100% 88%,100% 100%,74% 100%,74% 80%,26% 80%,26% 100%,0 100%,0 88%,15% 88%,15% 12%,0 12%)}
+#lens .focus:before{display:none}
+#lens.ready .focus{color:var(--aqua)}
+#lens:after{width:9px;height:9px;border-width:2px}
+#lens #focusText{top:calc(50% - 18vmin - 42px);backdrop-filter:blur(5px);font-weight:700}
+#panel .walklink{width:100%;background:linear-gradient(115deg,#105a5c,#1e494f);margin:10px 0;border:1px solid #52d9bc55}
+#panel .walklink b{margin-left:auto;color:var(--aqua)}
+#panel .walklink small{font-weight:500;letter-spacing:.03em;color:#d2f7f4}
+#panel .stop{display:grid;grid-template-columns:42px 1fr auto auto;align-items:center;gap:12px;padding:14px 0;border-bottom:1px solid var(--line)}
+.stop b,.seals span{border-radius:50%;width:40px;height:40px;font:bold 18px Arial;border:1px solid var(--ink);color:var(--ink);display:grid;place-items:center;box-shadow:inset 0 0 0 3px #ffffff0c}
+#panel .stop p{font-size:12px}
+#panel .stop button:last-child{color:var(--ink);background:#fff1}
+.seals{display:flex;justify-content:space-evenly;margin:18px auto}
+.seals span{height:81px;width:81px;font-size:13px;color:#bcd6da;border:1px dashed #ffffff35}
+.seals .done{transform:rotate(-9deg);border:3px double var(--aqua);color:var(--aqua);background:#1a474c}
+.shelf{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-top:14px}
+.shelf.pair{grid-template-columns:1fr 1fr}
+#panel .shelf button:not(.round){display:flex;flex-direction:column;align-items:flex-start;text-align:left;min-width:0;padding:7px 7px 9px;gap:7px}
+.shelf img{width:100%;height:min(18vh,136px);object-fit:contain;background:#101d2b}
+.shelf span{color:#d7f6fa;padding-left:3px;font-size:12px}
+.shelf button:first-child span{color:var(--aqua)}
+#panel img.shot{border:0;-webkit-touch-callout:default;user-select:auto}
+@media (max-width:570px){
+ .shelf{grid-template-columns:repeat(2,1fr)}
+ #panel .walklink small{display:none}
+ #panel .stop{grid-template-columns:32px 1fr 1fr;gap:9px}
+ #panel .stop b{width:29px;height:29px;font-size:14px}
+ .stop div{grid-column:span 2}
+ .stop button:first-of-type{grid-column:2}
+ #panel .stop button:not(.round){padding:8px;font-size:14px}
+}
+@media(max-height:500px) and (orientation:landscape){
+ #panel .stop{gap:10px;padding:7px 0}
+ #panel .stop button:not(.round){padding:9px 13px;font-size:13px}
+ #panel .stop b{height:32px;width:32px;font-size:14px}
+ #panel .stop p{line-height:1.4}
+}
+@media(pointer:coarse),(max-height:500px),(max-width:740px){
+ #cup{top:calc(var(--top) + 59px);left:calc(var(--left) + 147px);height:26px;transform:scale(.92)}
+ #cup:before{top:2px}
+}

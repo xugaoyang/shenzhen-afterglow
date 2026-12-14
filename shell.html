@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="zh-CN"><head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
-<meta name="description" content="在深圳湾追赶日落。开车、步行、手动摄影，送乐迷赶上春茧演唱会。"><meta name="theme-color" content="#0e1726"><title>鹏城余晖 · 深圳湾 v0.5.0</title>
+<meta name="description" content="在深圳湾追赶日落。开车、步行、手动摄影，送乐迷赶上春茧演唱会。"><meta name="theme-color" content="#0e1726"><title>鹏城余晖 · 深圳湾 v0.6.0</title>
 <style>/*STYLE*/</style>
 </head><body>
 <svg style="display:none" xmlns="http://www.w3.org/2000/svg">
@@ -45,7 +45,8 @@
  </nav>
  <div id="objective"><span id="meters"></span><div id="diamond"><svg><use href="#arrow"/></svg></div></div>
  <div id="progress" hidden><span id="statusName"></span><span id="quality"></span><i id="fill"></i></div>
- <div id="lens" hidden><div class="focus"></div><span id="focusText"></span></div>
+ <div id="cup" hidden aria-label="杯中液面"><div><i></i></div></div>
+ <div id="lens" hidden><div class="gridlines"></div><div class="focus"></div><span id="focusText"></span></div>
  <button id="ticket" data-act="explore" hidden><span class="beat"><i></i><i></i><i></i><i></i><i></i></span><span><b id="eventName">街头邂逅</b><small id="eventPlace"></small></span><svg><use href="#arrow"/></svg></button>
  <button id="use" data-act="interact" hidden></button>
  <button id="forecast" data-act="climate" aria-label="切换天气"></button>
@@ -65,7 +66,7 @@
 <section id="welcome" hidden>
  <div class="brandline"><svg viewBox="0 0 50 30"><path fill="currentColor" stroke="none" d="M1 24 15 5h8L9 24zm12 0L27 5h8L21 24zm12 0L39 5h8L33 24z"/></svg> SHENZHEN <span>AFTERGLOW</span></div>
  <div class="cover">
-  <div class="edition">深圳湾<span></span>自由探索</div>
+  <div class="edition">深圳湾<span></span>城市生活</div>
   <h1>鹏城<em>余晖</em></h1>
   <div class="coveractions">
    <button class="go" data-act="roam"><svg><use href="#play"/></svg> 自由漫游 <span>开始游戏</span><svg><use href="#arrow"/></svg></button>
@@ -78,7 +79,7 @@
   </div>
  </div>
  <div id="skySwitch"></div>
- <div class="showCar"><em id="carLabel"></em><span>v0.5.0</span></div>
+ <div class="showCar"><em id="carLabel"></em><span>v0.6.0</span></div>
 </section>
 <section id="overlay" hidden><article id="panel"></article></section>
 <div id="flash"></div>

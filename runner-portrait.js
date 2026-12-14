@@ -220,7 +220,7 @@ export function head(){
   return geo
 }
 
-export function animateHead(head,{t,distance,look,nod}){
+export function animateHead(head,{t,distance,look,nod,scan=0}){
   const {near,far,animate}=heads.get(head.geometry)
   const useFar=distance>(head.geometry===far?9:11)
   head.geometry=useFar?far:near
@@ -228,5 +228,5 @@ export function animateHead(head,{t,distance,look,nod}){
   const eyeTime=abs(t%4.07-2.71)
   const close=clamp((.109-eyeTime)/.087)
   const glance=.35*Math.round(sin(t*1.17))
-  animate(close*close*(3-2*close),glance+2.5*look,-2.2*look,.21*sin(t*1.95)+.82*nod)
+  animate(close*close*(3-2*close),glance+2.5*look-2.3*scan,-2.2*look,.21*sin(t*1.95)+.82*nod)
 }

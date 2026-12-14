@@ -312,7 +312,7 @@ function bridge(scene) {
     }
     b.block(x+dir*12,h+61.5,z(x),1.5,1.25,3,0xff7457);
   }
-  scene.add(weatherTint(b.mesh('Shenzhen Bay Bridge'),0xebfaff,0x6288ca,0x647fa4));
+  scene.add(weatherTint(b.mesh('Shenzhen Bay Bridge'),0xebfaff,0x84a8ee,0x99b4d9));
 }
 
 function port(scene) {
@@ -407,15 +407,19 @@ function promenade(scene){
     const r=.29+.077*cos(b);
     return [-.23+.077*sin(b),.617+r*cos(a),r*sin(a)];
   }
-  for(let i=0;i<40;i++){
-    const a=(i-.5)*TAU/40,b=(i+.5)*TAU/40;
-    const pigment=(i+1)%10<3?0xfff6df:0xff4a10;
-    for(let j=0;j<10;j++){
-      const c=TAU*j/10,d=TAU*(j+1)/10;
+  for(let i=0;i<72;i++){
+    const a=(i-.5)*TAU/72,b=(i+.5)*TAU/72;
+    const pigment=(i+2)%18<5?0xfff6df:0xff4a10;
+    for(let j=0;j<18;j++){
+      const c=TAU*j/18,d=TAU*(j+1)/18;
       ring.quad(donut(a,c),donut(a,d),donut(b,d),donut(b,c),pigment);
     }
-    const rope=k=>[-.227,.615+(.369+.036*sin(k*4)**2)*cos(k),(.369+.036*sin(k*4)**2)*sin(k)];
-    ring.strut(rope(a),rope(b),.011,0xedc991);
+    const rope=k=>[-.257-.026*sin(k*4)**2,.615+(.37+.038*sin(k*4)**2)*cos(k),(.37+.038*sin(k*4)**2)*sin(k)];
+    ring.strut(rope(a),rope(b),.013,i%2?0xd89e64:0xf3d5a7);
+    if(i%18===0){
+      for(const d of [-.035,.035])ring.strut(donut(a+d,4.7),rope(a+d),.014,0x956036);
+      ring.strut(rope(a-.05),rope(a+.05),.019,0xffeab7);
+    }
   }
   ring.block(-.11,.275,0,.06,.67,.17,0x39566b,0xeff8fa);
   ring.block(-.148,.255,0,.36,.038,.22,0x426789);

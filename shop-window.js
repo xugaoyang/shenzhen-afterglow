@@ -214,6 +214,31 @@ export function fitMart({Batch,detail,shell,goods,lamps,tag}){
       goods.face([a,y-h,z],[a,y-h,z-d],[a,y,z-d],[a,y,z],0x66402e)
     }
   }
+  // Rain stand by the entrance, and a staggered shelf for bagged deliveries.
+  const stand=-1.75
+  goods.round(stand,.617,.75,.214,.58,ink,16)
+  for(const y of [.37,.86])goods.round(stand,y,.75,.222,.038,brass,16)
+  for(let i=0;i<5;i++){
+    const a=i*2.4,x=stand+Math.sin(a)*.126,z=.75+Math.cos(a)*.126,y=1.17+.068*Math.sin(a)
+    goods.round(x,(y+.72)/2,z,.057,y-.72,[0xffb327,green,0xff5544,0x99d8d4,ink][i],9,'y',.021)
+    goods.round(x,y+.087,z,.012,.19,brass,8)
+    goods.box(x+.033,y+.18,z,.084,.022,.026,ink)
+    goods.round(x+.066,y+.15,z,.013,.064,ink,8)
+  }
+  for(const x of [1.44,2.61])goods.box(x,.827,.72,.045,1.05,.52,ink)
+  for(let j=0;j<3;j++){
+    const y=.4+j*.396
+    goods.box(2,y,.72,1.17,.048,.571,brass)
+    for(let k=0;k<3;k++){
+      if((j+k)%4===0)continue
+      const x=1.66+.349*k
+      goods.box(x,y+.142,.736,.29,.24,.255,k===1?0xb98962:0xe2b777)
+      goods.box(x,y+.16,.868,.146,.094,.009,0xfefae7)
+      goods.box(x,y+.186,.875,.097,.011,.007,green)
+      for(const d of [-1,1])goods.box(x+.066*d,y+.299,.74,.011,.085,.016,ink)
+      goods.box(x,y+.338,.74,.149,.012,.015,ink)
+    }
+  }
   // Backlit lintel, sliding door decals, recessed toe kick and brushed rails.
   shell.box(0,2.798,.168,2.557,.414,.236,ink)
   quad(0,2.61,.29,2.49,.375,[2,395,1020,153])

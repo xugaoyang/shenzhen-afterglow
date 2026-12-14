@@ -318,7 +318,7 @@ function audience(scene,map){
   shadows.build(crowd,'Fan shadows',{transparent:true,opacity:.36,depthWrite:false,forceSinglePass:true})
   const stageBounds=new T.Sphere(new T.Vector3(-18.5,1.15,-120),7.9)
   const frustum=new T.Frustum(),view=new T.Matrix4()
-  return function cheer(distance,t,camera){
+  return function cheer(distance,t,camera,encore){
     if(camera){
       camera.updateMatrixWorld()
       frustum.setFromProjectionMatrix(view.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse))
@@ -327,7 +327,8 @@ function audience(scene,map){
     if(!crowd.visible)return
     for(let i=0;i<walkers.length;i++){
       const {root,s,phase,slot,arms}=walkers[i]
-      const swing=sin(4.36*t+phase),lift=cos(2.18*t+phase)
+      const offset=phase*(1-encore*.94)
+      const swing=sin(4.36*t+offset),lift=cos(2.18*t+offset)
       const mat=pose(.239*s,1.303,-.034,2.42+.24*lift,-s*(.51+.38*swing)).premultiply(root)
       arms.setMatrixAt(slot,mat)
       wands.setMatrixAt(i,mat.multiply(stick))
@@ -344,6 +345,6 @@ export function buildConcert(scene){
     const {x,z}=model.player
     const distance=Math.hypot(x+18,z+120)
     pulse(t,distance)
-    cheer(distance,t,camera)
+    cheer(distance,t,camera,model.guest?.phase==='thanks'?Math.min(1,model.guest.progress*3):0)
   }
 }
