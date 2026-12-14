@@ -95,6 +95,10 @@ export async function prepareDistrict({renderer,scene,camera,body,streetCars,pre
   }
   const wet=await rain
   const scenes=[scene,...rooms.map(r=>r.scene)]
+  if(renderer.prepareScenes){
+    progress('准备街景和动作',.74)
+    await renderer.prepareScenes(scenes,wet,updateStreets.rainPaint,pause,progress)
+  }
   if(renderer.isWebGLRenderer){
     progress('准备光影和路面',.74)
     renderer.initTexture(wet)

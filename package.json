@@ -1,6 +1,6 @@
 {
   "name": "shenzhen-afterglow",
-  "version": "0.11.0",
+  "version": "0.12.0",
   "private": true,
   "type": "module",
   "description": "鹏城余晖 · 深圳湾开放街区驾驶与步行探索游戏",
@@ -11,10 +11,12 @@
     "check": "npm test && node scripts/build.mjs --check",
     "test:software": "node tests/browser/software-perf.cjs",
     "test:parity": "node tests/browser/software-parity.cjs",
+    "test:engine": "node tests/browser/engine.cjs",
     "test:perf": "node tests/browser/perf.cjs",
     "test:browser": "node tests/browser/run.cjs"
   },
   "dependencies": {
+    "playcanvas": "2.24.4",
     "three": "0.180.0"
   },
   "devDependencies": {

@@ -570,23 +570,32 @@ body:has(#overlay:not([hidden]) .conversation) #hud{display:none}
  #welcome:has(.softwareMode) .showCar{right:calc(var(--edge) + 168px)}
 }
 #displaySettings label{border-top:1px solid var(--line);padding-top:16px;font-weight:750;cursor:pointer}
+#displaySettings .round{flex-shrink:0}
+#displayMemory{white-space:nowrap}
+#engineChoice{font:inherit;font-size:15px;cursor:pointer;background:#28384d;color:white;border:1px solid #ffffff40;border-radius:8px;min-height:40px;padding:0 9px;max-width:65%}
+#engineChoice:focus-visible{outline:2px solid var(--gold);outline-offset:3px}
 #showStats{cursor:pointer;appearance:none;-webkit-appearance:none;width:46px;height:26px;border:2px solid transparent;border-radius:20px;margin:0;background:#5a6d80}
 #showStats::before{content:"";display:block;width:22px;height:22px;border-radius:50%;background:white}
 #showStats:checked{background:var(--aqua)}
 #showStats:checked::before{transform:translateX(20px);background:var(--ink)}
 #showStats:focus-visible{outline:2px solid var(--gold);outline-offset:3px}
 #displaySettings .done{width:100%}
-@media(max-height:450px){
+@media(max-width:370px){
+ #displaySettings small{font-size:10px;letter-spacing:.05em}
+ #displaySettings p{margin-bottom:12px}
+}
+@media(max-height:540px){
  #displaySettings{padding:14px 20px}
  #displaySettings h2{font-size:21px}
  #displaySettings p{font-size:12px;margin:4px 0 10px}
  #displaySettings #softwareHint{padding:5px 9px;margin-top:6px;line-height:1.45}
  #displaySettings label{padding-top:9px}
+ #engineChoice{min-height:34px;font-size:14px}
  .qualityOptions{margin:10px 0 0}
  .qualityOptions button,#displaySettings .done{min-height:38px;font-size:14px}
 }
-@media(max-height:360px){
- #displaySettings:has(#softwareHint){max-height:98vh;padding:7px 16px}
+@media(max-height:395px){
+ #displaySettings{max-height:98vh;padding:7px 16px}
  #displaySettings #softwareHint{margin-top:1px}
  #displaySettings p{margin:3px 0 5px}
  #displaySettings label{padding-top:4px}

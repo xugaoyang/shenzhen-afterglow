@@ -81,13 +81,13 @@ export function createPerformancePanel(world,invalidate){
   }
   world.setQuality(prefs.quality)
   // Renderer and prepared geometry pool are stable for this session.
-  const {software,bytes}=world.metrics()
+  const {software,bytes,engine,engineChoice}=world.metrics()
   const mb=(bytes/1e6).toFixed(1)+' MB'
   geometry.textContent='几何缓冲 ≈'+mb
   document.getElementById('displayMemory').textContent='几何缓冲约 '+mb+'。'
   const backend=()=>world.metrics().accelerated?'软件渲染 · Wasm':'软件渲染'
   function showBackend(){
-    document.getElementById('displayBackend').textContent=software?backend():'WebGL 2'
+    document.getElementById('displayBackend').textContent=software?backend():engine+' · WebGL 2'
   }
   showBackend()
   if(software){
@@ -100,10 +100,37 @@ export function createPerformancePanel(world,invalidate){
     opener.classList.add('softwareMode')
     opener.setAttribute('aria-describedby',note.id)
   }
+  // A renderer change requires a fresh context. Offer it from the title
+  // screen only, and discard pending changes on Escape or close.
+  const engineSettings=document.getElementById('engineSettings')
+  const select=document.getElementById('engineChoice')
+  const apply=dialog.querySelector('.done')
+  function showEngineChoice(){
+    const pending=!engineSettings.hidden&&select.value!==engineChoice
+    apply.textContent=pending?'应用并重启游戏':'完成'
+    document.getElementById('engineHint').textContent=pending
+      ?'重启后生效，已有存档会保留。'
+      :'自动优先使用 PlayCanvas，画面异常可试试 Three.js。'
+  }
+  select.addEventListener('change',showEngineChoice)
+  apply.addEventListener('click',e=>{
+    if(engineSettings.hidden||select.value===engineChoice)return
+    e.preventDefault()
+    const url=new URL(location.href)
+    url.searchParams.delete('engine')
+    try{localStorage.setItem('afterglow-engine-v1',select.value)}
+    catch{url.searchParams.set('engine',select.value)}
+    if(url.href===location.href)location.reload()
+    else location.replace(url.href)
+  })
   showSelection()
   document.addEventListener('click',e=>{
-    if(!e.target.closest('[data-display-open]'))return
+    const opener=e.target.closest('[data-display-open]')
+    if(!opener)return
     if(software)showBackend()
+    engineSettings.hidden=software||!opener.closest('#welcome')
+    select.value=engineChoice
+    showEngineChoice()
     dialog.showModal()
     dialog.querySelector('[aria-pressed=true]').focus()
   })

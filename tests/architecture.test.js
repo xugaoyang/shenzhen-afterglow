@@ -6,14 +6,14 @@ import {build} from 'esbuild'
 // Ask the production bundler for resolved dependencies. This catches dynamic
 // imports and re-exports as well as imports split across multiple lines.
 const {metafile}=await build({
-  entryPoints:['src/main.js'],bundle:true,metafile:true,write:false,external:['three'],logLevel:'silent'
+  entryPoints:['src/main.js'],bundle:true,metafile:true,write:false,external:['three','playcanvas'],logLevel:'silent'
 })
 const graph=metafile.inputs
 const files=Object.keys(graph)
 const policies={
   domain:['domain'],
   platform:['platform','domain'],
-  scene:['scene','domain','three'],
+  scene:['scene','domain','three','playcanvas'],
   ui:['ui','domain'],
   app:['app','domain','ui']
 }
@@ -27,7 +27,7 @@ test('All source modules are reachable from the one composition root',async()=>{
   assert.deepEqual(files.sort(),present.sort())
 })
 
-test('Only the composition root joins layers, and only scene modules import Three.js',()=>{
+test('Only the composition root joins layers, and only scene modules import graphics engines',()=>{
   for(const file of files){
     if(file==='src/main.js')continue
     const allowed=policies[layer(file)]

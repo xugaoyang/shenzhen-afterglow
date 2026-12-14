@@ -302,7 +302,7 @@ export function buildCocoon(scene,solids,batch,sign){
  const vitrage=weatherTint(glass.mesh('Spring Cocoon • glass'),0xebfaff,0x8793e8,0x828eb8)
  hall.add(vitrage,aluminium,steel.mesh('Structural steel',true),trim.mesh('Bowl rim',true),led.mesh('Concourse • wash'))
  scene.add(hall)
- const distant=scene.userData.software&&distantCocoon(batch)
+ const distant=(scene.userData.software||scene.userData.playcanvas)&&distantCocoon(batch)
  if(distant){
    distant.visible=false
    scene.add(distant)
@@ -311,8 +311,14 @@ export function buildCocoon(scene,solids,batch,sign){
    if(!camera)return
    const distance=Math.hypot(camera.position.x+60,camera.position.z+120)
    if(!distant){hall.visible=distance<350;return}
+   if(scene.userData.playcanvas&&scene.userData.fullDetail){
+     distant.visible=false
+     hall.visible=distance<350
+     return
+   }
    // Hysteresis avoids repeated swaps when the player turns in place.
-   distant.visible=distance>(distant.visible?126:136)
+   const near=scene.userData.playcanvas?210:126
+   distant.visible=distance>(distant.visible?near:near+10)
    hall.visible=!distant.visible
  }
 }
