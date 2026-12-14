@@ -32,7 +32,7 @@ export function createMenus({session,street,bay,ui,building,placeDetails,title})
      return
    }
    const active=jobs[job]||errand
-   open('menu',header('SHENZHEN   /   AFTERGLOW　·　0.9','鹏城余晖')+
+   open('menu',header('SHENZHEN   /   AFTERGLOW　·　0.11.0','鹏城余晖')+
    '<p class="hint">'+(active?'<strong>'+active.title+'</strong>　'+(errand?.guide||active.brief):street.ride.vehicle?'正在驾驶临时车辆。召回自车、快速移动车辆或接单后会恢复自有车。':'靠近停稳的驾驶门或面向路人，长按可触发街头互动。')+'</p>'+
    row(btn('resume',icon('play')+'继续',true),btn('explore','街区'),btn('jobs','委托'),btn('map','地图'),btn('garage','车库'))+
    row(active?btn('retry','重新挑战'):'',active?btn('free','放弃挑战'):'',btn('recover',street.ride.vehicle?'召回自车':player.driving?'车辆脱困':'召车并上车'),btn('help','操作指南'),btn('title','主界面'))+

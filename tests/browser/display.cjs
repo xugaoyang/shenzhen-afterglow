@@ -24,6 +24,7 @@ module.exports=async function display({page,step,key,act,read,hidden,reload}){
   assert.equal(await read('frameRate'),'5 FPS') // Deterministic 200 ms steps
   await key('Escape',1)
   assert.equal(await hidden('performanceStats'),true)
+  assert.ok((await read('panel')).includes(require('../../package.json').version))
   await tap('#panel [data-display-open]')
   await tap('[data-quality=ultra]')
   await key('Escape',1)

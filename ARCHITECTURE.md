@@ -43,7 +43,15 @@ flowchart TD
 
 [preparation.js](src/scene/preparation.js) 在输入和模拟时钟启动前分批准备当前地图的三处室内、交互车辆和近景行人。街区规模固定，场景在会话内复用。室外和车坊共用静态车身几何，刹车灯、方向和涂装各自更新。[roadGrain.js](src/scene/city/roadGrain.js) 用独立随机种子在后台线程制作雨天纹理，不支持 Worker 时回退到相同的本地算法。
 
-WebGL 在各自的灯光环境下异步编译材质。预热阶段短暂开放可见性，将绘制范围设为零，让 Three.js r180 绑定几何与纹理。该同步步骤使用 `finally` 还原状态。升级 Three.js 时需要重新执行 WebGL 回归，检查零顶点提交是否仍会创建缓冲。软件渲染路径跳过 GPU 预热。
+WebGL 在各自的灯光环境下异步编译材质。预热阶段短暂开放可见性，将绘制范围设为零，让 Three.js r180 绑定几何与纹理。该同步步骤使用 `finally` 还原状态。升级 Three.js 时需要重新执行 WebGL 回归，检查零顶点提交是否仍会创建缓冲。软件渲染路径跳过 GPU 预热，分批计算四套天海查找表，准备贴图和起步视角。
+
+### 软件渲染
+
+[software.js](src/scene/software/software.js) 负责可见列表、实例、材质与画布。只在 WebGL 2 两次初始化都不可用时尝试 [accelerator.js](src/scene/software/accelerator.js)。[构建脚本](scripts/raster.mjs) 用 AssemblyScript 将 [kernel.ts](src/scene/software/wasm/kernel.ts)、[shade.ts](src/scene/software/wasm/shade.ts) 和 [raster.ts](src/scene/software/wasm/raster.ts) 编译成不带外部导入的 Wasm 模块，再内嵌到单页。浏览器无需额外请求。
+
+模块首个 64 KiB 页面留给编译器，第二页存放矩阵和色彩查找表。之后是颜色与深度缓冲、纹理和一个网格的临时空间。每帧重新传递动态属性，按实例提交变换矩阵。纹理按对象复用，同一立面材质切换天气会覆盖旧图集。线性内存按需增长，上限 128 MiB。该值不包含 Three.js 几何、画布和其余浏览器内存。只有全部三角形绘制成功才回写画布，失败时对同一可见列表执行 JavaScript 绘制。
+
+改动软件着色或像素规则时要同步两个实现。构建后运行 `npm run test:parity` 比较实际画面，运行 `npm run test:software -- --realtime` 测试连续驾驶。
 
 [motion.js](src/app/motion.js) 读取模拟时钟的剩余步长，在前后两个姿态间采样。平滑跟随需要至多一个模拟步的显示延迟。碰撞、存档、任务计时和交互仍使用权威状态。传送、换车、拍照、对峙和剧情镜头会跳过或清空不连续的姿态。
 

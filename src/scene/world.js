@@ -116,7 +116,7 @@ export function makeWorld(canvas,model){
  }
  function metrics(){
    const info=renderer.info
-   return {software:!gl,scale:quality.scale,bytes,
+   return {software:!gl,accelerated:!!renderer.accelerated,scale:quality.scale,bytes,
      calls:info?.render.calls,triangles:info?.render.triangles,
      geometries:info?.memory.geometries,textures:info?.memory.textures}
  }

@@ -1,3 +1,4 @@
+import {accelerator} from './accelerator.js'
 // Fallback for embedded browsers without WebGL 2. Uses the same camera,
 // geometry, textures, and articulated objects, with a software depth buffer.
 import * as T from 'three'
@@ -24,6 +25,7 @@ function texture(image){
 export function softwareRenderer(canvas){
  const ctx=canvas.getContext('2d',{alpha:false})
  const horizon=makeHorizon()
+ let fast=accelerator(encode)
  const near=.105
  let quality=1
  let w=0,h=0,fx,fy,im,depth,pixels,packed,ox,oy
@@ -226,7 +228,7 @@ export function softwareRenderer(canvas){
    const size=attrs.color?.itemSize||3
    const count=Math.min(index?.length??len,geo.drawRange.count)
    if(!count)return
-   if(buf.length<(len+2)*stride){
+   if(!fast&&buf.length<(len+2)*stride){
      buf=new Float64Array((len+2)*stride)
      flags=new Uint8Array(len)
    }
@@ -236,6 +238,7 @@ export function softwareRenderer(canvas){
    opacity=mat.isShaderMaterial&&!city ? .19 : Math.min(mat.opacity,1)
    foggy=mat.fog!==false||!!city
    lit=mat.isMeshLambertMaterial||mat.isMeshPhongMaterial||mat.isMeshStandardMaterial
+   fast?.mesh(pos,uv,index,len,count,normals,colors,size,city,mat,tex,lit,opacity,cutout,add,foggy,mat.side===T.FrontSide)
    const instance=mesh.instanceColor?.array,n=mesh.isInstancedMesh?mesh.count:1
    for(let j=0;j<n;j++){
      if(mesh.isInstancedMesh){
@@ -250,6 +253,10 @@ export function softwareRenderer(canvas){
      vr=(mat.color?.r??1)*(instance?instance[j*3]:1)
      vg=(mat.color?.g??.76)*(instance?instance[j*3+1]:1)
      vb=(mat.color?.b??.017)*(instance?instance[j*3+2]:1)
+     if(fast){
+       fast.instance(m.elements,e,vr,vg,vb)
+       continue
+     }
      for(let i=0,k=0;i<len;i++,k+=stride){
        const ix=pos[i*3],iy=pos[i*3+1],iz=pos[i*3+2]
        const x=(e[0]*ix+e[4]*iy+e[8]*iz+e[12])*fx
@@ -281,16 +288,29 @@ export function softwareRenderer(canvas){
  // asphalt, mountain and bay pixels before perspective texture samples.
  const trans=[],opaque=[],distances=new WeakMap()
  const byDepth=(a,b)=>distances.get(a)-distances.get(b)
+ function prime(image,key){
+   try{fast?.upload(image,key)}catch{fast=null}
+ }
  function prepare(period,scene){
    horizon.prepare(period)
    if(period!==0)return
    // Building blocks share a facade atlas. Prime even the blocks behind
    // the initial camera to avoid a new CPU bake at the next intersection.
    environment(scene)
+   const materials=new Set()
    scene.traverse(mesh=>{
-     if(!mesh.geometry?.attributes.kind||!mesh.material.uniforms?.panes)return
-     const shader=prepareCityShader(mesh,weather)
-     blocks.set(mesh,shader);texture(shader.texture)
+     const material=mesh.material
+     if(!mesh.isMesh||!material)return
+     if(mesh.geometry.attributes.kind&&material.uniforms?.panes){
+       const shader=prepareCityShader(mesh,weather)
+       blocks.set(mesh,shader)
+       const atlas=texture(shader.texture)
+       prime(atlas,material)
+     }else if(material.map&&!materials.has(material)){
+       materials.add(material)
+       const tex=texture(material.map.image)
+       if(tex)prime(tex,tex)
+     }
    })
  }
  function render(scene,camera,t,interactive){
@@ -299,9 +319,8 @@ export function softwareRenderer(canvas){
    if(w!==width||h!==height){
      w=canvas.width=width;h=canvas.height=height
      im=ctx.createImageData(w,h)
-     depth=new Float32Array(w*h);pixels=im.data;packed=new Uint32Array(pixels.buffer)
+     depth=null;pixels=im.data;packed=new Uint32Array(pixels.buffer)
    }
-   depth.fill(0)
    scene.updateMatrixWorld();camera.updateMatrixWorld()
    eye.copy(camera.position)
    // Project to pixel centres. An asymmetric frustum moves the optical
@@ -328,9 +347,29 @@ export function softwareRenderer(canvas){
      }
    })
    opaque.sort(byDepth)
-   for(const obj of opaque)draw(obj,camera)
-   for(const obj of trans)draw(obj,camera)
+   if(fast){
+     try{
+       fast.begin(pixels,w,h,ox,oy,fx,fy,fogR,fogG,fogB,fogRate,period,useLighting,
+         skyLight,groundLight,directLight,sun,eye)
+       paint(camera)
+       fast.end(pixels)
+     }catch(error){
+       // The module only writes to private memory until end(). Retry the
+       // same visible list without touching the simulation or sky image.
+       console.warn('Software acceleration unavailable',error)
+       fast=null
+     }
+   }
+   if(!fast){
+     depth??=new Float32Array(w*h)
+     depth.fill(0)
+     paint(camera)
+   }
    ctx.putImageData(im,0,0)
  }
- return {render,prepare,setPixelRatio(value){quality=value}}
+ function paint(camera){
+   for(const obj of opaque)draw(obj,camera)
+   for(const obj of trans)draw(obj,camera)
+ }
+ return {render,prepare,get accelerated(){return !!fast},setPixelRatio(value){quality=value}}
 }

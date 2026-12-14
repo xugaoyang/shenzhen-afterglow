@@ -85,7 +85,11 @@ export function createPerformancePanel(world,invalidate){
   const mb=(bytes/1e6).toFixed(1)+' MB'
   geometry.textContent='几何缓冲 ≈'+mb
   document.getElementById('displayMemory').textContent='几何缓冲约 '+mb+'。'
-  document.getElementById('displayBackend').textContent=software?'软件渲染':'WebGL 2'
+  const backend=()=>world.metrics().accelerated?'软件渲染 · Wasm':'软件渲染'
+  function showBackend(){
+    document.getElementById('displayBackend').textContent=software?backend():'WebGL 2'
+  }
+  showBackend()
   if(software){
     const note=document.createElement('p')
     note.id='softwareHint'
@@ -99,6 +103,7 @@ export function createPerformancePanel(world,invalidate){
   showSelection()
   document.addEventListener('click',e=>{
     if(!e.target.closest('[data-display-open]'))return
+    if(software)showBackend()
     dialog.showModal()
     dialog.querySelector('[aria-pressed=true]').focus()
   })
@@ -134,7 +139,7 @@ export function createPerformancePanel(world,invalidate){
     const {fps,low,long}=reading
     speed.textContent=fps+' FPS'
     detail.textContent='1% Low '+(low??'—')+'　长帧 '+long
-    resources.textContent=software?'软件渲染':'绘制 '+world.metrics().calls
+    resources.textContent=software?backend():'绘制 '+world.metrics().calls
     if(strip.hidden)strip.hidden=false
   }
   return {frame}
