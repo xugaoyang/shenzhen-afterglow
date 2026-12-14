@@ -96,6 +96,9 @@ async function boot(){
   flow.title()
   model.path=[]
   progress('驶入深圳湾',1)
+  // The title camera looks away from the road. Prime the actual starting
+  // view behind the loading screen without taking a simulation step.
+  if(world.metrics().software)world.render(0,0,false,{model:{...model,showcase:false}})
   world.render(0,0,false)
   input.bind()
   ui.$('loading').hidden=true

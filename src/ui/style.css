@@ -562,6 +562,13 @@ body:has(#overlay:not([hidden]) .conversation) #hud{display:none}
 .qualityOptions button:hover{background:#ffffff26}
 .qualityOptions button[aria-pressed=true],#displaySettings .done{background:var(--lime);color:var(--ink)}
 #displaySettings p{color:#b7cadd;line-height:1.6;font-size:13px;margin:6px 0 18px}
+#displaySettings #softwareHint{margin:12px 0 0;padding:8px 12px;border-left:3px solid var(--gold);border-radius:3px 8px 8px 3px;color:#ffeba8;background:#ffce4612}
+@media (min-width:741px) and (pointer:fine){
+ #welcome .softwareMode::after{content:'软件渲染';font-size:12px;color:var(--gold);border-left:1px solid #ffffff47;padding-left:8px}
+}
+@media (min-width:741px) and (pointer:fine) and (max-aspect-ratio:105/100){
+ #welcome:has(.softwareMode) .showCar{right:calc(var(--edge) + 168px)}
+}
 #displaySettings label{border-top:1px solid var(--line);padding-top:16px;font-weight:750;cursor:pointer}
 #showStats{cursor:pointer;appearance:none;-webkit-appearance:none;width:46px;height:26px;border:2px solid transparent;border-radius:20px;margin:0;background:#5a6d80}
 #showStats::before{content:"";display:block;width:22px;height:22px;border-radius:50%;background:white}
@@ -573,9 +580,17 @@ body:has(#overlay:not([hidden]) .conversation) #hud{display:none}
  #displaySettings{padding:14px 20px}
  #displaySettings h2{font-size:21px}
  #displaySettings p{font-size:12px;margin:4px 0 10px}
+ #displaySettings #softwareHint{padding:5px 9px;margin-top:6px;line-height:1.45}
  #displaySettings label{padding-top:9px}
  .qualityOptions{margin:10px 0 0}
  .qualityOptions button,#displaySettings .done{min-height:38px;font-size:14px}
+}
+@media(max-height:360px){
+ #displaySettings:has(#softwareHint){max-height:98vh;padding:7px 16px}
+ #displaySettings #softwareHint{margin-top:1px}
+ #displaySettings p{margin:3px 0 5px}
+ #displaySettings label{padding-top:4px}
+ .qualityOptions{margin-top:5px}
 }
 #performanceStats{position:fixed;top:env(safe-area-inset-top);left:50%;transform:translateX(-50%);display:flex;align-items:center;gap:14px;white-space:nowrap;pointer-events:none;line-height:23px;font-size:12px;font-weight:700;font-variant-numeric:tabular-nums;padding:0 12px;background:#061326e6;border-radius:0 0 7px 7px}
 #frameRate{color:var(--lime)}

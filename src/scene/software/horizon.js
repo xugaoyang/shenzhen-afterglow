@@ -125,28 +125,40 @@ function bakeSea(period){
   const ridge=day?[.213,.412,.536]:dark?[.058,.09,.178]:[.291,.293,.429];
   const light=day?[.85,.97,1]:dark?[.61,.838,1]:[1,.708,.378];
   const glimmer=[1,.806,.553],tone=[0,0,0];
+  // The two angles contribute independently to the Gaussian highlights.
+  // Factor each exp(k * (a² + b²)) into column and row/slope terms.
+  const spot=day?-1080:-845, intensity=rain?.088:dark?.67:1;
+  const azimuth=new Float64Array(64*5);
+  for(let col=0;col<64;col++){
+    const v=col/63,az=v*.148/(1-.852*v),sq=az*az,k=col*5;
+    azimuth[k]=exp(-4.1*sq);
+    azimuth[k+1]=exp(-335*sq);
+    azimuth[k+2]=exp(spot*sq);
+    azimuth[k+3]=exp(-19*sq);
+    azimuth[k+4]=exp(-151*sq);
+  }
+  const sky=[0,0,0];
   for(let row=0;row<32;row++){
     const u=(row+.5)/32;
     const y=u*.135/(1-.865*u);
     const far=1-smooth(.008,.078,y);
-    for(let col=0;col<64;col++){
-      const v=col/63,az=v*.148/(1-.852*v);
-      const toward=exp(-4.1*az*az);
-      const distant=exp(-335*az*az)*far;
-      for(let i=0;i<64;i++){
-        const slope=(i-32)*.0057;
-        const reflected=y+2*slope;
-        const high=smooth(.02,dark?.27:.57,reflected);
-        const f=.085+.87*(1-min(1,max(0,y+slope)))**3.65;
-        const m=az*az+(reflected-sun)**2;
-        const shine=(rain?.088:dark?.67:1)*(1.22*exp((day?-1080:-845)*m)+
-          .23*exp(-19*m)+.44*exp(-151*m)+.38*distant);
-        const land=.77*(1-smooth(-.018,.128,reflected));
-        const shade=.93+max(-.25,min(.25,slope*2));
+    for(let i=0;i<64;i++){
+      const slope=(i-32)*.0057;
+      const reflected=y+2*slope;
+      const high=smooth(.02,dark?.27:.57,reflected);
+      const f=.085+.87*(1-min(1,max(0,y+slope)))**3.65;
+      const m=(reflected-sun)**2;
+      const pin=1.22*exp(spot*m),a=.23*exp(-19*m),b=.44*exp(-151*m);
+      const land=.77*(1-smooth(-.018,.128,reflected));
+      const shade=.93+max(-.25,min(.25,slope*2));
+      for(let j=0;j<3;j++)sky[j]=mix(air[j],zenith[j],high);
+      for(let col=0;col<64;col++){
+        const k=col*5;
+        const shine=intensity*(pin*azimuth[k+2]+a*azimuth[k+3]+b*azimuth[k+4]+.38*azimuth[k+1]*far);
+        const warm=azimuth[k]*(.83-.55*high);
         for(let j=0;j<3;j++){
-          let sky=mix(air[j],zenith[j],high);
-          if(!period)sky=mix(sky,glimmer[j],toward*(.83-.55*high));
-          const mirror=mix(sky,ridge[j],land);
+          const color=period?sky[j]:mix(sky[j],glimmer[j],warm);
+          const mirror=mix(color,ridge[j],land);
           tone[j]=mix(mix(deep[j]*shade,mirror,f),ridge[j],.26*far)+light[j]*shine;
         }
         colors[(row<<12)|(col<<6)|i]=rgb(tone[0],tone[1],tone[2]);
@@ -160,11 +172,11 @@ function bakeSea(period){
 // in the distance. Pairwise weighted sums retain both components in one word.
 const average=(a,b)=>(a&b)+(((a^b)&0xfefefe)>>1);
 function wave(tile,x,y){
-  const i=floor(x),j=floor(y),a=i&255,b=(i+1)&255,c=j&255,d=(j+1)&255;
-  const p=(a+c*256)*4,q=(b+c*256)*4,r=(a+d*256)*4,s=(b+d*256)*4;
+  const i=floor(x),j=floor(y),a=i&255,b=(i+1)&255,c=(j&255)<<8,d=((j+1)&255)<<8;
+  const p=tile[a+c],q=tile[b+c],r=tile[a+d],s=tile[b+d];
   const u=x-i,v=y-j;
-  const dx=mix(mix(tile[p],tile[q],u),mix(tile[r],tile[s],u),v);
-  const dz=mix(mix(tile[p+1],tile[q+1],u),mix(tile[r+1],tile[s+1],u),v);
+  const dx=mix(mix(p&255,q&255,u),mix(r&255,s&255,u),v);
+  const dz=mix(mix(p>>8&255,q>>8&255,u),mix(r>>8&255,s>>8&255,u),v);
   return (dx+.5)|((dz+.5)<<8);
 }
 
@@ -187,12 +199,24 @@ function lunarSample(sky,u,v){
 }
 
 export function makeHorizon(){
-  const noise=noiseField(),clouds=new Float32Array(SIZE*SIZE),cache=[];
-  let cached;
-  return function drawHorizon(ctx,camera,t,imageData,period=0){
-    if(!cache[period])cache[period]={sky:bakeSky(noise,period,clouds),colors:bakeSea(period)};
-    const {sky,colors}=cache[period];
-    const tile=swellTile(),time=period===3?t*1.32:t;
+  const noise=noiseField(),cache=[];
+  let cached,tile,clouds=new Float32Array(SIZE*SIZE),baked=0;
+  function prepare(period=0){
+    if(!tile)tile=new Uint32Array(swellTile().buffer);
+    if(!cache[period]){
+      cache[period]={sky:bakeSky(noise,period,clouds),colors:bakeSea(period)};
+      if(++baked===4)clouds=null;
+    }
+    return cache[period];
+  }
+
+  // The sky is infinitely far away. Translation never changes its projected
+  // pixels, but any rotation, zoom, asymmetric lens or weather change does.
+  let lastSky,screenW,screenH,skyPixels=new Uint32Array(0),saved=0;
+  const orientation=new Float64Array(12),projection=new Float64Array(16);
+  function drawHorizon(ctx,camera,t,imageData,period=0){
+    const {sky,colors}=prepare(period);
+    const time=period===3?t*1.32:t;
     if(!imageData){
       const {width,height}=ctx.canvas;
       if(!cached||cached.width!==width||cached.height!==height) cached=ctx.createImageData(width,height);
@@ -289,12 +313,60 @@ export function makeHorizon(){
     const rowMargin=abs((h*m[4]+toCoast*m[5])*dy)+1e-6;
     const minAngle=max(.039,abs(m[5]*dy)+1e-6);
     const interpolate=width*height>218000;
+    let same=sky===lastSky&&screenW===width&&screenH===height;
+    for(let i=0;same&&i<12;i++)same=orientation[i]===m[i];
+    for(let i=0;same&&i<16;i++)same=projection[i]===p[i];
+    if(!same){
+      for(let i=0;i<12;i++)orientation[i]=m[i];
+      projection.set(p);
+      lastSky=sky;screenW=width;screenH=height;saved=0;
+    }
+    // Keep only complete scanlines above the horizon. Rows which cross the
+    // horizon with camera roll always use the regular per-ray path below.
+    const top=(height-1)*.5+height*p[9]*.5;
     let index=0,from=-1,end=-1;
-    for(let j=0;j<height;j++){
+    if(saved){
+      pixels.set(skyPixels.subarray(0,saved));
+      index=saved;
+    }else{
+      const threshold=max(0,-(width-1)*sy)+1e-7;
+      for(let j=0;j<height;j++){
+        const v=(top-j)*dy;
+        let x=ox+m[4]*v,y=oy+m[5]*v,z=oz+m[6]*v;
+        if(y<threshold)break;
+        for(let i=0;i<width;i++,index++,x+=sx,y+=sy,z+=sz){
+          const s=(SIZE*.5-.001)/(abs(x)+abs(z)+y);
+          const a=SIZE*.5+(x+z)*s,b=SIZE*.5+(x-z)*s;
+          const texel=sky[(b|0)*SIZE+(a|0)];
+          pixels[index]=period===2&&(texel&255)>100&&y>.14?
+            lunarSample(sky,a-.5,b-.5):texel;
+        }
+      }
+      if(same&&index){
+        if(skyPixels.length<index)skyPixels=new Uint32Array(index);
+        skyPixels.set(pixels.subarray(0,index));
+        saved=index;
+      }
+    }
+    const wideX=sx*(width-1),wideY=sy*(width-1);
+    const minSide=min(0,h*wideX+toCoast*wideY),maxSide=max(0,h*wideX+toCoast*wideY);
+    for(let j=index/width;j<height;j++){
       const defer=interpolate&&(j&1)&&j+1<height;
-      const v=((height-1)*.5+height*p[9]*.5-j)*dy;
+      const v=(top-j)*dy;
       let x=ox+m[4]*v,y=oy+m[5]*v,z=oz+m[6]*v;
-      for(let i=0;i<width;i++,index++,x+=sx,y+=sy,z+=sz){
+      // Both half-plane tests are affine across a row. If the entire span
+      // is land, a bulk fill replaces one branch per hidden pixel.
+      const topY=y+max(0,wideY),side=h*x+toCoast*y;
+      if(defer&&topY < -minAngle-1e-7&&side+minSide>rowMargin+1e-7){
+        from=index;
+        index+=width;
+        end=index-1;
+        continue;
+      }
+      if(topY < -1e-7&&side+maxSide< -1e-7){
+        pixels.fill(0xff785f25,index,index+width);
+        index+=width;
+      }else for(let i=0;i<width;i++,index++,x+=sx,y+=sy,z+=sz){
         if(y>=0){
           const s=(SIZE*.5-.001)/(abs(x)+abs(z)+y);
           const a=(SIZE*.5+(x+z)*s)|0,b=(SIZE*.5+(x-z)*s)|0;
@@ -329,5 +401,6 @@ export function makeHorizon(){
       }
     }
     if(!imageData) ctx.putImageData(cached,0,0);
-  };
+  }
+  return Object.assign(drawHorizon,{prepare});
 }

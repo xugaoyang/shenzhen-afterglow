@@ -252,7 +252,22 @@ export function buildGreenery({atlasSun,Batch,makeCanvas,texture,trees,palms,hed
     const lum=tint(0xfffefb,light)
     batch.quad([x-a,y,z-b],[x+a,y,z+b],[x+a+dx,y+h,z+b+dz],[x-a+dx,y+h,z-b+dz],lum,u+.3125,v,u,v-.3125)
   }
+  // Stagger the transitions along an avenue. Distant crowns still use the
+  // original leaf atlas and the same scale, orientation and anchor per tree.
+  const thresholds=(rows,range)=>software?rows.map((_,i)=>(range+i*7%13)**2):null
+  const banyanRange=thresholds(trees,48),palmRange=thresholds(palms,54),hedgeRange=thresholds(hedges,30)
+  function layered(main,distant,name,material,rows,limit,distances){
+    if(!software)return main.add(name,material,rows,limit)
+    const near=main.add(name,material,rows,limit,{distances,near:true})
+    distant.add(name+' • distant',material,rows,limit,{distances,near:false})
+    return near
+  }
   const trunk=new Batch(),canopy=new Batch(),twigs=new Batch(),fringe=new Batch()
+  const bole=software&&new Batch(),crown=software&&new Batch()
+  if(software){
+    bole.rod([0,0,0],[.06,4.42,0],.25,.082,0xc8cbcb,4)
+    for(const s of [-1,1])bole.rod([0,2.4,0],[s*1.62,4.34,s*.54],.105,.052,0xc8cbcb,3)
+  }
   trunk.rod([0,0,0],[.04,1,0],.265,.194,0xc4c5c7,9)
   trunk.rod([.04,1,0],[-.09,2.12,.04],.194,.169,0xc8cbcb,9)
   trunk.rod([-.09,2.12,.04],[.08,3.75,-.05],.166,.106,0xced1ce,7)
@@ -271,6 +286,7 @@ export function buildGreenery({atlasSun,Batch,makeCanvas,texture,trees,palms,hed
     }
     sprig(canopy,i%3,q[0],q[1]-.65,q[2],3.15,2.39,a+.16,.1,.64+i*.047)
     sprig(canopy,(i+1)%3,q[0]*.83,q[1]-.5,q[2]*.83,3.07,2.29,a+1.76,-.25,.72+i*.04)
+    if(software&&i<7)sprig(crown,i%3,q[0]*.85,q[1]-.65,q[2]*.85,3.8,2.85,a+1.76,-.22,.67+i*.047)
     for(const s of [-1,1]){
       const r=[q[0]+z*.72*s,h+.37+rand()*.33,q[2]-x*.72*s]
       const foot=q.map((v,j)=>software?origin[j]*.25+v*.75:(p[j]+v)*.5)
@@ -280,14 +296,20 @@ export function buildGreenery({atlasSun,Batch,makeCanvas,texture,trees,palms,hed
     }
   }
   for(let i=0;i<4;i++)sprig(canopy,i%2,.21,5.19,.06,3.61,2.55,i*1.54,.38,1.07)
-  const trunkShadow=trunk.add('Banyan bark',wood,trees,275)
+  if(software)for(let i=0;i<2;i++)sprig(crown,i,.21,5,.06,4.13,2.72,i*1.54,.28,1.07)
+  const trunkShadow=layered(trunk,bole,'Banyan bark',wood,trees,275,banyanRange)
   atlasSun?.cast(trunkShadow)
   twigs.add('Banyan twigs',wood,trees,software?21:41)
-  const canopyShadow=canopy.add('Banyan crowns',leaves,trees,285)
+  const canopyShadow=layered(canopy,crown,'Banyan crowns',leaves,trees,285,banyanRange)
   atlasSun?.cast(canopyShadow)
   fringe.add('Banyan leaflets',leaves,trees,software?27:48)
   const feather=new Batch(),stem=new Batch(),scales=new Batch()
+  const shaft=software&&new Batch(),spray=software&&new Batch()
   const heart=h=>[.53*(h/8)**2,h,.21*sin(h/3)]
+  if(software){
+    shaft.rod(heart(0),heart(4.5),.227,.168,0xe4e2cd,4)
+    shaft.rod(heart(4.5),heart(7.86),.168,.205,0xe4e2cd,4)
+  }
   // At software-renderer resolutions use a lighter curve tessellation.
   // Keep leaf dimensions, textured edges and positions across renderers.
   const stride=software?3:1,segments=software?4:6
@@ -312,6 +334,11 @@ export function buildGreenery({atlasSun,Batch,makeCanvas,texture,trees,palms,hed
       const fall=s*t*.61*cos(j*PI+t*1.33)
       return [.5+x*t*reach-z*sweep,7.82+height*t-drop*t*t+fall,.1+z*t*reach+x*sweep]
     }
+    if(software&&j%2===0)for(const t of [0,.5]){
+      const f=t+.5
+      spray.quad(point(t,-.82),point(f,-.82),point(f,.82),point(t,.82),
+        col,(8+f*1008)/1024,1-680/1024,(8+t*1008)/1024,1-1016/1024)
+    }
     for(let i=0;i<segments;i++){
       const t=i/segments,f=(i+1)/segments,half=.615
       feather.quad(point(t,-half),point(f,-half),point(f,half),point(t,half),
@@ -321,10 +348,10 @@ export function buildGreenery({atlasSun,Batch,makeCanvas,texture,trees,palms,hed
     const y=7.46-.043*j
     scales.rod([.5,y+.33,.1],[.5+x*.19,y,.1+z*.19],.131,.052,tint(0x6d592c,.6+rand()),4)
   }
-  const stemShadow=stem.add('Palm bark',wood,palms,280)
+  const stemShadow=layered(stem,shaft,'Palm bark',wood,palms,280,palmRange)
   atlasSun?.cast(stemShadow)
   scales.add('Palm rings and ribs',detail,palms,software?19:29)
-  const featherShadow=feather.add('Palm fronds',leaves,palms,285)
+  const featherShadow=layered(feather,spray,'Palm fronds',leaves,palms,285,palmRange)
   atlasSun?.cast(featherShadow)
   const bush=new Batch(),petals=new Batch(),brush=new Batch()
   for(let i=0;i<8;i++){
@@ -341,7 +368,11 @@ export function buildGreenery({atlasSun,Batch,makeCanvas,texture,trees,palms,hed
       sprig(petals,5,x+.68*sin(a),.02,z-.63*cos(a),.61,.22,a,-.25,.67)
     }
   }
-  const bushShadow=bush.add('Bougainvillea',leaves,hedges,135)
+  const lowBush=software&&new Batch()
+  if(software)for(let i=0;i<6;i++){
+    sprig(lowBush,i%3?2:3+(i%2),.36,-.07,(i-2.5)*1.29,2.25,1.35,1.1+i%2,.28,.98)
+  }
+  const bushShadow=layered(bush,lowBush,'Bougainvillea',leaves,hedges,135,hedgeRange)
   atlasSun?.cast(bushShadow)
   petals.add('Bougainvillea bracts',leaves,hedges,software?19:36)
   brush.add('Bougainvillea stems',detail,hedges,20)

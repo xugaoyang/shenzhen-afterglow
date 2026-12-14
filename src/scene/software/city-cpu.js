@@ -112,6 +112,7 @@ export function prepareCityShader(mesh,weather='sunset') {
   }
   const shadeCity = i => colors[i>>2]
   shadeCity.uv = uv
+  shadeCity.colors = colors
   shadeCity.texture = cityAtlas(mesh.material,weather)
   return shadeCity
 }
