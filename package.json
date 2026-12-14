@@ -5,10 +5,17 @@
   "type": "module",
   "description": "鹏城余晖 · 深圳湾开放街区驾驶与步行探索游戏",
   "scripts": {
-    "build": "node build.mjs",
-    "start": "npm run build && node server.mjs",
-    "test": "node --test *.test.js"
+    "build": "node scripts/build.mjs",
+    "start": "npm run build && node scripts/server.mjs",
+    "test": "node --test tests/*.test.js",
+    "check": "npm test && node scripts/build.mjs --check",
+    "test:browser": "node tests/browser/run.cjs"
   },
-  "dependencies": {"three": "0.180.0"},
-  "devDependencies": {"esbuild": "0.25.10"}
+  "dependencies": {
+    "three": "0.180.0"
+  },
+  "devDependencies": {
+    "esbuild": "0.25.10",
+    "playwright": "1.62.1"
+  }
 }
