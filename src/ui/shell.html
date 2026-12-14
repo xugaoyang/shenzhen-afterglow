@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="zh-CN"><head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
-<meta name="description" content="在深圳湾追赶日落。沿海跟跑、抓拍海鸥、试驾新车，或探索街头与城市委托。"><meta name="theme-color" content="#0e1726"><title>鹏城余晖 · 深圳湾 v0.8.0</title>
+<meta name="description" content="在深圳湾追赶日落。沿海跟跑、抓拍海鸥、试驾新车，或探索街头与城市委托。"><meta name="theme-color" content="#0e1726"><title>鹏城余晖 · 深圳湾 v0.9.0</title>
 <style>/*STYLE*/</style>
 </head><body>
 <svg style="display:none" xmlns="http://www.w3.org/2000/svg">
@@ -84,11 +84,29 @@
    <button data-act="garage"><svg><use href="#garage"/></svg>我的车库</button>
   </div>
  </div>
+ <button data-display-open aria-haspopup="dialog" aria-label="画面与性能"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7h3m6 0h9M3 17h9m6 0h3"/><circle cx="9" cy="7" r="3"/><circle cx="15" cy="17" r="3"/></svg>画质</button>
  <div id="skySwitch"></div>
- <div class="showCar"><em id="carLabel"></em><span>v0.8.0</span></div>
+ <div class="showCar"><em id="carLabel"></em><span>v0.9.0</span></div>
 </section>
 <section id="overlay" hidden><article id="panel"></article></section>
+<aside id="performanceStats" aria-label="运行数据" hidden><b id="frameRate"></b><span id="frameDetail"></span><span id="frameResources"></span><span id="frameGeometry"></span></aside>
+<dialog id="displaySettings" aria-labelledby="displayTitle">
+ <form method="dialog">
+  <header><div><small>DISPLAY　 /　 <span id="displayBackend"></span></small><h2 id="displayTitle">画面与性能</h2></div><button class="round" aria-label="关闭画面与性能"><svg><use href="#cross"/></svg></button></header>
+  <div class="qualityOptions" role="group" aria-label="画质">
+   <button type="button" data-quality="auto">自动</button>
+   <button type="button" data-quality="low">低</button>
+   <button type="button" data-quality="medium">中</button>
+   <button type="button" data-quality="high">高</button>
+   <button type="button" data-quality="ultra">极致</button>
+  </div>
+  <p id="displayHint" aria-live="polite"></p>
+  <label for="showStats">显示帧率与性能数据<input type="checkbox" id="showStats" role="switch"></label>
+  <p>1% Low 反映最近 600 帧中最慢 1% 的表现。长帧耗时超过 50 毫秒。<span id="displayMemory"></span></p>
+  <button class="done">完成</button>
+ </form>
+</dialog>
 <div id="flash"></div>
-<div id="loading"><div><b>鹏城余晖</b><span>SHENZHEN &nbsp; AFTERGLOW</span><p id="loadmsg">正在驶入深圳湾…</p></div></div>
+<div id="loading"><div><b>鹏城余晖</b><span>SHENZHEN &nbsp; AFTERGLOW</span><p id="loadmsg">正在驶入深圳湾…</p><progress id="loadProgress" max="1" value=".04" aria-label="准备进度"></progress></div></div>
 <script>/*GAME*/</script>
 </body></html>

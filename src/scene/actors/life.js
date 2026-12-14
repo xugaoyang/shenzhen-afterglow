@@ -221,6 +221,8 @@ function runner(scene,style=0,variant=0) {
     return m;
   }
   const torso=joint(root,body,0,.863,0), head=joint(torso,face,0,.555,-.03);
+  // Allocate the actor's private, animated face before its first GPU upload.
+  if(fan||street)animatePortrait(head,0)
   const limbs=[-1,1].map(s=>{
     const hip=joint(root,thigh,s*.094,.863,0), shoulder=joint(torso,sleeve,s*.211,.434,-.014);
     shoulder.rotation.z=s*.108;
@@ -359,6 +361,12 @@ export function buildLife(scene){
   const nearby=Array.from({length:8},()=>[]),used=new Uint16Array(8)
   const outfit=p=>p.style+(p.height<.984?4:0)
   let paceActor
+  // Priming slot zero leaves all visibility and current poses untouched.
+  // More people in the same outfit reuse the geometry with their own joints.
+  function prepareActor(style,index=0){
+    if(style===8)return paceActor??=runner(scene,1,2)
+    return nearby[style][index]??=runner(scene,1+style%4,style>>2)
+  }
   const resident=scene.getObjectByName('Street commissions');
   const batches=[];
   function batch(geo,mat,count){
@@ -391,6 +399,12 @@ export function buildLife(scene){
   stride.loft(0x25384d,[[-.816,.11,.112],[-.524,.124,.157,.007],[-.397,.124,.127],[-.141,.169,.183],[.058,.178,.206]],6);
   stride.loft(0xe0dacc,[[-.866,.126,.236,-.052],[-.802,.125,.225,-.052],[-.773,.099,.128,-.01]],6);
   const distant=[jacket,head,stride].map((parts,i)=>batch(parts.finish(),matte,people.length*(i===2?2:1)));
+  // Material variants must see the same instance-color layout at warm-up
+  // as on the first frame containing umbrellas or a distant pedestrian.
+  for(const mesh of [umbrellas,distant[0],...Object.values(motors).map(layers=>layers[0])]){
+    mesh.setColorAt(0,color.setHex(0xffffff))
+    mesh.instanceColor.setUsage(THREE.DynamicDrawUsage)
+  }
   const tint=new THREE.Color();
   // White falloff multiplied by the shadow colour. Planes are shared by
   // shoes and tyres. A second batch projects limbs in the sun direction.
@@ -494,15 +508,18 @@ export function buildLife(scene){
     }
     batch.count=kept;
   }
-  function present(dt,t,car,player,guest=null,camera){
+  function present(dt,t,car,player,guest=null,camera,view){
+    const stride=view?.gait??gait
     for(const b of batches)b.count=0;
     const viewer=player.driving?car:player;
     if(camera){
       camera.updateMatrixWorld();
       frustum.setFromProjectionMatrix(clip.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse));
     }
-    for(const v of vehicles){
-      if(v.claimed||v.detailed||v===car||hypot(v.x-viewer.x,v.z-viewer.z)>335)continue;
+    for(let i=0;i<vehicles.length;i++){
+      // The detailed flag is set by streetCars after poses are sampled.
+      const source=vehicles[i],v=view?.vehicles?.[i]??source
+      if(source.claimed||source.detailed||source===car||hypot(v.x-viewer.x,v.z-viewer.z)>335)continue;
       shadow(v,0,v.width*.62,v.length*.577);
       matrix(root,v.x,0,v.z,-v.heading);
       const layers=motors[v.style];
@@ -510,20 +527,20 @@ export function buildLife(scene){
       layers[0].setColorAt(layers[0].count-1,color.setHex(v.paint));
     }
     hands(camera,player,t)
-    avatar.userData.pose(t,player,gait.player);
+    avatar.userData.pose(t,player,stride.player);
     if(avatar.visible){
       avatar.position.y=pavement(player);
       contact(avatar,player);
     }
-    fan.userData.pose(t,guest,gait.guest,viewer);
+    fan.userData.pose(t,guest,stride.guest,viewer);
     if(fan.visible){
       fan.position.y=pavement(guest);
       contact(fan,guest);
     }
     used.fill(0);
     function nearbyActor(p){
-      const style=outfit(p),pool=nearby[style],index=used[style]++
-      const actor=pool[index]??(pool[index]=runner(scene,p.style+1,style>>2))
+      const style=outfit(p)
+      const actor=prepareActor(style,used[style]++)
       actor.userData.pose(t,p,p.phase||0,viewer)
       actor.position.y=pavement(p)
       contact(actor,p)
@@ -537,12 +554,12 @@ export function buildLife(scene){
     }
     const pacer=scene.userData.pacer
     if(pacer&&!pacer.hidden&&hypot(pacer.x-viewer.x,pacer.z-viewer.z)<100){
-      paceActor??=runner(scene,1,2)
+      prepareActor(8)
       paceActor.userData.pose(t,pacer,pacer.phase||0,viewer)
       paceActor.position.y=pavement(pacer)
       contact(paceActor,pacer)
     }else if(paceActor)paceActor.visible=false
-    for(const walker of people){
+    for(const walker of view?.people??people){
       let p=walker;
       // Sidestep the visible resident without writing back into the patrol route.
       if(resident?.visible&&!p.engaged){
@@ -606,5 +623,5 @@ export function buildLife(scene){
     advance(dt,t,car,player,guest);
     present(dt,t,car,player,guest,camera);
   }
-  return {advance,present,update,vehicles,people,avatar,reserveSpawn};
+  return {advance,present,update,vehicles,people,avatar,gait,reserveSpawn,prepareActor};
 }

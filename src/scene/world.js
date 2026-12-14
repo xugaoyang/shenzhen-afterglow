@@ -1,3 +1,5 @@
+import {prepareDistrict} from './preparation.js'
+import {resolution} from './resolution.js'
 import {frameStreet} from './camera/streetCamera.js'
 import {buildStreetCars} from './vehicles/streetCars.js'
 import {promenade,viewStop} from './bay/promenade.js'
@@ -91,7 +93,7 @@ export function makeWorld(canvas,model){
    sample?.repaint(color)
  }
  scene.add(body)
- const {advance,present,people,vehicles,reserveSpawn}=buildLife(scene)
+ const {advance,present,people,vehicles,gait,prepareActor,reserveSpawn}=buildLife(scene)
  const concert=buildConcert(scene),ghost=buildGhost(scene),guide=buildGuide(scene)
  scene.userData.traffic=vehicles
  scene.userData.heroCar=car
@@ -103,17 +105,32 @@ export function makeWorld(canvas,model){
  const streetCars=buildStreetCars(scene,body)
  const stamp=skidMarks(scene),shade=vehicleShade(scene)
  const scenery=staticCollisions(solids),architecture=staticCollisions(solids.filter(o=>o.blocksCamera))
- let scale=1,ratio=1
+ let ratio=1,bytes=0
+ const quality=resolution(resize)
+ async function prepare(progress){
+   atmosphere(model,0,camera)
+   sunAtlas?.bake()
+   bytes=await prepareDistrict({renderer,scene,camera,body,streetCars,prepareActor,room,updateStreets,progress})
+ }
+ function metrics(){
+   const info=renderer.info
+   return {software:!gl,scale:quality.scale,bytes,
+     calls:info?.render.calls,triangles:info?.render.triangles,
+     geometries:info?.memory.geometries,textures:info?.memory.textures}
+ }
  function resize(){
-   ratio=innerWidth/innerHeight
+   const width=Math.max(1,innerWidth),height=Math.max(1,innerHeight)
+   ratio=width/height
    camera.aspect=ratio
-   renderer.setPixelRatio(Math.min(devicePixelRatio,1.6,Math.sqrt(2100000/(innerWidth*innerHeight)))*scale)
-   renderer.setSize(innerWidth,innerHeight,false)
+   if(gl){
+     const density=Math.min(devicePixelRatio,1.6,Math.sqrt(2100000/(width*height)))
+     renderer.setDrawingBufferSize(width,height,density*quality.scale)
+   }else renderer.setPixelRatio(quality.scale)
    camera.updateProjectionMatrix()
  }
  resize()
  window.addEventListener('resize',resize)
- const adjustQuality=k=>{if(k!==scale){scale=k;resize()}}
+ const adjustQuality=quality.adapt,setQuality=quality.select
  const look=new T.Vector3()
  const screenspace=(target,h)=>{
    look.set(target.x,h,target.z).project(camera)
@@ -139,7 +156,12 @@ export function makeWorld(canvas,model){
      stamp(car,onRoad(car))
    }
  }
- function render(dt,t,paused){
+ const baseModel=model
+ function render(dt,t,paused,view){
+   const model=view?.model??baseModel
+   const {player,car}=model
+   scene.userData.traffic=view?.vehicles??vehicles
+   scene.userData.heroCar=car
    if(camera.view?.enabled)camera.clearViewOffset()
    const {angle,pitch,goal,framing}=model
    scene.userData.weather=model.weather
@@ -232,7 +254,7 @@ export function makeWorld(canvas,model){
    scene.userData.pacer=model.pacer
    scene.userData.street=model.street
    streetCars(car,player,model.street,paused?0:dt,camera,model.braking)
-   present(paused?0:dt,t,car,lookFrom||thanks||model.outing?{...player,firstPerson:true}:player,model.guest,camera)
+   present(paused?0:dt,t,car,lookFrom||thanks||model.outing?{...player,firstPerson:true}:player,model.guest,camera,view)
    guide(lookFrom||model.outing||sequence||model.searching||model.postcard?{goal:null}:model,t);ghost(model,t);concert(model,t,camera)
    shade(car,camera,onRoad(car))
    updateWater(t,camera)
@@ -241,5 +263,5 @@ export function makeWorld(canvas,model){
    if(gl)renderer.render(scene,camera)
    else renderer.render(scene,camera,t,Math.abs(player.speed)>1&&!paused)
  }
- return {render,obstructed,reserveSpawn,tick,resize,adjustQuality,solids,scenery,vehicles,people,screenspace,paint,room}
+ return {render,prepare,metrics,gait,setQuality,obstructed,reserveSpawn,tick,resize,adjustQuality,solids,scenery,vehicles,people,screenspace,paint,room}
 }

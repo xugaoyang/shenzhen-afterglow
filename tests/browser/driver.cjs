@@ -45,6 +45,10 @@ async function openGame(page){
   const street=async mode=>assert.equal(await page.getAttribute('#hud','data-street'),mode)
   async function boot(){
     await step()
+    // Startup yields to timers and a texture worker before the first game RAF.
+    await page.waitForFunction(()=>document.getElementById('loading').hidden||
+      document.getElementById('loadmsg').textContent.includes('失败'),null,{polling:30})
+    assertHealthy()
     assert.equal(await hidden('loading'),true)
     assert.equal(await hidden('welcome'),false)
   }

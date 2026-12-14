@@ -12,6 +12,7 @@ before(async()=>{
 after(async()=>{await browser?.close()})
 
 const scenarios=[
+  ['Quality changes, pause overlay, local frame meter and preferences',require('./display.cjs')],
   ['Free roam, mission menus, street interactions and bay activities',require('./roam.cjs')],
   ['Find the earbuds, collect seals, buy a car and reload',require('./story.cjs')],
   ['Pick up the passenger on both routes and complete the photo assignment',require('./missions.cjs')]

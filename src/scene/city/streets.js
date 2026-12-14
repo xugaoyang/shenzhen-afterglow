@@ -1,4 +1,5 @@
 import {buildGreenery} from './greenery.js'
+import {addNoise,rainSurface} from './roadGrain.js'
 import {trafficSignal} from '../../domain/game.js'
 import {buildNightLights} from './afterdark.js'
 import * as THREE from 'three';
@@ -15,11 +16,11 @@ export function buildStreets(scene, solids, atlasSun, sky) {
   const {cos,sin,PI} = Math, tau = 2*PI;
   const basic = options => new THREE.MeshBasicMaterial(options);
   const lit = options => new THREE.MeshLambertMaterial(options);
-  const makeCanvas = (w,h) => {
+  const makeCanvas = (w,h,options) => {
     const canvas = document.createElement('canvas');
     canvas.width = w;
     canvas.height = h;
-    return canvas.getContext('2d');
+    return canvas.getContext('2d',options);
   };
   function texture(ctx, repeat=true) {
     const map = new THREE.CanvasTexture(ctx.canvas);
@@ -111,22 +112,7 @@ export function buildStreets(scene, solids, atlasSun, sky) {
       return m;
     }
   }
-  // Generate seamless grain and mottling with several spatial scales.
-  function aggregate(ctx,levels) {
-    for (const [size,alpha] of levels) {
-      const noise=makeCanvas(size,size);
-      const img=noise.createImageData(size,size);
-      for (let n=0;n<img.data.length;n+=4) {
-        const val=random()*255;
-        img.data[n]=img.data[n+1]=img.data[n+2]=val;
-        img.data[n+3]=255;
-      }
-      noise.putImageData(img,0,0);
-      ctx.globalAlpha=alpha;
-      ctx.drawImage(noise.canvas,0,0,ctx.canvas.width,ctx.canvas.height);
-    }
-    ctx.globalAlpha=1;
-  }
+  const aggregate=(ctx,levels)=>addNoise(ctx,levels,makeCanvas,random);
   const roadCtx=makeCanvas(768,768);
   roadCtx.fillStyle='#45475a'; roadCtx.fillRect(0,0,768,768);
   aggregate(roadCtx,[[12,.045],[69,.035],[320,.063],[768,.14]]);
@@ -363,6 +349,16 @@ export function buildStreets(scene, solids, atlasSun, sky) {
   const drains=fittings.add('Storm drains',basic({map:texture(drain,false),alphaTest:.45,polygonOffset:true,polygonOffsetFactor:-1,polygonOffsetUnits:-1}));
   const footpaths=paving.add('Granite footpaths',basic({map:texture(pavingCtx)}));
   const roadPaint=paint.add('Lane guidance',basic({polygonOffset:true,polygonOffsetFactor:-1,polygonOffsetUnits:-1}));
+  const position=roadPaint.geometry.attributes.position
+  const uv=new THREE.BufferAttribute(new Float32Array(position.count*2),2)
+  // Match the rotated UVs of the 19 m wide roads.
+  for(let i=0;i<position.count;i++){
+    const x=position.getX(i),z=position.getZ(i)
+    const dx=x-120*Math.round(x/120)
+    if(Math.abs(dx)<=9.5)uv.setXY(i,.5+dx/19,(309.5-z)/19)
+    else uv.setXY(i,.5+(z-60-120*Math.round((z-60)/120))/19,(x-120*Math.floor(x/120)-9.5)/19)
+  }
+  roadPaint.geometry.setAttribute('uv',uv)
 
   const tile=makeCanvas(64,64);
   tile.fillStyle='#a58456';tile.fillRect(0,0,64,64);
@@ -621,38 +617,30 @@ export function buildStreets(scene, solids, atlasSun, sky) {
   props.add('Street furniture',lit());
   shade.add('Furniture shadows',basic({side:THREE.DoubleSide,transparent:true,opacity:.26,depthWrite:false,forceSinglePass:true}));
 
-  // The same roughness map supplies ripples and puddles to both renderers.
-  // Create it lazily after all street objects so the original seeded layout
-  // remains identical when the weather changes.
-  function wetAsphalt(){
-    const ctx=makeCanvas(768,768);
-    ctx.fillStyle='#777';ctx.fillRect(0,0,768,768);
-    aggregate(ctx,[[8,.43],[38,.23],[139,.16],[768,.085]]);
-    const image=ctx.getImageData(0,0,768,768),data=image.data;
-    for(let i=0;i<data.length;i+=4){
-      const puddle=THREE.MathUtils.smoothstep(data[i],109,158);
-      const b=40+puddle*44+random()*9;
-      data[i]=b*.77; data[i+1]=b*.94; data[i+2]=b*1.23;
-    }
-    ctx.putImageData(image,0,0);
-    return texture(ctx);
-  }
-  for(const mat of [asphaltMat,drains.material,footpaths.material,roadPaint.material,tactileTiles.material,lawns.material])atlasSun?.receive(mat,.94,.00132)
+  // Fork only after all scenery has consumed its random samples. The spare
+  // material can be compiled without temporarily applying rain to the city.
+  const dryPaint=roadPaint.material;
+  const rainPaint=new THREE.Mesh(roadPaint.geometry,dryPaint.clone());
+  rainPaint.material.color.setHex(0xa5c9eb);
+  const {prepareRain,prepareRainAsync}=rainSurface(seed,makeCanvas,texture,rainPaint.material);
+  for(const mat of [asphaltMat,drains.material,footpaths.material,dryPaint,rainPaint.material,tactileTiles.material,lawns.material])atlasSun?.receive(mat,.94,.00132)
   const dry=asphaltMat.map;
   const shadows=root.children.filter(m=>m.name.endsWith('shadows'));
   const nightLights=buildNightLights(scene,root,lampPositions,signLights,poles,phases);
-  let weather,wet;
+  let weather;
   function lighting(mode){
     if(mode===weather)return;
     weather=mode;
     const rain=mode==='rain',dark=mode==='night'||rain,day=mode==='day';
     skyLight.value=rain?3:dark?2:day?1:0;
-    asphaltMat.map=rain?(wet??=wetAsphalt()):dry;
+    asphaltMat.map=rain?prepareRain():dry;
     asphaltMat.color.setHex(rain?0x4b6483:dark?0x6a738e:0xffffff);
-    roadPaint.material.color.setHex(rain?0x91b0cf:dark?0xa1a8db:0xffffff);
+    roadPaint.material=rain?rainPaint.material:dryPaint;
+    dryPaint.color.setHex(dark?0xa1a8db:0xffffff);
     footpaths.material.color.setHex(rain?0x384e67:dark?0x454e72:0xffffff);
     tactileTiles.material.color.copy(footpaths.material.color);
-    drains.material.color.copy(roadPaint.material.color);
+    if(rain)drains.material.color.setHex(0x91b0cf);
+    else drains.material.color.copy(dryPaint.color);
     lawns.material.color.setHex(dark?0x395b80:day?0xfafffa:0xe5c8af);
     leds.material.color.setHex(day?0x9a9ba9:0xffffff);
     for(const shadow of shadows)shadow.visible=!dark;
@@ -662,7 +650,7 @@ export function buildStreets(scene, solids, atlasSun, sky) {
   // A single instanced mesh spans the entire district. Cull each instance
   // on view changes so mobile GPUs don't process foliage behind the player.
   const frustum=new THREE.Frustum(), projectionView=new THREE.Matrix4();
-  return function updateStreets(camera,t=0) {
+  function updateStreets(camera,t=0) {
     lighting(scene.userData.weather||'sunset');
     updateGarden(weather,t);
     swayTime.value=t;
@@ -688,5 +676,6 @@ export function buildStreets(scene, solids, atlasSun, sky) {
       mesh.visible=n!==0;
       if(changed)mesh.instanceMatrix.needsUpdate=true;
     }
-  };
+  }
+  return Object.assign(updateStreets,{prepareRain,prepareRainAsync,rainPaint});
 }
