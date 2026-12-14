@@ -37,6 +37,10 @@ export function createInterface({session,audio,store,release,cockpit}){
    if(model.speaker){session.chatTime=session.time;session.nextChat=0}
    session.mode=name;release();session.dirty=true
    $('overlay').hidden=false;$('panel').innerHTML=html;$('panel').scrollTop=0
+   if(name==='menu'||name==='activity'){
+     const display=$('welcome').querySelector('[data-display-open]').cloneNode(true)
+     $('panel').querySelector('header .round').before(display)
+   }
    audio.update({paused:true,driving:player.driving,speed:0})
   }
   function weatherButtons(){

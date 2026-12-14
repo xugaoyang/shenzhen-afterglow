@@ -39,6 +39,16 @@ flowchart TD
 | 临时状态 | 试驾与跟跑由海湾控制器持有，街头互动由 [street.js](src/domain/street.js) 持有。切换活动统一经过 [flow.js](src/app/flow.js) 释放临时状态。 |
 | 照片 | [album.js](src/platform/album.js) 独立管理 IndexedDB 和内存回退。天气解锁写入进度，移除照片不会撤销奖励。 |
 
+## 首次使用与逐帧绘制
+
+[preparation.js](src/scene/preparation.js) 在输入和模拟时钟启动前分批准备当前地图的三处室内、交互车辆和近景行人。街区规模固定，场景在会话内复用。室外和车坊共用静态车身几何，刹车灯、方向和涂装各自更新。[roadGrain.js](src/scene/city/roadGrain.js) 用独立随机种子在后台线程制作雨天纹理，不支持 Worker 时回退到相同的本地算法。
+
+WebGL 在各自的灯光环境下异步编译材质。预热阶段短暂开放可见性，将绘制范围设为零，让 Three.js r180 绑定几何与纹理。该同步步骤使用 `finally` 还原状态。升级 Three.js 时需要重新执行 WebGL 回归，检查零顶点提交是否仍会创建缓冲。软件渲染路径跳过 GPU 预热。
+
+[motion.js](src/app/motion.js) 读取模拟时钟的剩余步长，在前后两个姿态间采样。平滑跟随需要至多一个模拟步的显示延迟。碰撞、存档、任务计时和交互仍使用权威状态。传送、换车、拍照、对峙和剧情镜头会跳过或清空不连续的姿态。
+
+[performance.js](src/platform/performance.js) 单独保存 `afterglow-display-v1`。显示数据默认关闭。打开后用最近 600 个有效帧间隔统计长帧与 1% Low，后者取最慢 1% 间隔的均值再换算为帧率。几何缓冲估算按底层数组去重，不含纹理或驱动开销。[resolution.js](src/scene/resolution.js) 在手动档锁定分辨率倍率，在自动档要求连续两次恢复信号才提高清晰度。
+
 ## 一次操作如何到达画面
 
 1. [input.js](src/platform/input.js) 把离散动作交给 [commands.js](src/app/commands.js)，将持续按住的方向、加速等留给每帧采样。街头长按与对峙脉冲单独交给街头控制器。
@@ -51,4 +61,4 @@ flowchart TD
 
 先在 `src/domain` 写计分、奖励与取消规则，验证失败、重试、重复奖励和旧存档。接着在 [bayActivities.js](src/app/bayActivities.js) 接入命令、固定步长更新和清理。把面板放进 [bayPanels.js](src/ui/bayPanels.js)，模型放在 `src/scene/bay`。如果需要新的浏览器能力，在入口注入适配器。
 
-提交前运行 `npm run build`、`npm run check` 和 `npm run test:browser`。浏览器回归的三个场景在 [tests/browser](tests/browser)。对镜头、材质或性能的修改，还应在目标设备上检查横竖屏与 WebGL。
+提交前运行 `npm run build`、`npm run check` 和 `npm run test:browser`。浏览器回归的四组场景在 [tests/browser](tests/browser)。对镜头、材质或性能的修改，还应在目标设备上检查横竖屏与 WebGL。

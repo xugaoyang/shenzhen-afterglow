@@ -1,3 +1,4 @@
+import {createMotion} from './motion.js'
 import {navigation} from '../domain/career.js'
 import {clamp} from '../domain/game.js'
 
@@ -7,12 +8,17 @@ export function createFrame({session,world,audio,street,bay,input,clock,step,hud
   const {model}=session
   const {player,car}=model
   let avg=16,count=0,nextCover=0
-  const traffic=dt=>world.tick(dt,session.time)
+  const motion=createMotion(session,world,clock)
+  const traffic=dt=>{
+    if(!model.showcase)motion.beforeTraffic()
+    world.tick(dt,session.time)
+  }
 
   return function frame(now){
     const seconds=Math.max(0,(now-session.prevTime)/1000)
     const dt=Math.min(seconds,.1)
     session.prevTime=now
+    if(session.mode||model.showcase)motion.reset()
     if(model.showcase){
       if(session.mode==='title')clock.frame(seconds,d=>{session.time+=d},traffic)
       if(session.dirty||session.mode==='title'&&session.time>=nextCover){
@@ -34,6 +40,7 @@ export function createFrame({session,world,audio,street,bay,input,clock,step,hud
     const ctrl=input.read()
     if(!session.mode){
       clock.frame(seconds,(d,wall)=>{
+        motion.beforeStep()
         step(d,ctrl,wall)
         return !session.mode
       },traffic)
@@ -50,7 +57,8 @@ export function createFrame({session,world,audio,street,bay,input,clock,step,hud
       crowd,weather:model.weather,room:model.room?.id||null,vehicle:car.vehicle,paused:!!mode})
     model.pacer=job===null&&!errand&&!model.room?bay.runner:null
     model.streetWalk=(outside()||bay.running)&&!player.driving&&!player.firstPerson&&!street.ride.busy&&!street.duel.active
-    world.render(mode?0:dt,time,!!mode)
+    if(mode)motion.reset()
+    world.render(mode?0:dt,time,!!mode,mode?undefined:motion.sample(input.dragging))
     hud()
     session.dirty=false
   }

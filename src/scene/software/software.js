@@ -25,6 +25,7 @@ export function softwareRenderer(canvas){
  const ctx=canvas.getContext('2d',{alpha:false})
  const horizon=makeHorizon()
  const near=.105
+ let quality=1
  let w=0,h=0,fx,fy,im,depth,pixels,ox,oy
  let tex,opacity,cutout,add,foggy,lit,city,mat,vr,vg,vb,normals
  let blocks=new WeakMap(),weather='',period=0,activeScene,useLighting=false
@@ -247,7 +248,7 @@ export function softwareRenderer(canvas){
  }
  const trans=[]
  function render(scene,camera,t,moving){
-   const scale=Math.min(1,Math.sqrt((moving?245000:806400)/(innerWidth*innerHeight)))
+   const scale=quality*Math.min(1,Math.sqrt((moving?245000:806400)/(innerWidth*innerHeight)))
    const width=Math.round(innerWidth*scale),height=Math.round(innerHeight*scale)
    if(w!==width||h!==height){
      w=canvas.width=width;h=canvas.height=height
@@ -277,5 +278,5 @@ export function softwareRenderer(canvas){
    for(const obj of trans)draw(obj,camera)
    ctx.putImageData(im,0,0)
  }
- return {render,setPixelRatio(){},setSize(){}}
+ return {render,setPixelRatio(value){quality=value}}
 }

@@ -78,69 +78,6 @@ function quads(root,shape,max) {
   }
 }
 
-// Reuse the seeded street texture so reflected highlights follow exactly
-// the same puddles as the base colour. This runs once, on the first rain.
-function wetSurface(root){
-  const asphalt=root.getObjectByName('Asphalt').material.map
-  const paint=root.getObjectByName('Lane guidance')
-  const ctx=asphalt.image.getContext('2d'),size=asphalt.image.width
-  const pixels=ctx.getImageData(0,0,size,size),data=pixels.data
-  const flecks=document.createElement('canvas')
-  flecks.width=flecks.height=size
-  const gloss=flecks.getContext('2d'),marks=gloss.createImageData(size,size)
-  let seed=75
-  const random=()=>((seed=Math.imul(seed,1664525)+1013904223>>>0)/4294967296)
-  for(let x=0;x<size;x++){
-    const offset=19*(x/size-.5)
-    const tracks=Math.exp(-(((Math.abs(offset)%4.75)-2.38)**2)*.46)
-    for(let y=0;y<size;y++){
-      const i=4*(y*size+x)
-      const wet=T.MathUtils.smoothstep(data[i+2],65,103)
-      const glint=random()
-      const g4=glint*glint*glint*glint
-      const grain=(glint-.5)*14+wet*(g4*g4*glint*28+4)-tracks*6
-      data[i]+=grain*.7;data[i+1]+=grain*.88;data[i+2]+=grain
-      const value=196+wet*42+glint*28
-      marks.data[i]=marks.data[i+1]=marks.data[i+2]=value
-      marks.data[i+3]=255
-    }
-  }
-  ctx.putImageData(pixels,0,0)
-  gloss.putImageData(marks,0,0)
-  // Fine arcs broken up by the asphalt aggregate.
-  for(let i=0;i<840;i++){
-    const x=10+Math.floor(random()*(size-20)),y=10+Math.floor(random()*(size-20))
-    if(data[(y*size+x)*4+2]<89)continue
-    const angle=random()*6.28,r=2+random()*6
-    ctx.strokeStyle='rgba(158,210,250,.37)'
-    ctx.beginPath();ctx.arc(x,y,r,angle,angle+4.1);ctx.stroke()
-    ctx.strokeStyle='rgba(159,213,242,.18)'
-    ctx.beginPath();ctx.arc(x,y,r+1.9,angle+2,angle+6);ctx.stroke()
-  }
-  asphalt.needsUpdate=true
-  const paintMap=new T.CanvasTexture(flecks)
-  paintMap.colorSpace=T.SRGBColorSpace
-  paintMap.wrapS=paintMap.wrapT=T.RepeatWrapping
-  paintMap.anisotropy=4
-  const position=paint.geometry.attributes.position
-  const uv=new T.BufferAttribute(new Float32Array(position.count*2),2)
-  // Match the rotated UVs of the 19 m wide roads in streets.js.
-  for(let i=0;i<position.count;i++){
-    const x=position.getX(i),z=position.getZ(i)
-    const dx=x-120*Math.round(x/120)
-    if(Math.abs(dx)<=9.5)uv.setXY(i,.5+dx/19,(309.5-z)/19)
-    else uv.setXY(i,.5+(z-60-120*Math.round((z-60)/120))/19,(x-120*Math.floor(x/120)-9.5)/19)
-  }
-  paint.geometry.setAttribute('uv',uv)
-  const mat=paint.material
-  return rain=>{
-    if(!!mat.map===rain)return
-    mat.map=rain?paintMap:null
-    if(rain)mat.color.setHex(0xa5c9eb)
-    mat.needsUpdate=true
-  }
-}
-
 // Thin, uneven sheets of run-off along the kerbs. Use the existing streak
 // buffer and stop at the crosswalks so no strip runs through a junction.
 function gutters(stripe,cx,cz){
@@ -173,7 +110,7 @@ export function buildNightLights(scene,root,positions,signs,poles,phases) {
   const sources=positions.map(([x,,z,,a])=>[x-2.51*Math.cos(a),z+2.51*Math.sin(a)])
   const halo=quads(root,'halo',256),pool=quads(root,'pool',152),stripe=quads(root,'streak',180)
   const {hypot,cos,sin,max,min}=Math
-  let cx,cy,cz,rightX,rightZ,wet,surface
+  let cx,cy,cz,rightX,rightZ,wet
 
   function bloom(x,y,z,w,h,color,a){
     halo.add(x,y,z,w*rightX,w*rightZ,0,h,0,color,a)
@@ -254,8 +191,6 @@ export function buildNightLights(scene,root,positions,signs,poles,phases) {
   }
   return function update(camera,dark){
     wet=scene.userData.weather==='rain'
-    if(wet)surface??=wetSurface(root)
-    surface?.(wet)
     if(dark)draw(camera)
     if(wet)gutters(stripe,cx,cz)
     halo.flush()

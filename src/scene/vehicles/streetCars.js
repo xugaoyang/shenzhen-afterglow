@@ -119,7 +119,7 @@ function seated(isPlayer){
  return {seat,face}
 }
 
-function build(style,resources){
+function buildTemplate(style,resources){
  const {box,patch,line,seal,add}=workshop()
  const car=new T.Group(),hinge=new T.Group(),lamp=color=>new T.MeshBasicMaterial({color,side:T.DoubleSide})
  car.name='Street vehicle • '+style;hinge.name='Driver door'
@@ -305,10 +305,10 @@ function build(style,resources){
   return [lerp(-sx(z,y),-W+.116,u),y,z]
  })
  frontDoor(-1)
- hinge.position.set(-.84,0,pivot);car.add(hinge)
+ hinge.position.set(-.84,0,pivot)
  seal(hinge,-.84,pivot)
  // Reuse the four wheels' geometries, retaining independent steering pivots.
- const wheel=new T.Group(),wheels=[]
+ const wheel=new T.Group()
  const disc=(c,x,r,w)=>add(c,new T.CylinderGeometry(r,r,w,24).rotateZ(PI/2).translate(x,0,0))
  disc(rubber,0,R,.2)
  disc(ink,.104,R*.709,.014)
@@ -321,16 +321,31 @@ function build(style,resources){
  }
  disc(slate,.139,R*.187,.023);disc(chrome,.153,R*.108,.011)
  seal(wheel)
+ const shadow=new T.Mesh(new T.PlaneGeometry(2.35,4.96).rotateX(-PI/2),resources.shadow)
+ shadow.position.y=.027
+ return {style,car,hinge,wheel,paint,stop,shadow,W,R,axle,hip}
+}
+
+// A driver may be beside another vehicle of the same style. Both can reuse
+// the entire mesh set. Only their moving parts, paint and brake lamps differ.
+function instantiate(template){
+ const {style,wheel,W,R,axle,hip}=template
+ const car=template.car.clone(),hinge=template.hinge.clone(),wheels=[]
+ const paint=finish(template.paint),stop=template.stop.clone()
+ car.visible=false
+ car.add(hinge)
+ car.traverse(o=>{
+  if(o.material===template.paint)o.material=paint
+  if(o.material===template.stop)o.material=stop
+ })
  for(const s of sides)for(const q of sides){
   const knuckle=new T.Group(),rim=wheel.clone()
   knuckle.position.set(s*(W-.094),R,q*axle)
   if(s<0)rim.scale.x=-1
   knuckle.add(rim);car.add(knuckle);wheels.push({knuckle,rim,front:q<0})
  }
- const shadow=new T.Mesh(new T.PlaneGeometry(2.35,4.96).rotateX(-PI/2),resources.shadow)
- shadow.position.y=.027;car.add(shadow)
  const driver=seated(false),hero=seated(true)
- car.add(driver.seat,hero.seat)
+ car.add(template.shadow.clone(),driver.seat,hero.seat)
  return {
   car,style,
   update(v,body,taken,boarding,street,player,dt,braking){
@@ -370,27 +385,31 @@ function groundShadow(){
 // Two near cars at most: one in use, one available to enter. The transition
 // only promotes the drawing; original traffic objects retain their identities.
 export function buildStreetCars(scene,body){
- const models=[],resources={}
+ const models=[],templates=new Map(),resources={}
  body?.traverse(o=>{
   const type=o.material?.userData?.carFinish
   if(type)resources[type]=o.material
  })
  let selected=null
- function draw(v,body,taken,boarding,street,player,dt,braking){
-  if(!v||v.style==='bus')return
+ function create(style){
   if(!resources.plate){
    resources.plate=lettering('粤B·37K86','#fffcf3','#1853b7')
    resources.taxi=lettering('出 租  TAXI','#006764','#e7fff4')
    resources.shadow=groundShadow()
   }
-  let m=models.find(m=>!m.car.visible&&m.style===v.style)
-  if(!m){
-   m=build(v.style,resources);scene.add(m.car);models.push(m)
-  }
+  if(!templates.has(style))templates.set(style,buildTemplate(style,resources))
+  const m=instantiate(templates.get(style))
+  scene.add(m.car)
+  models.push(m)
+  return m
+ }
+ function draw(v,body,taken,boarding,street,player,dt,braking){
+  if(!v||v.style==='bus')return
+  const m=models.find(m=>!m.car.visible&&m.style===v.style)??create(v.style)
   m.car.visible=true
   m.update(v,body,taken,boarding,street,player,dt,braking)
  }
- return (car,player,street,dt,camera,braking)=>{
+ function present(car,player,street,dt,camera,braking){
   for(const m of models)m.car.visible=false
   if(selected)selected.detailed=false
   selected=null
@@ -405,4 +424,6 @@ export function buildStreetCars(scene,body){
    draw(selected,selected,false,!!boarding,street,player,dt,braking)
   }
  }
+ present.prepare=style=>(models.find(m=>m.style===style)??create(style)).car
+ return present
 }

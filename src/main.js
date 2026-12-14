@@ -1,3 +1,4 @@
+import {createPerformancePanel} from './platform/performance.js'
 import {simulation} from './domain/simulation.js'
 import {streetSession} from './domain/street.js'
 import {makeWorld} from './scene/world.js'
@@ -25,7 +26,7 @@ import {createFrame} from './app/frame.js'
 
 // Composition root. No event binding or activation until the entire session
 // has been wired. Forward callbacks run only after a controller is ready.
-function boot(){
+async function boot(){
   const storage=profileStorage(),session=createSession(storage.load())
   const {model}=session
   const {player,car,save}=model
@@ -84,21 +85,31 @@ function boot(){
   const frame=createFrame({session,world,audio,street,bay,input,clock,step,hud:hud.hud,outside})
 
   garage.applyCar();ui.setWeather(save.weather);ui.changeSound()
-  input.bind()
+  const progress=(message,fraction)=>{
+    ui.txt('loadmsg',message+'…')
+    ui.$('loadProgress').value=fraction
+  }
+  progress('准备驾驶舱',.1)
+  cockpit.prepare()
+  await world.prepare(progress)
+  const display=createPerformancePanel(world,()=>{session.dirty=true})
   flow.title()
   model.path=[]
+  progress('驶入深圳湾',1)
   world.render(0,0,false)
+  input.bind()
   ui.$('loading').hidden=true
   session.prevTime=performance.now()
   function animate(now){
     frame(now)
+    display.frame(now,!session.mode&&!model.showcase)
     requestAnimationFrame(animate)
   }
   requestAnimationFrame(animate)
 }
 
-requestAnimationFrame(()=>{
-  try{boot()}
+requestAnimationFrame(async()=>{
+  try{await boot()}
   catch(error){
     console.error(error)
     document.getElementById('loadmsg').textContent='游戏启动失败，请重新加载。若持续出现，请保留存档并反馈启动错误。'

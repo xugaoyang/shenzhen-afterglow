@@ -203,18 +203,29 @@ export function makeCockpit(){
   c.resetTransform()
   screenW=w;screenH=h;last=''
  }
- return function update(model,t=0){
+ // Warm the wheel and instrument fonts in the hidden layer. Draw at rest
+ // once and keep the usual cache key so a moving car always redraws.
+ function prepare(){
+  if(innerWidth<=0||innerHeight<=0||(innerWidth===screenW&&innerHeight===screenH))return
+  resize(innerWidth,innerHeight)
+  if(!active)instruments({speed:0,steer:0,energy:100},false,0)
+ }
+ function update(model,t=0){
   const {player,car,angle=0,pitch=0,braking}=model
   const visible=player.driving&&player.firstPerson
   if(active!==visible){layer.hidden=!visible;active=visible}
   if(!visible)return
-  if(innerWidth!==screenW||innerHeight!==screenH)resize(innerWidth,innerHeight)
+  prepare()
+  if(!base)return
   const yaw=angle-(car.heading||0)
   const look=Math.atan2(Math.sin(yaw),Math.cos(yaw))
   const dx=Math.round(clamp(-look*.48,-.055,.055)*screenW)
   const dy=Math.round(clamp(pitch*.58,-.052,.37)*screenH)
   layer.style.transform='translate3d('+dx+'px,'+dy+'px,0)'
   layer.style.opacity=String(clamp((1.54-Math.abs(look))*1.5,0,1))
+  instruments(car,braking,t)
+ }
+ function instruments(car,braking,t){
   const kmh=Math.round(Math.abs(car.speed)*3.6)
   const gear=car.speed<-.1?'R':kmh<1?'N':Math.min(6,1+Math.floor(kmh/28))
   const withinGear=Math.min(1,(kmh-(Number(gear)||1)*28+28)/28)
@@ -234,4 +245,5 @@ export function makeCockpit(){
   c.drawImage(wheel,-305,-305,610,610)
   c.restore()
  }
+ return Object.assign(update,{prepare})
 }

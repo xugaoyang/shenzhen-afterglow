@@ -81,10 +81,12 @@ function plate(text){
  return new T.MeshBasicMaterial({map,side:T.DoubleSide})
 }
 
-function makeTourer(suv,finishes){
+function buildTourer(suv){
  const {box,pipe,disc,ring,patch,finish}=coachwork()
  const car=new T.Group()
- const {paint,glass,shadow,flame}=finishes
+ // Placeholder finishes keep the template independent of either scene's
+ // lighting uniforms, which are supplied when the live vehicle is created.
+ const paint=new T.MeshPhongMaterial(),glass=new T.MeshPhongMaterial()
  const metal=(color,specular=0x454548)=>new T.MeshPhongMaterial({color,specular,side:T.DoubleSide})
  const lamp=color=>new T.MeshBasicMaterial({color,side:T.DoubleSide})
  const black=metal(0x141722),rubber=metal(0x171820,0x151518),dark=lamp(0x090b12)
@@ -363,7 +365,24 @@ function makeTourer(suv,finishes){
  disc(black,.174,0,0,R*.198,.033,1)
  disc(chrome,.194,0,0,R*.086,.016,1,10)
  finish(wheel)
- // Separate the common static shell from the wheel prototype.
+ return {car,wheel,paint,glass,stop,core,W,A,L,R}
+}
+
+// The showroom and the outdoor world use the same static body and wheels.
+// Only moving parts, reflections and brake state belong to each scene.
+const templates=[]
+function makeTourer(id,finishes){
+ const suv=id===2
+ const template=templates[id]??=buildTourer(suv)
+ const {wheel,W,A,L,R}=template
+ const {paint,glass,shadow,flame}=finishes
+ const car=template.car.clone(),stop=template.stop.clone(),core=template.core.clone()
+ for(const mesh of car.children){
+  if(mesh.material===template.paint)mesh.material=paint
+  if(mesh.material===template.glass)mesh.material=glass
+  if(mesh.material===template.stop)mesh.material=stop
+  if(mesh.material===template.core)mesh.material=core
+ }
  const pivots=[]
  for(const s of sides)for(const end of sides){
   const pivot=new T.Group(),rim=wheel.clone()
@@ -428,17 +447,25 @@ export function makeFleet(){
   color=next
   cars[current].userData.repaint(next??stock[current])
  }
- function select(i){
-  const id=i===1||i===2?i:0
+ // Preparing a showroom or street vehicle must not switch the player's
+ // current model or change the paint material shared by this fleet.
+ const vehicleId=i=>i===1||i===2?i:0
+ function prepare(i){
+  const id=vehicleId(i)
   if(!cars[id]){
-   cars[id]=makeTourer(id===2,finishes)
+   cars[id]=makeTourer(id,finishes)
+   cars[id].visible=false
    root.add(cars[id])
   }
+  return cars[id]
+ }
+ function select(i){
+  const next=prepare(i)
   cars[current].visible=false
-  current=id
-  cars[current].visible=true
+  current=vehicleId(i)
+  next.visible=true
   repaint(color)
  }
- root.userData={select,repaint,update:(dt,speed,steer,braking,boost)=>cars[current].userData.update(dt,speed,steer,braking,boost)}
+ root.userData={select,prepare,repaint,update:(dt,speed,steer,braking,boost)=>cars[current].userData.update(dt,speed,steer,braking,boost)}
  return root
 }
