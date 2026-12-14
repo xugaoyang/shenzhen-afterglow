@@ -129,52 +129,38 @@
 
 ## 开发
 
-使用 Node.js 20 或更高版本，在项目目录运行以下命令。
+需要 Node.js 20 或更高版本。首次检出后运行 `npm ci`。用 `npm start` 构建并启动[本地游戏](http://localhost:4173/)，设置环境变量 `PORT` 可以换端口。
 
-```sh
-npm ci
-npm test
-npm start
-```
+| 想做什么 | 命令 |
+| --- | --- |
+| 检查规则、活动切换、界面状态和模块依赖 | `npm test` |
+| 生成根目录的单文件游戏 | `npm run build` |
+| 检查测试和发布页面是否与当前源码一致，不改写文件 | `npm run check` |
+| 首次安装用于交互测试的浏览器 | `npx playwright install chromium` |
+| 跑三组完整的浏览器交互测试 | `npm run test:browser` |
 
-浏览器访问 [本地游戏](http://localhost:4173/)。设置环境变量 `PORT` 可以换端口。编辑源码后执行 `npm run build`，将更新后的 `index.html` 一起提交。部署到静态服务器时只需这个文件。
+浏览器测试运行当前的 `index.html`。修改源码后先构建，发布时将生成的页面与源码一起提交。若本机已有兼容的 Chromium，可设置 `CHROME_PATH` 指向浏览器可执行文件。浏览器测试使用独立存档、触摸屏模拟、固定随机种子和软件渲染，覆盖自由漫游、五项委托的入口、街头互动、抓拍、跟跑、寻音、购车、重载和摄影结算。真机性能与 WebGL 画面需要另外验证。
+
+### 从哪里改
+
+| 需求 | 起点 |
+| --- | --- |
+| 启动、模块装配、创建一局游戏 | [src/main.js](src/main.js)、[session.js](src/app/session.js) |
+| 委托、街区任务、海湾手记 | [missions.js](src/app/missions.js)、[exploration.js](src/app/exploration.js)、[bayActivities.js](src/app/bayActivities.js) |
+| 步行、驾驶、上下车、召回 | [movement.js](src/app/movement.js)、[game.js](src/domain/game.js) |
+| 角色、车辆、街景、海面、灯光与软件渲染 | [src/scene](src/scene) |
+| 任务面板、HUD、地图与样式 | [src/ui](src/ui) |
+| 按键和触屏、音效、本地存档与影集 | [src/platform](src/platform) |
+| 构建与本地预览 | [scripts](scripts) |
+| 模块测试、跨模块场景与浏览器回归 | [tests](tests) |
+
+[架构说明](ARCHITECTURE.md) 记录了依赖方向、状态归属、每帧执行顺序和新增玩法的步骤。
 
 ### 更新与绘制
 
 驾驶与步行采用 90 Hz 固定步长，行人和车流以 30 Hz 更新。菜单暂停模拟，对话镜头可继续播放待机动作。前台卡顿时每帧最多补算 18 步，倒计时按经过时间扣除。任务结算在归还动作之前写入，播放和跳过共用同一条结束流程。
 
 户外静态碰撞按 24 米网格索引。建筑主体显式声明是否会遮挡第三人称相机。动态车流始终参与碰撞计算，绘制时才过滤镜头外的实例。湾区建筑在创建时登记窗灯位置，材质单独登记对应的天气色调。晴昼和落日在后海一带生成局部静态投影，切换日照时更新。软件模式保留简化阴影和动态水纹，水面高度固定。
-
-| 文件 | 职责 |
-| --- | --- |
-| `main.js`、`game.js`、`career.js` | 输入、游戏循环、委托状态、驾驶物理、碰撞与路线 |
-| `street.js`、`takeover.js`、`duel.js` | 街头互动、临时车辆、对峙与旁观者 |
-| `streetUI.js`、`street.css`、`streetCamera.js` | 长按、摇杆、对峙界面和镜头 |
-| `streetCars.js`、`pose.js` | 可开启的车门、驾驶员动画与角色姿态 |
-| `simulation.js`、`traffic.js` | 固定步长、行人和车流状态更新 |
-| `collision.js`、`placement.js` | 静态碰撞网格、下车与交接落点 |
-| `profile.js`、`visits.js` | 存档校验、进出室内、接单和街头任务结算 |
-| `talk.js`、`dialogueCamera.js` | 对话内容与横竖屏镜头 |
-| `runner-look.js`、`runner-portrait.js` | 阿泽的近景衣装、手臂、脸部动画和远景简化 |
-| `daylight.js`、`sunAtlas.js` | 日照参数和局部投影缓存 |
-| `shop-window.js` | 鹏城便利橱窗、冷柜与商品分区 |
-| `neighborhood.js`、`kiosk.js` | 街头邂逅、购车、收支和便利店订单 |
-| `district.js`、`rooms.js`、`citizens.js` | 橱窗与室内、居民动作和分级人物模型 |
-| `coast.js`、`promenade.js` | 寻音节拍、构图评分、步道探索、互动模型和镜头 |
-| `postcard.js`、`album.js` | 明信片排版与本地影集 |
-| `cocoon.js`、`greenery.js`、`waterfront.js` | 春茧、植被、步道设施和车辆投影 |
-| `baybook.js`、`bookView.js`、`baybook.css` | 海湾手记、进度、奖励与试驾 |
-| `pacer.js`、`gull.js` | 跟跑计分、鸥群动作与拍摄时机 |
-| `departure.js` | 司机步行、停留与离场 |
-| `tide.js`、`breakers.js` | 海面波纹、岸边回流、日光与倒影 |
-| `shell.html`、`style.css`、`map.js` | 界面、触屏布局与导航 |
-| `world.js`、`sky.js`、`bay.js`、`city.js`、`streets.js` | 场景、相机、天空、海湾、建筑与道路 |
-| `atmosphere.js`、`afterdark.js` | 天气、光照、雨滴、灯晕与路面倒影 |
-| `car.js`、`fleet.js`、`life.js`、`skid.js` | 车辆、行人、交通和轮胎痕迹 |
-| `cockpit.js`、`ghost.js`、`guide.js`、`concert.js` | 驾驶座舱、最佳车影、路线引导、演唱会现场 |
-| `software.js`、`car-cpu.js`、`city-cpu.js`、`horizon.js` | 软件光栅化和材质近似 |
-| `audio.js` | Web Audio 合成音效与原创音乐 |
-| `build.mjs`、`server.mjs`、`game.test.js`、`exploration.test.js`、`coast.test.js` | 构建、本地运行和自动化测试 |
 
 ### 当前范围
 

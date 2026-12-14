@@ -1,0 +1,54 @@
+# 鹏城余晖的代码结构
+
+游戏通过浏览器运行。每次启动创建一份独立会话，所有控制器都使用这份会话，游戏页面只加载一个打包后的脚本。依赖在 [src/main.js](src/main.js) 明确传入。控制器创建完成后才绑定输入并开始绘制。
+
+## 依赖方向
+
+下图表示源码允许的导入关系。除入口以外，各层也可以引用本层模块，禁止形成循环。
+
+```mermaid
+flowchart TD
+  root["main.js · 装配"] --> app["app · 游戏流程"]
+  root --> scene["scene · 三维场景"]
+  root --> platform["platform · 浏览器能力"]
+  root --> ui["ui · 界面"]
+  root --> domain["domain · 游戏规则"]
+  app --> ui
+  app --> domain
+  ui --> domain
+  scene --> domain
+  platform --> domain
+  scene --> three["Three.js"]
+```
+
+- **domain** 只计算游戏规则、运动、路线、计分和存档迁移。地点坐标由 [places.js](src/domain/places.js) 提供给交互与建模两端。依赖镜头的判断由调用方传入，例如离车司机是否还在视野内。
+- **app** 决定某个动作能否执行、何时切换任务、何时保存进度。控制器只在执行动作时读取当前的任务引用，避免重试后继续操作上一局数据。
+- **ui** 生成面板、读写 DOM、绘制仪表盘和地图。面板按钮以 `data-act` 标识动作。界面刷新与重绘不能重复结算奖励。
+- **scene** 通过 [world.js](src/scene/world.js) 暴露绘制、碰撞查询、屏幕投影等接口。子目录分别收纳人物、车辆、城市、海湾、灯光、镜头、路线标记和软件渲染。软件模式和 WebGL 共用模型和任务。
+- **platform** 负责键鼠与触屏、Web Audio、localStorage 和 IndexedDB。输入适配器可以解绑，重新绑定不会重复注册同一组监听器。
+
+[依赖检查](tests/architecture.test.js) 读取 esbuild 的模块图，检查反向依赖、循环引用和脱离入口的源码模块。规则与应用层另有浏览器全局对象和按钮模板检查。
+
+## 状态归属
+
+| 数据 | 所有者和约束 |
+| --- | --- |
+| 游戏进度 | `session.model.save` 是唯一写入 `afterglow-v1` 的对象。先用 [profile.js](src/domain/profile.js) 校验旧存档。读写受限时仍可游玩。 |
+| 游戏世界 | `model.car` 和 `model.player` 在会话内保持相同引用，传送和上下车只更新字段。场景共享这两个对象。 |
+| 活动与计时 | `session.job`、`run`、`errand`、`stage`、`elapsed` 表示当前活动。面板名称保存在 `mode`，空字符串表示正在操作。 |
+| 临时状态 | 试驾与跟跑由海湾控制器持有，街头互动由 [street.js](src/domain/street.js) 持有。切换活动统一经过 [flow.js](src/app/flow.js) 释放临时状态。 |
+| 照片 | [album.js](src/platform/album.js) 独立管理 IndexedDB 和内存回退。天气解锁写入进度，移除照片不会撤销奖励。 |
+
+## 一次操作如何到达画面
+
+1. [input.js](src/platform/input.js) 把离散动作交给 [commands.js](src/app/commands.js)，将持续按住的方向、加速等留给每帧采样。街头长按与对峙脉冲单独交给街头控制器。
+2. 路由先处理收银、上车、对峙、交接与剧情镜头的互斥规则。某个控制器接收或拦截动作时返回 `true`，其余控制器不再处理。
+3. [frame.js](src/app/frame.js) 负责一帧的时钟与绘制。菜单冻结模拟，对话只推进肖像时间。正常游玩使用 [simulation.js](src/domain/simulation.js) 以 90 Hz 推进玩法、30 Hz 推进交通，最多补算 18 步。
+4. [step.js](src/app/step.js) 依次检查交接、室内、海湾、街头和剧情。试驾使用正常驾驶物理，同时跳过唱片拾取和任务结算。结算打开面板后立即停止剩余补帧。
+5. 应用刷新路线和声音，再绘制世界与 HUD。摄影取景需要在渲染缓冲区清除前同步抓取画布。
+
+## 新增一个海边活动
+
+先在 `src/domain` 写计分、奖励与取消规则，验证失败、重试、重复奖励和旧存档。接着在 [bayActivities.js](src/app/bayActivities.js) 接入命令、固定步长更新和清理。把面板放进 [bayPanels.js](src/ui/bayPanels.js)，模型放在 `src/scene/bay`。如果需要新的浏览器能力，在入口注入适配器。
+
+提交前运行 `npm run build`、`npm run check` 和 `npm run test:browser`。浏览器回归的三个场景在 [tests/browser](tests/browser)。对镜头、材质或性能的修改，还应在目标设备上检查横竖屏与 WebGL。
