@@ -268,6 +268,30 @@ export function makeAudio() {
       case 'win': chord([69, 73, 76, 80, 81, 88], .083, 1.1, .1); break;
       case 'fail': chord([66, 64, 61, 54], .145, .68, .105); break;
       case 'click': tone(effects, t, 'sine', 800, .075, .075, 1100); break;
+      // Short, dry foley so the same actions are recognisable over traffic.
+      case 'swing': case 'dodge':
+        burst(effects, t, name==='swing'?960:580, .66, .14, .24, .046);
+        burst(effects, t+.04, 1950, .8, .095, .09, .02);
+        break;
+      case 'block':
+        burst(effects,t,615,.85,.116,.4);
+        tone(effects,t,'triangle',184,.118,.125,96);
+        burst(effects,t+.035,2100,.74,.07,.12);
+        break;
+      case 'hit':
+        burst(effects,t,185,.52,.153,.63);
+        burst(effects,t,1940,1,.068,.31);
+        tone(effects,t,'sine',124,.16,.29,47);
+        break;
+      case 'alert':
+        tone(effects,t,'triangle',329,.112,.102,233);
+        tone(effects,t+.124,'triangle',293,.22,.075,196);
+        break;
+      case 'down':
+        burst(effects,t+.13,440,.55,.32,.38);
+        tone(effects,t+.13,'sine',114,.29,.22,39);
+        burst(effects,t+.21,1225,.71,.21,.15);
+        break;
       case 'horn':
         for (const f of [383, 481]) {
           tone(effects, t, 'triangle', f, .38, .115, f * .985, .033);

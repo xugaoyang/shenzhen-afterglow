@@ -1,0 +1,98 @@
+/* On-foot controls share the same safe areas and touch breakpoint as driving. */
+#street-ui{--coral:#ff9167;--accent:var(--aqua);--glass:linear-gradient(115deg,#08182bef,#111d34e6);--shadow:0 3px 16px #0208223d}
+#street-ui button{touch-action:none;box-shadow:var(--shadow);font-size:14px;font-weight:800;display:flex;align-items:center;justify-content:center;gap:8px}
+#street-ui button:active,#street-ui button.pressed{filter:brightness(1.2)}
+#street-ui #street-stick{display:none}
+#hud[data-street-target=car] #street-ui{--accent:var(--gold)}
+#hud[data-street-target=car] #swap,#hud[data-street-target=car] #prompt,
+#hud[data-street-target=car] #keys span:nth-child(3),#hud[data-street-target=car] #ticket,
+#hud[data-street-target=duel] #ticket,#hud[data-street-intro=yes] #ticket{display:none}
+#hud[data-street=boarding]>:not(#street-ui),
+#hud[data-street=duel]>:not(#street-ui):not(nav),
+#hud[data-street=duel] nav :is(#wallet,[data-act=audio]){display:none}
+#hud[data-street=boarding] #street-ui::before{position:absolute;content:'';inset:0;border-block:4vh solid #06121d;box-shadow:inset 0 0 12vh #020a1b4d}
+#street-marker{position:absolute;top:0;left:0}
+#street-marker svg{position:absolute;top:-13px;left:-13px;width:26px;height:26px;color:var(--accent);filter:drop-shadow(0 1px 2px #041323)}
+#street-action,#street-ride{position:absolute;right:var(--left);background:var(--glass);border:1px solid #feffff48;box-shadow:var(--shadow);border-radius:12px}
+#street-action{bottom:calc(var(--bt) + 48px);text-align:left;padding:7px 14px 7px 9px;min-width:132px}
+#street-action small{display:flex;align-items:center;gap:7px;font-size:11px;color:#ccd9e8;letter-spacing:1px}
+#street-action kbd{padding:0 4px;font-size:11px;color:var(--accent);border-color:var(--accent)}
+#street-action strong{display:block;font-size:15px;font-weight:900;letter-spacing:.03em;white-space:nowrap}
+#street-action.charging{border-color:var(--accent)}
+#street-action.charging strong{color:var(--accent)}
+.street-dial{display:grid;place-items:center;color:var(--accent)}
+.street-dial svg{grid-area:1/1;width:20px;height:20px}
+.street-dial svg:last-child{width:38px;height:38px;transform:rotate(-90deg);stroke-width:2.8px}
+.street-dial svg:last-child circle:first-child{stroke:#ffffff38}
+#hud[data-street-target=duel] .street-dial svg:first-child,
+#hud[data-street-target=car] .street-dial svg:nth-child(2){display:none}
+#street-ride{top:var(--top);right:50%;transform:translateX(50%);display:flex;align-items:center;gap:8px;padding:8px 14px;color:white;font-size:13px;font-weight:bold;white-space:nowrap}
+#street-ride svg{color:var(--gold);width:18px;height:18px}
+#notice:not(:empty)~#street-ui #street-ride{display:none}
+
+/* Rival and player bars mirror one another. Leave, view and pause stay reachable. */
+#street-vitals{position:absolute;top:var(--top);width:min(54vw,540px);left:50%;transform:translateX(-50%);display:grid;grid-template-columns:1fr 1fr;column-gap:20px;row-gap:6px;background:var(--glass);padding:8px 16px;border:1px solid #fff3;border-radius:11px;box-shadow:var(--shadow)}
+.street-vital{--bar:var(--aqua);color:white;font-size:13px}
+.street-vital>div{display:flex;justify-content:space-between;align-items:baseline;padding-bottom:3px}
+.street-vital b{letter-spacing:.1em;color:var(--bar)}
+.street-vital strong{font:italic 900 16px/1.1 Arial,sans-serif;font-variant-numeric:tabular-nums}
+#street-foe{--bar:var(--coral)}
+#street-foe>div{flex-direction:row-reverse}
+#street-vitals span{display:block;background:#ffffff38;overflow:hidden;border-radius:2px;height:7px;transform:skew(-15deg)}
+#street-vitals i{display:block;height:100%;background:var(--bar);transform-origin:left center;transition:transform .1s linear}
+#street-vitals .low i{background:#ff5866}
+#street-vitals #street-foe i{transform-origin:right center}
+#street-stamina{--bar:var(--gold);display:flex;gap:8px;align-items:center}
+#street-stamina b{font-size:11px;color:#e4eff8;letter-spacing:.1em}
+#street-stamina span{flex:1;height:5px;mask:repeating-linear-gradient(90deg,#000 0 calc(10% - 2px),transparent calc(10% - 2px) 10%);-webkit-mask:repeating-linear-gradient(90deg,#000 0 calc(10% - 2px),transparent calc(10% - 2px) 10%)}
+#street-hint{color:#fff0cf;font-size:12px;font-weight:700;align-self:center;text-align:right;line-height:1.3}
+#street-fight button{background:var(--glass);border:1px solid #fff6;color:#fff;padding:10px 15px;border-radius:24px}
+#street-fight button svg{width:20px;height:20px}
+#street-leave{position:absolute;top:var(--top);left:var(--left)}
+#street-controls{position:absolute;bottom:var(--bt);display:flex;gap:10px;left:50%;transform:translateX(-50%)}
+#street-fight #street-punch{background:var(--coral);color:#131c30;border-color:#ffe2c9}
+#street-fight #street-guard.defending,#street-fight #street-guard.pressed{background:var(--aqua);color:var(--night)}
+#street-controls kbd{background:#081427cc;border-color:#fffa}
+@media(pointer:coarse),(max-width:740px),(max-height:500px){
+ #hud[data-street=walk] #turns,#hud[data-street=walk] #pad #hand[hidden],
+ #hud[data-street=walk] #pad #gas,#hud[data-street=walk] #pad #brake,#street-ui kbd{display:none!important}
+ #hud[data-street=walk] #pad{display:block}
+ #hud[data-street=walk] #swap,#hud[data-street=walk] #pad .small{width:54px;height:54px;background:#08182bba;border:1.5px solid #e1fffbad}
+ #hud[data-street=walk] #swap{left:auto;right:calc(var(--left) + 66px);bottom:var(--bt);font-size:18px}
+ #street-ui #street-stick{position:absolute;bottom:var(--bt);left:var(--left);display:grid;place-items:center;width:clamp(96px,28vmin,132px);aspect-ratio:1;border-radius:50%;background:radial-gradient(#132f4fa6,#0a18328a);border:1.5px solid #edf9ff82;box-shadow:0 2px 14px #03122524,inset 0 0 0 4px #0f243226}
+ #street-stick svg,#street-stick i{position:absolute;display:block;pointer-events:none}
+ #street-stick svg{width:100%;height:100%;color:#e9ffffcd}
+ #street-stick i{width:44%;aspect-ratio:1;border-radius:50%;background:linear-gradient(145deg,#fff,#bcdddbe8);border:1.5px solid #fffe;box-shadow:0 3px 6px #0c193a7a,0 0 0 5px #22344c4a}
+ #street-stick.pressed i{background:var(--aqua);border-color:#b2fff7}
+ #street-stick.pressed{border-color:var(--aqua)!important}
+ #street-ui #street-action{bottom:calc(var(--bt) + 68px);padding:6px 12px 6px 8px;min-width:118px}
+ #street-action strong{font-size:14px}
+ #street-ride{font-size:12px;padding:6px 10px}
+ #street-ui #street-leave{font-size:13px;min-height:40px;padding:7px 12px;gap:5px}
+ #street-vitals{width:min(51vw,434px);column-gap:14px;row-gap:3px;padding:5px 12px}
+ #street-vitals strong{font-size:14px}
+ .street-vital{font-size:12px}
+ #street-hint{font-size:11px}
+ #street-controls{left:auto;right:var(--left);bottom:var(--bt);transform:none;display:grid;grid-template-columns:58px 76px;gap:10px;align-items:center}
+ #street-controls button{padding:0;gap:2px;flex-direction:column;align-items:center;aspect-ratio:1;border-radius:50%;background:#0d1c33cd;font-size:13px;border-color:#fffa}
+ #street-controls button b{line-height:1.15}
+ #street-controls button:active{transform:scale(.95)}
+ #street-controls #street-punch{grid-area:1/2/3/3;align-self:end;font-size:15px;border-width:2px}
+ #street-controls #street-punch svg{width:26px;height:26px}
+}
+@media(max-width:570px){
+ #street-vitals{top:calc(var(--top) + 54px);width:calc(100vw - var(--left) * 2)}
+ #hud[data-street=walk] #ticket{left:50%;margin:0;bottom:calc(var(--bt) + 136px);transform:translateX(-50%)}
+ #hud[data-street=walk] #ticket:not([hidden])~#prompt{bottom:calc(var(--bt) + 192px)}
+ #hud[data-street=walk]:has(#notice:not(:empty)) #ticket:not([hidden])~#prompt{bottom:calc(var(--bt) + 141px)}
+ #street-ride{top:calc(var(--top) + 94px);right:var(--left);transform:none}
+}
+@media(max-width:570px) and (orientation:portrait){
+ #street-ride{top:calc(var(--top) + 194px)}
+}
+@media(max-height:350px) and (orientation:landscape){
+ #street-ride{display:none}
+ #hud[data-street=walk] #place{display:none}
+ #hud[data-street=walk] #mini{width:61px}
+ #hud[data-street=walk] #radar{top:calc(var(--top) + 63px)}
+}

@@ -263,6 +263,7 @@ export function drawMap(canvas,state,large=false) {
   c.drawImage(geography(),cache.x,cache.z,cache.w,cache.h)
   if(large)atlasLabels(c,locations)
   for(const v of vehicles){
+    if(v.claimed)continue
     if(!large&&Math.hypot(v.x-player.x,v.z-player.z)>radius/zoom+6)continue
     c.save();c.translate(v.x,v.z);c.rotate(v.heading||0)
     const length=Math.max(6,v.length||4)

@@ -116,16 +116,26 @@ function gulls(root){
      p.scale.z=side;o.add(p);return p
    })
  })
- return (t,age)=>group.forEach((o,i)=>{
+ // Running up to the rail causes a staggered flutter. The deliberate
+ // "watch" action still owns the full flight, camera and stamp.
+ const alert=group.map(()=>-Infinity)
+ return (t,age,visitor)=>group.forEach((o,i)=>{
    const a=Math.max(0,age-.25*i)
-   const lift=Math.min(1,a*4)
-   const dir=i%2?1:-1
-   o.position.set(a*a*1.3,1.36+1.47*a+.36*lift*sin(a*4),(i-1.5)*1.46+a*dir*1.55)
+   const z=(i-1.5)*1.46,dir=i%2?1:-1
+   if(age>=0)alert[i]=-Infinity
+   else if(visitor&&!visitor.driving&&visitor.speed>5.5&&t-alert[i]>4){
+     const d=Math.hypot(visitor.x-root.position.x,visitor.z-root.position.z-z)
+     if(d<3.9)alert[i]=t+.06*d
+   }
+   const hop=Math.max(0,Math.min(1,(t-alert[i])/.62))
+   const arc=4*hop*(1-hop)
+   const lift=Math.min(1,a*4)+.8*arc
+   o.position.set(a*a*1.3+.14*arc,1.36+1.47*a+.36*lift*sin(a*4)+.31*arc,z+a*dir*1.55)
    o.rotation.set(0,dir*(1.1-.69*lift)+.2*sin(t+i),.2*lift+.038*sin(t*3.2+i))
    wings[i].forEach((p,j)=>{
      const s=j?1:-1
      p.rotation.y=-s*1.28*(1-lift)
-     p.rotation.x=s*lift*(.17+.89*sin(12*a))
+     p.rotation.x=s*lift*(.17+.89*sin(12*a+hop*PI*4))
      p.scale.z=s*(.56+.44*lift)
      p.position.z=s*.046
    })
@@ -142,11 +152,11 @@ export function promenade(scene,solids){
    scene.add(root)
    return {stop,root,update:[chimes,gulls,scope][i](root)}
  })
- return (camera,t,out)=>{
+ return (camera,t,out,visitor)=>{
    for(const {stop,root,update} of places){
      const active=out?.id===stop.id
      root.visible=active||camera.position.distanceToSquared(root.position)<(stop.id==='gulls'?34:66)**2
-     if(root.visible)update(t,active?out.age:-1)
+     if(root.visible)update(t,active?out.age:-1,visitor)
    }
  }
 }

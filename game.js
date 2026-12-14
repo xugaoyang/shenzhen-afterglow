@@ -85,8 +85,8 @@ export function drive(c,control,dt,check){
  // Hold comfortably at zero before shifting into reverse.
  const grip=c.kit===1, sport=c.kit===2
  const hatch=c.vehicle===1,suv=c.vehicle===2,wet=c.wet&&!suv
- const torque=hatch?.91:suv?.84:1
- const handling=hatch?1.15:suv?.92:1
+ const torque=c.tempStyle==='taxi'?.77:c.tempStyle==='car'?.86:hatch?.91:suv?.84:1
+ const handling=c.tempStyle==='taxi'?1.08:c.tempStyle==='car'?.99:hatch?1.15:suv?.92:1
  c.reverseHold=brake&&s<=.15?(c.reverseHold||0)+dt:0
  if(brake){
    if(s>0)speed=Math.max(0,s-dt*(grip?27:23)*(wet?.84:1))

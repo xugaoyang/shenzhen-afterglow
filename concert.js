@@ -261,6 +261,7 @@ function audience(scene,map){
   scene.add(crowd)
   const signs=new Batch(),shadows=new Batch(),walkers=[]
   const matte=new T.MeshLambertMaterial({vertexColors:true,side:T.DoubleSide})
+  matte.userData.smoothCPU=true
   function instances(g,m,count){
     const mesh=new T.InstancedMesh(g,m,count)
     mesh.frustumCulled=false
@@ -282,8 +283,9 @@ function audience(scene,map){
     [-10.77,-116.3,.42,1,0],[-10.88,-114.67,.53,2,-1],
     [-10.8,-125.45,-.08,3,-1],[-10.91,-126.81,-.39,0,1],
     [-15.27,-115.81,.32,2,2],[-16.52,-116.59,-.68,0,-1],
-    [-17.41,-115.81,-.56,1,-1],[-19.53,-114.54,1.03,3,-1],
-    [-19.94,-116.69,-.09,2,0],[-21.84,-115.89,.35,1,-1],
+    [-17.41,-115.28,-.56,1,-1],[-18.69,-114.29,1.03,3,-1],
+    // Keep the farewell camera clear as it moves in from the east.
+    [-19.94,-113.92,-.28,2,0],[-21.84,-113.66,-.38,1,-1],
     [-15.72,-124.39,.42,3,3],[-17.08,-123.61,.71,2,-1],
     [-17.84,-125.24,.39,0,-1],[-20.07,-124.25,.72,1,1],
     [-21.16,-124.91,-.31,3,-1],[-22.37,-124.16,.82,0,-1]

@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import {createTraffic} from './traffic.js';
 import {coats,figure} from './citizens.js';
+import {poseAction,resetAction,firstPersonArms} from './pose.js';
 export {figure};
 
 // The traffic fleet and pedestrians share a few small, vertex-painted meshes.
@@ -240,12 +241,16 @@ function runner(scene,style=0) {
     const wand=new THREE.Mesh(stick.finish(),glow);
     limbs[1].elbow.add(wand);
   }
-  root.userData.limbs=limbs;
+  const rig={torso,head,limbs}
+  let posed=false
+  Object.assign(root.userData,rig);
   root.userData.pose=(t,p,phase)=>{
-    root.visible=!!p && (fan?p.phase!=='riding':!p.driving&&!p.firstPerson);
+    root.visible=!!p&&!p.hidden && (fan?p.phase!=='riding':!p.driving&&!p.firstPerson);
     if(!root.visible)return;
-    root.position.set(p.x,0,p.z); root.rotation.y=-p.heading-(p.watch||0)*1.34;
-    const speed=abs(street?p.stride:p.speed||0),walk=min(speed/1.24,1),run=min(1,max(0,(speed-2)/4));
+    if(posed)resetAction(rig)
+    posed=!fan&&!!p.action
+    root.position.set(p.x,0,p.z); root.rotation.y=-p.heading-(p.action?0:p.watch||0)*1.34;
+    const speed=abs((street?p.stride:p.speed)||0),walk=min(speed/1.24,1),run=min(1,max(0,(speed-2)/4));
     if(street)root.scale.set(p.height*p.width,p.height,p.height);
     const pulse=sin(t*2.31+(street?p.width*11:0));
     const reach=sin(phase)*walk;
@@ -270,7 +275,9 @@ function runner(scene,style=0) {
     ground=max(.867-.022*run,ground)+.033*run*reach*reach;
     torso.position.y=ground+.004*pulse;
     for(const limb of limbs)limb.hip.position.y=ground;
-    if(street&&scene.userData.weather==='rain'){
+    if(posed){
+      poseAction(rig,p,t,phase)
+    }else if(street&&scene.userData.weather==='rain'){
       const {shoulder,elbow}=limbs[1]
       shoulder.rotation.x=-.36
       shoulder.rotation.z=.068
@@ -320,6 +327,7 @@ function pavement(p){
 export function buildLife(scene){
   const {vehicles,people,gait,advance,reserveSpawn}=createTraffic();
   const avatar=runner(scene), fan=runner(scene,5), labels=lettering();
+  const hands=firstPersonArms(scene,clothing)
   // Recycle articulated bodies for nearby pedestrians. The two coarser
   // levels stay instanced, including on the software-rendered path.
   const nearby=[[],[],[],[]],used=[0,0,0,0];
@@ -367,8 +375,8 @@ export function buildLife(scene){
   }
   const plane=new THREE.PlaneGeometry(2,2).rotateX(-PI/2);
   const shade=opacity=>new THREE.MeshBasicMaterial({map,transparent:true,opacity,color:0x101528,depthWrite:false});
-  const shadows=batch(plane,shade(.59),vehicles.length+(people.length+2)*3);
-  const cast=batch(plane,shade(.285),(people.length+2)*6);
+  const shadows=batch(plane,shade(.59),vehicles.length+(people.length+3)*3);
+  const cast=batch(plane,shade(.285),(people.length+3)*6);
   const root=new THREE.Matrix4(), bone=new THREE.Matrix4();
   function matrix(target,x,y,z,ry,rx=0,w=1,h=w,l=w){
     transform.position.set(x,y,z); transform.rotation.set(rx,ry,0,'YXZ');
@@ -378,6 +386,7 @@ export function buildLife(scene){
   function shadow(p,y,w,d){
     shadows.setMatrixAt(shadows.count++,matrix(bone,p.x-.056,y+.024,p.z+.072,-p.heading,0,w,1,d));
   }
+  const from=new THREE.Vector3(),to=new THREE.Vector3();
   function contact(actor,p){
     const y=actor.position.y,scale=actor.scale.y;
     const sun=scene.userData.weather==='day' ? .69 : scene.userData.weather==='sunset' ? 1 : 0;
@@ -388,6 +397,38 @@ export function buildLife(scene){
       const x=p.x+(ax+bx)*.5,z=p.z+(az+bz)*.5;
       const length=hypot(bx-ax,bz-az)*.5+width;
       cast.setMatrixAt(cast.count++,matrix(bone,x,y+.021,z,Math.atan2(bx-ax,bz-az),0,width,1,length));
+    }
+    if(p.action){
+      // The normal upright approximation fails for leaning, sitting and
+      // falling. Project the joints of these few active actors directly.
+      actor.updateMatrixWorld(true)
+      const {torso,head,limbs}=actor.userData
+      function project(out,node,ey=0,ez=0){
+        out.set(0,ey,ez).applyMatrix4(node.matrixWorld)
+        out.x+=dx*(out.y-y)-p.x
+        out.z+=dz*(out.y-y)-p.z
+      }
+      project(from,torso);project(to,head,.11)
+      if(sun){
+        segment(from.x,from.z,to.x,to.z,.31*scale)
+        segment(to.x,to.z,to.x,to.z,.16*scale)
+      }
+      if(from.y<y+.47){
+        from.set(0,0,0).applyMatrix4(torso.matrixWorld)
+        to.set(0,.554,0).applyMatrix4(torso.matrixWorld)
+        shadows.setMatrixAt(shadows.count++,matrix(bone,(from.x+to.x)*.5,y+.024,(from.z+to.z)*.5,-p.heading,0,.4,1,.782))
+      }
+      for(const {knee,hip,shoulder,elbow} of limbs){
+        from.set(0,-.46,-.05).applyMatrix4(knee.matrixWorld)
+        shadows.setMatrixAt(shadows.count++,matrix(bone,from.x,y+.024,from.z,-p.heading,0,.159,1,.23));
+        if(sun){
+          project(from,knee,-.459,-.05);project(to,hip)
+          segment(from.x,from.z,to.x,to.z,.15)
+          project(from,shoulder);project(to,elbow,-.29)
+          segment(from.x,from.z,to.x,to.z,.109)
+        }
+      }
+      return
     }
     if(sun){
       segment(dx*.79,dz*.79,dx*1.34,dz*1.34,.343*scale);
@@ -433,13 +474,14 @@ export function buildLife(scene){
       frustum.setFromProjectionMatrix(clip.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse));
     }
     for(const v of vehicles){
-      if(hypot(v.x-viewer.x,v.z-viewer.z)>335)continue;
+      if(v.claimed||v.detailed||v===car||hypot(v.x-viewer.x,v.z-viewer.z)>335)continue;
+      shadow(v,0,v.width*.62,v.length*.577);
       matrix(root,v.x,0,v.z,-v.heading);
       const layers=motors[v.style];
       for(const mesh of layers)mesh.setMatrixAt(mesh.count++,root);
       layers[0].setColorAt(layers[0].count-1,color.setHex(v.paint));
-      shadow(v,0,v.width*.62,v.length*.577);
     }
+    hands(camera,player,t)
     avatar.userData.pose(t,player,gait.player);
     if(avatar.visible){
       avatar.position.y=pavement(player);
@@ -451,10 +493,19 @@ export function buildLife(scene){
       contact(fan,guest);
     }
     used.fill(0);
+    function nearbyActor(p){
+      const style=p.style??0,pool=nearby[style],index=used[style]++
+      const actor=pool[index]??(pool[index]=runner(scene,style+1))
+      actor.userData.pose(t,p,p.phase||0)
+      actor.position.y=pavement(p)
+      contact(actor,p)
+    }
+    const driver=scene.userData.street?.driver
+    if(driver&&!driver.hidden&&hypot(driver.x-viewer.x,driver.z-viewer.z)<60)nearbyActor(driver)
     for(const walker of people){
       let p=walker;
       // Sidestep the visible resident without writing back into the patrol route.
-      if(resident?.visible){
+      if(resident?.visible&&!p.engaged){
         const dx=p.x-resident.position.x,dz=p.z-resident.position.z;
         const shift=1-hypot(dx,dz)/3.6;
         if(shift>0){
@@ -464,17 +515,14 @@ export function buildLife(scene){
         }
       }
       const close=hypot(p.x-viewer.x,p.z-viewer.z);
-      if(close>116||close<.53) continue;
-      if(scene.userData.weather==='rain'&&close<38){
+      if(close>116||close<.53&&!p.engaged) continue;
+      if(scene.userData.weather==='rain'&&close<38&&!p.action&&!p.engaged){
         matrix(root,p.x,.07,p.z,-p.heading-(p.watch||0)*1.34,0,p.height*p.width,p.height,p.height)
         umbrellas.setMatrixAt(umbrellas.count,root)
         umbrellas.setColorAt(umbrellas.count++,tint.setHex(dyes[p.style]))
       }
-      if(close<(scene.userData.software?6.5:9)){
-        const pool=nearby[p.style],index=used[p.style]++;
-        const actor=pool[index]??(pool[index]=runner(scene,p.style+1));
-        actor.userData.pose(t,p,p.phase);actor.position.y=.07;
-        contact(actor,p);
+      if(close<(scene.userData.software?6.5:9)||p.engaged){
+        nearbyActor(p);
         continue;
       }
       const swing=p.stride ? .419*sin(p.phase) : 0;

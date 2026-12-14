@@ -1,3 +1,5 @@
+import {streetSession,trafficNames} from './street.js'
+import {createStreetUI} from './streetUI.js'
 import {photoAlbum} from './album.js'
 import {locator,subjects,composition,stops,stamp,vinylTip} from './coast.js'
 import {simulation} from './simulation.js'
@@ -36,12 +38,14 @@ const car={...spawn,vehicle:save.vehicle,wet:save.weather==="rain",kit:save.kit,
 const player={...spawn,driving:true,firstPerson:false,speed:0}
 const model={car,player,save,weather:save.weather,showcase:true,handover:null,room:null,eventNpc:null,searching:false,angle:0,pitch:0,goal:null,framing:false,braking:false}
 const audio=makeAudio()
+let street,streetUI
 let world,job=null,stage=0,elapsed=0,started=false,lastHit=-10,mode='',time=0
 let noteEnd=0,steerLook=0,resetLook=0,drag=null,prevTime=0,radarTime=0,dirty=true
 let firstDrive=false,firstWalk=true,captured='',speedText='',lastArea='',missionPrompt=''
 let input=new Set(),held=new Map()
 const down=(...keys)=>keys.some(k=>input.has(k)||[...held.values()].includes(k))
 function release(){
+ street?.resetInput();streetUI?.reset()
  input.clear();held.clear();drag=null
  document.querySelectorAll('.held').forEach(b=>b.classList.remove('held'))
 }
@@ -91,7 +95,15 @@ function exitFrame(){
  $('hud').classList.remove('composing')
  if(world&&$('gas').textContent==='向上')controlHints()
 }
+function returnCar(){
+ if(!street?.reset())return
+ car.vehicle=save.vehicle;car.kit=save.kit
+ world.reserveSpawn(car)
+ applyCar()
+ if(player.driving){syncPlayer();alignCam(car.heading)}
+}
 function teleport(pos){
+ returnCar()
  Object.assign(car,pos,{reverseHold:0,speed:0,steer:0,slip:0,energy:100,boost:false,drift:false,exhausted:false})
  player.driving=true;player.firstPerson=firstDrive
  syncPlayer();exitFrame();alignCam(car.heading);controlHints()
@@ -115,6 +127,36 @@ function startJob(index,intro=true){
  if(job===0||job===4)recordFrame(run,car,0)
  txt('notice','');updateQuest();resume()
  if(intro)notify(job===3?'小夏  ·  我在路边挥灯，别开过啦！':j.brief,3.5)
+}
+function outside(){
+ return !model.showcase&&!model.room&&!errand&&job===null&&!model.framing&&!model.outing&&!model.handover
+}
+function streets(){
+ open('streets',header('FREE ROAM　 /　 07','街头互动')+
+ '<div class="street-choices">'+
+ '<button data-act="try-car"><span>'+icon('wheel')+'便利店抢车</span><b>鹏城便利　/　出租车</b><p>站在驾驶门旁，长按「抢车」。下车后可再开，召车会换回自己的车。</p></button>'+
+ '<button data-act="try-duel"><span>'+icon('walk')+'海边对峙</span><b>深圳湾步道　/　一对一</b><p>面向路人，长按「对峙」。出拳、格挡或闪避，后退可以离开。</p></button></div>'+
+ '<p class="fine">'+(isTouch()?'左手推摇杆移动，右手拖动画面转向。长按时松手可取消。':'长按 F 抢车，长按 G 对峙。J 出拳，K 格挡，空格闪避，Q 离开。')+'</p>'+
+ row(btn('resume',model.showcase?'返回首页':'返回'),btn('roam','自由漫游',true)))
+}
+function tryStreet(kind){
+ free()
+ const base={x:3,z:130,heading:0}
+ teleport(base);world.reserveSpawn(car)
+ const spot=street.begin(kind)
+ if(!spot){notify('附近有些拥挤，换个位置再试');return}
+ Object.assign(player,spot,{driving:false,speed:0,firstPerson:false})
+ alignCam(spot.heading);controlHints();updateQuest()
+ txt('notice','')
+}
+function streetInput(pressed,kind){
+ if(!pressed){street?.hold(false);return false}
+ return !mode&&outside()&&street.hold(true,kind)
+}
+function streetPulse(name){
+ if(mode||!street.duel.active)return
+ street.pulse(name)
+ if(!street.duel.active){alignCam(player.heading);release()}
 }
 function free(target=null){
  clearActivity();model.goal=target
@@ -185,6 +227,7 @@ function swap(){
   alignCam(player.heading)
   notify(escort?'小夏  ·  看，门口就是演唱会！':firstWalk?'拖动画面环顾四周 · 可切换视角':'已下车')
  }else{
+  if(outside()&&street.ride.target){notify('长按抢车 · 松开取消');return}
   if(dist(player,car)>4.8){notify('靠近车辆上车 · 菜单可以召车');return}
   exitFrame();player.driving=true;player.firstPerson=firstDrive;alignCam(car.heading);syncPlayer()
   notify('已上车')
@@ -193,6 +236,13 @@ function swap(){
 }
 function recover(){
  if(model.room)return
+ if(street.ride.vehicle){
+  const at={...snap(player),heading:player.heading}
+  returnCar()
+  world.reserveSpawn(at);teleport(at)
+  resume();notify('已归还临时车辆 · '+fleet[save.vehicle].name+' 已召回')
+  return
+ }
  if(errand?.index===0){resume();notify(errand.step?'找到阿泽，送还耳机':errand.guide);return}
  if(model.goal?.kind==='walk'){resume();notify('沿步道走到东门即可');return}
  if(model.framing)cancelPhoto()
@@ -232,6 +282,11 @@ function resume(){
  mode='';release();dirty=true;$('overlay').hidden=true;prevTime=performance.now();radarTime=0
 }
 function menu(){
+ if(street?.ride.busy||street?.duel.active){
+   open('menu',header('STREET　 /　 07',street.ride.busy?'上车中':'街头对峙')+
+    row(btn('resume','继续',true),btn('stop-street',street.ride.busy?'取消上车':'离开对峙'),btn('title','主界面')))
+   return
+ }
  if(model.showcase)return title()
  if(model.room){
    open('menu',header('SHENZHEN BAY',building(model.room.id).name)+'<p>'+placeDetails[model.room.id][1]+'</p>'+row(btn('resume','继续',true),btn('leave','回到街头'),btn('title','主界面')))
@@ -242,11 +297,11 @@ function menu(){
    return
  }
  const active=jobs[job]||errand
- open('menu',header('SHENZHEN   /   AFTERGLOW　·　0.6','鹏城余晖')+
- '<p class="hint">'+(active?'<strong>'+active.title+'</strong>　'+(errand?.guide||active.brief):'去街区地图找人聊聊，或在沿途收集六张黑胶唱片。')+'</p>'+
+ open('menu',header('SHENZHEN   /   AFTERGLOW　·　0.7','鹏城余晖')+
+ '<p class="hint">'+(active?'<strong>'+active.title+'</strong>　'+(errand?.guide||active.brief):street.ride.vehicle?'正在驾驶临时车辆。召回自车、快速移动车辆或接单后会恢复自有车。':'靠近停稳的驾驶门或面向路人，长按可触发街头互动。')+'</p>'+
  row(btn('resume',icon('play')+'继续',true),btn('explore','街区'),btn('jobs','委托'),btn('map','地图'),btn('garage','车库'))+
- row(active?btn('retry','重新挑战'):'',active?btn('free','放弃挑战'):'',btn('recover',player.driving?'车辆脱困':'召车并上车'),btn('help','操作指南'),btn('title','主界面'))+
- row(btn('album','我的影集'),!active?btn('stroll','海湾漫步  '+save.stamps.length+'/3'):'',!active&&save.rainStory==='unlocked'?btn('postcard',icon('view')+'拍明信片'):'')+
+ row(active?btn('retry','重新挑战'):'',active?btn('free','放弃挑战'):'',btn('recover',street.ride.vehicle?'召回自车':player.driving?'车辆脱困':'召车并上车'),btn('help','操作指南'),btn('title','主界面'))+
+ row(!active?btn('streets','街头互动'):'',btn('album','我的影集'),!active?btn('stroll','海湾漫步  '+save.stamps.length+'/3'):'',!active&&save.rainStory==='unlocked'?btn('postcard',icon('view')+'拍明信片'):'')+
  '<p style="margin-top:18px">委托 '+completed(save)+' / 5　·　邂逅 '+save.streetCount+' 次　·　唱片 '+save.collected.length+' / 6　·　'+money(wallet(save))+'</p>')
 }
 function listJobs(){
@@ -259,6 +314,12 @@ function listJobs(){
  }).join('')+'</div><p class="fine">从路线起点出发。首次完成、提高评级和刷新用时可获得奖金。</p>'+row(btn('free','自由漫游'),btn('menu','返回菜单')))
 }
 function garage(){
+ if(street.ride.vehicle){
+  open('garage',header('BAY MOTORS','正在使用临时车辆')+
+    '<p>临时车辆不能入库或改装。归还后可选择自有车辆、改色和调整操控。</p>'+
+    row(btn('resume','继续使用'),btn('return-garage','归还并打开车库',true)))
+  return
+ }
  open('garage',header('GARAGE   /   余额 '+money(wallet(save)),'湾区车坊')+
  '<div class="cars">'+fleet.map((v,i)=>'<button class="'+(save.vehicle===i?'selected':'')+'" data-act="auto-'+i+'">'+carArt(i)+v.name+'<small>'+v.detail+'</small><i>'+(save.vehicle===i?'驾驶中':save.owned.includes(i)?'换车':money(v.cost))+'</i></button>').join('')+'</div>'+
  '<p>累计收入 '+money(save.credits)+'　·　A 级及以上 '+stars(save)+' 项　·　唱片 '+save.collected.length+' / 6</p>'+
@@ -273,7 +334,7 @@ function garage(){
 }
 function help(){
  open('help',header('CONTROLS','操作指南')+
- '<p>电脑使用 WASD 或方向键移动。按住 S 刹车，停稳后继续按可倒车。空格手刹过弯，Shift 加速或奔跑，H 鸣笛。<br><br>按 E 与市民互动或进店，按 F 上下车或离开室内，V 切换第一或第三人称，拖动画面看向四周。按 M 查看地图，J 选任务，N 切换电台与音效，R 脱困或召车，Esc 暂停。<br><br>手机建议横屏。左手转向，右手控制油门与刹车，按住闪电加速。点小地图设置导航，点左上角查看街区或当前挑战。<br><br>摄影委托需要下车并走进光圈。拖动构图，居中或左右三分都可得高分。点拍摄或按 E，按 V 退出。确认的照片可在「我的影集」查看。<br><br>停车需在黄圈内停稳 0.6 秒。计时中脱困加 5 秒，不记录最快成绩。竞速和环线完成后可挑战自己的车影。</p>'+row(btn('menu','返回菜单'),btn('resume','继续',true)))
+ '<p>自由漫游中，面向停稳的车靠近驾驶门，长按 F 抢车。面向普通行人长按 G 对峙。J 出拳、K 格挡、空格闪避、Q 离开。手机用摇杆移动，拖动画面转向，长按屏幕动作键开始。<br><br>电脑使用 WASD 或方向键移动。按住 S 刹车，停稳后继续按可倒车。空格手刹过弯，Shift 加速或奔跑，H 鸣笛。<br><br>按 E 与市民互动或进店，按 F 上下车或离开室内，V 切换第一或第三人称，拖动画面看向四周。按 M 查看地图，J 选任务，N 切换电台与音效，R 脱困或召车，Esc 暂停。<br><br>手机建议横屏。左手转向，右手控制油门与刹车，按住闪电加速。点小地图设置导航，点左上角查看街区或当前挑战。<br><br>摄影委托需要下车并走进光圈。拖动构图，居中或左右三分都可得高分。点拍摄或按 E，按 V 退出。确认的照片可在「我的影集」查看。<br><br>停车需在黄圈内停稳 0.6 秒。计时中脱困加 5 秒，不记录最快成绩。竞速和环线完成后可挑战自己的车影。</p>'+row(btn('menu','返回菜单'),btn('resume','继续',true)))
 }
 function mapState(){
  return {player,car,angle:model.angle,collected:save.collected,target:model.searching?null:model.goal,path:model.path,locations:locations(),vehicles:world.vehicles}
@@ -430,6 +491,7 @@ function title(){
  audio.update({paused:true,driving:false,speed:0})
 }
 function clearActivity(){
+ street?.releasePartner();street?.duel.cancel()
  model.speaker=null;clock.reset()
  txt('notice','')
  model.outing=model.handover=null;$('returnCase').hidden=true
@@ -448,6 +510,7 @@ function explore(){
  open('explore',header('SHENZHEN  /  '+save.visits.length+' OF 03','街区地图')+
  '<button class="contact" data-act="visit-npc">'+icon('talk')+'<span><b>'+candidate.title+'</b><p>'+p.area+' · '+p.name+'　+'+money(candidate.reward)+'</p></span>'+icon('arrow')+'</button>'+
  (job===null&&!errand?'<button class="walklink" data-act="stroll">'+icon('walk')+'海湾漫步 <small>风铃 · 海鸥 · 望远镜</small><b>'+save.stamps.length+' / 3</b>'+icon('arrow')+'</button>':'')+
+ (job===null&&!errand?'<button class="walklink streetlink" data-act="streets">'+icon('street')+'街头互动 <small>抢车 · 海边对峙</small><b>'+icon('arrow')+'</b></button>':'')+
  '<div class="places">'+places.map(o=>'<button data-act="visit-'+o.id+'">'+icon(o.id)+o.name+'<small>'+placeDetails[o.id][0]+'</small></button>').join('')+'</div>'+
  '<p class="fine">选个地点，自己导航或快速前往。停稳后点互动按钮，也可按 E。</p>'+
  row(btn('map','导航地图'),btn('jobs','城市委托'),btn('garage','我的车库'),btn('album','我的影集'))+
@@ -633,6 +696,7 @@ function streetTarget(){
  radarTime=0;updateQuest()
 }
 function takeErrand(){
+ returnCar()
  const t=candidate,plan=planEncounter(t,car,blocked)
  if(!plan){resume();notify('步道被挡住，请挪车后再试');return}
  errand=t;lastHit=-10;signal=locator();model.pulse=0
@@ -708,6 +772,13 @@ function chooseCar(i,confirm=false){
 }
 function command(act){
  if(mode==='kiosk')return
+ if(street?.ride.busy||street?.duel.active){
+   if(act==='stop-street'){
+    street.ride.cancel();street.duel.cancel()
+    release();alignCam(player.heading);resume();notify('已回到街头');return
+   }
+   if(!['menu','resume','audio','title'].includes(act)&&!(act==='view'&&street.duel.active))return
+ }
  if(model.guest?.phase==='thanks'&&!mode&&act==='interact'){run.motion=null;pass();return}
  if(model.outing){
    if(['skip','interact','menu'].includes(act))endStop()
@@ -760,6 +831,10 @@ function command(act){
  switch(act){
   case 'title':title();break
   case 'roam':free();break
+  case 'streets':streets();break
+  case 'try-duel':tryStreet('duel');break
+  case 'try-car':tryStreet('car');break
+  case 'return-garage':returnCar();garage();break
   case 'seaside':
     if(mode!=='title')return
     candidate=encounter(0)
@@ -830,7 +905,23 @@ function bind(){
      return
    }
    if(mode==='title'&&e.code==='Enter'&&!e.target.closest('button')){e.preventDefault();audio.unlock();free();return}
-   if(e.altKey||e.metaKey||e.ctrlKey||(!keys.includes(e.code)&&!keymap[e.code]))return
+   if(e.altKey||e.metaKey||e.ctrlKey)return
+   if(!mode&&outside()){
+    const action=({KeyJ:'punch',Space:'dodge',KeyQ:'leave',KeyK:'guard'})[e.code]
+    if(street.duel.active&&action){
+     e.preventDefault()
+     if(!e.repeat){
+      audio.unlock()
+      if(action==='guard')input.add(e.code)
+      else streetPulse(action)
+     }
+     return
+    }
+    if(['KeyF','KeyG'].includes(e.code)&&!e.repeat&&streetInput(true,e.code==='KeyF'?'car':'duel')){
+     e.preventDefault();audio.unlock();return
+    }
+   }
+   if(!keys.includes(e.code)&&!keymap[e.code])return
    e.preventDefault()
    if(e.repeat)return
    audio.unlock()
@@ -847,14 +938,17 @@ function bind(){
    if(keymap[e.code])command(keymap[e.code])
    else input.add(e.code)
  })
- window.addEventListener('keyup',e=>input.delete(e.code))
+ window.addEventListener('keyup',e=>{
+  input.delete(e.code)
+  if(e.code==='KeyF'||e.code==='KeyG')streetInput(false)
+ })
  document.addEventListener('click',e=>{
    const b=e.target.closest('[data-act]')
    if(b&&!b.disabled){b.blur();command(b.dataset.act)}
  })
  document.addEventListener('pointerdown',e=>{
    audio.unlock()
-   if(mode||run?.motion||model.handover||model.outing)return
+   if(mode||run?.motion||model.handover||model.outing||street.ride.busy)return
    const b=e.target.closest('[data-key]')
    if(b){
      e.preventDefault();b.setPointerCapture(e.pointerId);b.classList.add('held')
@@ -878,7 +972,7 @@ function bind(){
         document.querySelector('[data-key="'+old+'"]')?.classList.remove('held')
       }
     }
-    if(!drag||drag.id!==e.pointerId||mode)return
+    if(!drag||drag.id!==e.pointerId||mode||street.ride.busy||street.duel.active)return
     const dx=(e.clientX-drag.x)*3.25/innerWidth,dy=(e.clientY-drag.y)*1.85/innerHeight
     drag.x=e.clientX;drag.y=e.clientY
     if(model.framing){adjustPhoto(dx*.47,-dy*.47);return}
@@ -892,13 +986,19 @@ function bind(){
  document.addEventListener('contextmenu',e=>{if(!mode)e.preventDefault()})
 }
 function blocked(x,z,r){
- return world.scenery(x,z,r)||world.vehicles.some(v=>overlaps(x,z,r,v))
+ return world.scenery(x,z,r)||world.vehicles.some(v=>!v.claimed&&overlaps(x,z,r,v))
 }
 function walk(dt,ctrl){
  player.heading+=ctrl.turn*dt*2.18
- const speed=((ctrl.gas?1:0)-(ctrl.brake?1:0))*(ctrl.boost?8:4.2)
- const dx=Math.sin(player.heading)*dt*speed,dz=-Math.cos(player.heading)*dt*speed
- const can=(x,z)=>model.room?!hitsSolid(x,z,.33,model.room.solids):canStand(x,z,car,blocked)
+ const stick=!model.room&&streetUI.stick
+ const forward=stick?stick.y:Number(ctrl.gas)-Number(ctrl.brake),side=stick?stick.x:0
+ const s=Math.sin(player.heading),c=Math.cos(player.heading),stride=dt*(ctrl.boost?8:4.2)
+ const dx=(s*forward+c*side)*stride,dz=(-c*forward+s*side)*stride
+ // Keep people tangible without trapping the player in a crowd. Allow
+ // movement away from existing overlaps caused by spawn or a passing walker.
+ const close=outside()?world.people.filter(p=>Math.abs(p.x-player.x)<1&&Math.abs(p.z-player.z)<1):[]
+ const can=(x,z)=>model.room?!hitsSolid(x,z,.33,model.room.solids):canStand(x,z,car,blocked)&&
+   !close.some(p=>Math.hypot(p.x-x,p.z-z)<Math.min(.65,dist(p,player)))
  const x=player.x,z=player.z
  if(can(x+dx,z))player.x+=dx
  if(can(player.x,z+dz))player.z+=dz
@@ -971,6 +1071,18 @@ function step(dt,ctrl,raceTime=dt){
    return
  }
  if(model.room){walk(dt,ctrl);return}
+ if(outside()){
+   const stick=streetUI.stick
+   const result=street.step(dt,{x:stick?.x??ctrl.turn,y:stick?.y??(Number(ctrl.gas)-Number(ctrl.brake)),sprint:ctrl.boost,guard:streetUI.guarding||down('KeyK')})
+   if(result){
+     if(result==='seated'){
+       release();player.firstPerson=firstDrive;syncPlayer();alignCam(car.heading);controlHints();updateQuest()
+     }else if(result==='ended'){release();alignCam(player.heading)}
+     else if(result==='duel'){model.angle=player.heading;model.pitch=0}
+     else if(result==='hold')player.speed=0
+     return
+   }
+ }
  let eventCrash=0
  if(run?.motion){advanceGuest(dt);return}
  if(ctrl.gas||ctrl.brake)started=true
@@ -1143,6 +1255,11 @@ function hud(){
  $('energy').style.width=car.energy+'%'
  cockpit(run?.motion?{player:{driving:false},car}:model,time)
  objective()
+ const walk=!player.driving&&!model.room&&!model.framing&&!run?.motion&&!model.outing&&!model.handover
+ const {ride,duel}=street
+ const target=walk&&outside()?street.targetHUD():null
+ streetUI.update({walk,active:duel.active,busy:ride.busy,duel,target,
+    progress:street.progress,temporary:trafficNames[car.tempStyle],intro:street.intro})
 }
 let avg=16,count=0,nextCover=0,chatTime=0,nextChat=0
 function frame(now){
@@ -1179,7 +1296,8 @@ function frame(now){
  }
  model.path=model.searching?[]:navigation(player,model.goal,run?.points[stage+1]||errand?.points[errand.step+1])
  const crowd=clamp(1-Math.hypot(player.x+22,player.z+120)/105,0,1)
- audio.update({speed:player.speed,gas:ctrl.gas,driving:player.driving,boost:car.boost,drift:car.drift,crowd,weather:model.weather,room:model.room?.id||null,vehicle:save.vehicle,paused:!!mode})
+ audio.update({speed:player.speed,gas:ctrl.gas,driving:player.driving,boost:car.boost,drift:car.drift,crowd,weather:model.weather,room:model.room?.id||null,vehicle:car.vehicle,paused:!!mode})
+ model.streetWalk=outside()&&!player.driving&&!player.firstPerson&&!street.ride.busy&&!street.duel.active
  world.render(mode?0:dt,time,!!mode);hud();dirty=false
  requestAnimationFrame(frame)
 }
@@ -1187,6 +1305,9 @@ const heldHas=k=>[...held.values()].includes(k)
 function boot(){
  try{
    world=makeWorld($('screen'),model)
+   street=streetSession({player,car,world,blocked,play:feedback,notify})
+   model.street=street.ride;model.duel=street.duel
+   streetUI=createStreetUI({hud:$('hud'),player,onHold:streetInput,onPulse:streetPulse})
    applyCar();setWeather(save.weather)
    changeSound();bind();title()
    model.path=[];world.render(0,0,false);$('loading').hidden=true

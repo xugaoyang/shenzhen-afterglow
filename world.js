@@ -1,3 +1,5 @@
+import {frameStreet} from './streetCamera.js'
+import {buildStreetCars} from './streetCars.js'
 import {promenade,viewStop} from './promenade.js'
 import {createSunAtlas} from './sunAtlas.js'
 import {frameResident} from './dialogueCamera.js'
@@ -89,7 +91,7 @@ export function makeWorld(canvas,model){
    sample?.repaint(color)
  }
  scene.add(body)
- const {advance,present,vehicles,reserveSpawn}=buildLife(scene)
+ const {advance,present,people,vehicles,reserveSpawn}=buildLife(scene)
  const concert=buildConcert(scene),ghost=buildGhost(scene),guide=buildGuide(scene)
  scene.userData.traffic=vehicles
  scene.userData.heroCar=car
@@ -98,6 +100,7 @@ export function makeWorld(canvas,model){
  if(sunAtlas)body.traverse(({material})=>{
    if(material?.userData?.carFinish)sunAtlas.receive(material,.72,.00125)
  })
+ const streetCars=buildStreetCars(scene,body)
  const stamp=skidMarks(scene),shade=vehicleShade(scene)
  const scenery=staticCollisions(solids),architecture=staticCollisions(solids.filter(o=>o.blocksCamera))
  let scale=1,ratio=1
@@ -157,26 +160,34 @@ export function makeWorld(canvas,model){
    const multiplier=clamp(1.05/ratio,1,1.68)
    const speed=Math.abs(car.speed)
    const speedNorm=drive?speed/48:0
+   body.visible=!model.street?.vehicle
    body.position.set(car.x,onRoad(car)?0:.08,car.z)
    body.rotation.y=-car.heading
    body.userData.update(dt,car.speed,car.steer,model.braking,car.boost)
    const zoom=drive&&!first?multiplier:1
-   let back=drive?(first?(save.vehicle===2?-.93:-.82):(7.25+speedNorm*.75)*zoom):first?0:4.1
-   const y=drive?(first?[1.34,1.54,1.85][save.vehicle]:3.05+save.vehicle*.17+(zoom-1)*1.2):first?1.64:2.06
+   let back=drive?(first?(car.vehicle===2?-.93:-.82):(7.25+speedNorm*.75)*zoom):first?0:4.1
+   const y=drive?(first?[1.34,1.54,1.85][car.vehicle]:3.05+car.vehicle*.17+(zoom-1)*1.2):first?1.64:2.06
+   // Offset the roaming camera to keep the door handle or a pedestrian in
+   // front of the player visible. Clip along the actual diagonal camera ray.
+   const shoulder=model.streetWalk&&!model.speaker&&!model.showcase&&!drive&&!first&&!framing
+      ?clamp(1.25*ratio,1.24,2.20):0
+   const lateral=shoulder/4.1,behind=Math.sqrt(1-lateral*lateral)
+   const vx=-s*behind+c*lateral,vz=c*behind+s*lateral
    if(back>0){
      for(let r=.7;r<back;r+=.32){
-       const x=a.x-r*s,z=a.z+r*c
+       const x=a.x+r*vx,z=a.z+r*vz
        if(architecture(x,z,.18)){back=Math.max(.1,r-.3);break}
      }
    }
    const off=drive&&first?-.33:0
-   camera.position.set(a.x-back*s+c*off,y+base+(drive?0:Math.sin(t*10)*player.speed*.005),a.z+back*c+s*off)
+   camera.position.set(a.x+back*vx+c*off,y+base+(drive?0:Math.sin(t*10)*player.speed*.005),a.z+back*vz+s*off)
    const fov=(framing?63:drive?(first?72:56)+speedNorm*5:66)+clamp(1-ratio,0,1)*12+(drive&&car.boost?5:0)
    camera.fov+=(fov-camera.fov)*(dt?1-Math.exp(-dt*8):1)
    camera.updateProjectionMatrix()
    let tilt=drive?(first?-.078:-.139):first?-.045:-.126
    if(!first&&back>0&&back<(drive?5:3))tilt-=.085*((drive?5:3)-back)
-   camera.rotation.set(framing?pitch:tilt+pitch,-angle,drive?-car.steer*speedNorm*.035:0,'YXZ')
+   const toeIn=Math.atan2(back*lateral,back*behind+1.82)
+   camera.rotation.set(framing?pitch:tilt+pitch,toeIn-angle,drive?-car.steer*speedNorm*.035:0,'YXZ')
    // Let the passenger cross the shot, with the car and meeting point both in view.
    const guest=model.guest
    const thanks=guest?.phase==='thanks'
@@ -199,6 +210,7 @@ export function makeWorld(canvas,model){
      camera.lookAt(npc.x,1.34-.074*Math.sin(progress*Math.PI),npc.z)
      camera.updateProjectionMatrix()
    }
+   frameStreet(camera,model,ratio,architecture)
    if(model.showcase){
      // Look past the rear quarter of the car towards the water.
      const portrait=ratio<1.06
@@ -211,7 +223,7 @@ export function makeWorld(canvas,model){
      camera.updateProjectionMatrix()
    }
    if(model.outing)viewStop(camera,model.outing,ratio)
-   walkSites(camera,t,model.outing)
+   walkSites(camera,t,model.outing,player)
    const lookFrom=model.speaker?frameResident(camera,model.speaker,ratio):null
    camera.updateMatrixWorld()
    sky.position.copy(camera.position)
@@ -219,6 +231,8 @@ export function makeWorld(canvas,model){
    sunAtlas?.bake()
    updateDistrict(lookFrom?{...model,player:lookFrom,postcard:true}:model,t)
    updateCity?.(camera,t)
+   scene.userData.street=model.street
+   streetCars(car,player,model.street,paused?0:dt,camera,model.braking)
    present(paused?0:dt,t,car,lookFrom||thanks||model.outing?{...player,firstPerson:true}:player,model.guest,camera)
    guide(lookFrom||model.outing||sequence||model.searching||model.postcard?{goal:null}:model,t);ghost(model,t);concert(model,t,camera)
    shade(car,camera,onRoad(car))
@@ -228,5 +242,5 @@ export function makeWorld(canvas,model){
    if(gl)renderer.render(scene,camera)
    else renderer.render(scene,camera,t,Math.abs(player.speed)>1&&!paused)
  }
- return {render,obstructed,reserveSpawn,tick,resize,adjustQuality,solids,scenery,vehicles,screenspace,paint,room}
+ return {render,obstructed,reserveSpawn,tick,resize,adjustQuality,solids,scenery,vehicles,people,screenspace,paint,room}
 }

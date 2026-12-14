@@ -137,3 +137,22 @@ test('Album without IndexedDB still lets players view, reorder and remove their 
  assert.equal(album.photos.length,11)
  assert.equal(album.photos[0].title,'另一张')
 })
+
+test('Gulls flutter near a runner, settle back on the rail, and still perform the full visit',()=>{
+ const scene=new Scene(),camera=new PerspectiveCamera(),walk=promenade(scene,[])
+ const stop=stops.find(s=>s.id==='gulls')
+ const visitor={x:stop.x,z:stop.z,speed:8}
+ camera.position.set(stop.x,2,stop.z)
+ const bird=scene.getObjectByName(stop.name).children[1]
+ walk(camera,0,null,{...visitor,driving:true})
+ walk(camera,.4,null,{...visitor,speed:2})
+ const base=bird.position.y
+ assert.equal(base,1.36)
+ walk(camera,.5,null,visitor)
+ walk(camera,.93,null,visitor)
+ assert.ok(bird.position.y>base+.2)
+ walk(camera,2,null,visitor)
+ assert.equal(bird.position.y,base)
+ walk(camera,2.5,{...stop,age:2},visitor)
+ assert.ok(bird.position.y>base+1.5)
+})

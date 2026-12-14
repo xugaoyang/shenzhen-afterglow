@@ -508,3 +508,27 @@ body:has(#overlay:not([hidden]) .conversation) #hud{display:none}
  #cup{top:calc(var(--top) + 59px);left:calc(var(--left) + 147px);height:26px;transform:scale(.92)}
  #cup:before{top:2px}
 }
+
+/* Direct routes to the two street encounters. */
+#panel .streetlink{margin-top:0;border-color:#ffe34d66;background:linear-gradient(115deg,#3c3541,#273147)}
+#panel .streetlink svg{color:var(--gold)}
+#panel .street-choices{margin:18px 0 12px;display:grid;grid-template-columns:1fr 1fr;gap:12px}
+#panel .street-choices button{background:linear-gradient(137deg,#1b4452,#13283a);border:1px solid #7df9db70;display:block;white-space:normal;text-align:left;padding:18px;border-radius:13px;min-width:0}
+#panel .street-choices button:last-child{background:linear-gradient(137deg,#53313b,#2c273c);border-color:#ff917473}
+#panel .street-choices button:hover{filter:brightness(1.17)}
+#panel .street-choices span{display:flex;align-items:center;gap:10px;font-size:20px;color:white;line-height:1.4;font-weight:900}
+#panel .street-choices span svg{width:28px;height:28px}
+#panel .street-choices b{display:block;color:var(--aqua);margin:11px 0 7px;font-size:13px}
+#panel .street-choices button:last-child b{color:#ffad90}
+#panel .street-choices p{font-weight:400;font-size:14px;line-height:1.65;margin:0;color:#dee8f1}
+@media (max-width:540px) and (orientation:portrait){
+ #panel .street-choices{grid-template-columns:1fr}
+ #panel .street-choices button{padding:14px}
+}
+@media(max-height:470px){
+ #panel .street-choices{margin:8px 0}
+ #panel .street-choices span{font-size:16px}
+ #panel .street-choices button{padding:11px}
+ #panel .street-choices p{font-size:12px}
+ #panel .street-choices b{margin:4px 0}
+}

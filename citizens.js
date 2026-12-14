@@ -97,50 +97,107 @@ export class Part{
 
 export function portrait(h,style,palette,street){
   const [skin,hair,coat]=palette,female=style>=3,cap=style<=1&&!street,mature=style===2
-  const neat=h.near,n=neat?28:10
-  const lip=female?0xc34e52:0xae5f51,line=0x6a3434
-  // Rounded skull, cheekbones and tapering jaw. A flattened front keeps the
-  // brows and eyes anchored on the face even when seen from the side.
-  h.loft(skin,[
-    [.004,.014,.013,-.053,.67],[.014,.07,.082,-.045,.77],
-    [.032,female?.114:.133,.138,-.02,.95],[.068,female?.151:.164,.181,-.002,1.12],
-    [.102,.175,.198,.004,1.18],[.127,.179,.201,.006,1.14],
-    [.15,.18,.205,.006,1.12],[.178,.18,.202,.007,1.04],
-    [.217,.163,.182,.01,.92],[.247,.108,.118,.01],[.262,.01,.012,.01]
-  ],n,.81)
-  if(neat){
-    // The cap shades the brow. Warm the cheekbones and cool the chin.
-    for(let i=0;i<h.pos.length;i+=3){
-      const x=abs(h.pos[i]),y=h.pos[i+1],front=h.pos[i+2]<-.03;
-      const flush=front&&y>.068&&y<.127&&x>.041&&x<.078;
-      const k=cap&&front&&y>=.15?.77:!female&&y<=.032?.78:1;
-      h.rgb[i]*=k;
-      h.rgb[i+1]*=flush?.78:k;
-      h.rgb[i+2]*=flush?.85:k;
-    }
+  const neat=h.near,n=neat?32:14
+  const lip=female?0xc35a60:0xb56857,line=0x713b3a
+  // One continuous cheek, nose, socket and jaw surface. Interpolate the
+  // same section for the lashes and brow so the eyes sit within the face.
+  const jaw=female?.93:mature?1.06:1
+  const profile=[
+    [1,8,10,-52],[5,21,28,-45],[12,36*jaw,41,-39],[21,49*jaw,53,-30],
+    [36,63*jaw,67,-19],[47,69*jaw,74,-13],[61,73*jaw,81,-7],
+    [72,78*jaw,85,-3],[81,81,89,.5],[87,83,91,2],[94,85,92,3],
+    [99,86,93,4],[108,87,95,4],[118,88,96,4],[125,89,98,5],
+    [131,89,98,5],[137,89,99,6],[145,90,100,6],[156,90,101,7],
+    [171,90,101,7],[188,88,99,8],[211,81,92,9],[232,67,75,9],[248,49,54,10],[259,1,1,10]
+  ]
+  const ring=neat?profile:profile.filter((_,i)=>[0,2,4,6,8,10,12,14,17,20,22,24].includes(i))
+  const hill=(x,y,w,d)=>Math.exp(-x*x/(w*w)-y*y/(d*d))
+  function sculpt(x,y){
+    const u=abs(x)
+    return 14*hill(x,y-108,11,26)+(female?15:18)*hill(x,y-94,11,9)
+      +6.5*hill(u-12,y-88,6,5)-2.1*hill(u-8,y-83,4,4)
+      +3.1*hill(u-36,y-143,26,8)-3.3*hill(u-33,y-125,22,12)
+      +5.8*hill(u-46,y-102,25,19)+4*hill(x,y-62,23,10)
+      +5*hill(x,y-26,27,13)-2.2*hill(x,y-46,17,6)
+  }
+  h.surface(neat?46:18,ring.length,(i,a)=>{
+    const [y,w,d,z]=ring[i],v=cos(a),u=curve(sin(a),v<=0?1:neat?1.16:1.64),x=w*u,s=abs(x),f=min(1,max(0,v*3))
+    const front=z-d*Math.sign(v)*pow(max(0,1-pow(abs(u),2.36)),1/2.36)
+    const cheek=f*hill(s-52,y-95,24,20)
+    const shadow=f*(.15*hill(s-33,y-123,27,12)+.36*hill(s-8,y-83,7,4)+.12*hill(x,y-58,24,9))
+    const stubble=f*(female?.06:mature?.32:.16)*min(1,max(0,(57-y+s*.28)/37))
+    const shade=1.04-shadow-stubble-.25*max(0,(20-y)/20)-min(.34,max(0,(y-137)/100))*(cap?1:.58)
+    h.vertex(x*.001,y*.001,(front-f*sculpt(x,y))*.001,skin,shade+cheek*.09)
+    const index=h.rgb.length
+    h.rgb[index-2]*=1-.16*cheek
+    h.rgb[index-1]*=1-.12*cheek+.58*stubble
+  })
+  const point=(x,y,lift=0,r=1)=>{
+    const i=ring.findIndex(p=>p[0]>=y)
+    const a=ring[i-1],b=ring[i],t=(y-a[0])/(b[0]-a[0]),at=k=>a[k]+(b[k]-a[k])*t
+    const depth=at(3)-at(2)*pow(max(0,1-pow(abs(x)/at(1),2.36)),1/2.36)-sculpt(x,y)
+    return [x*.001,y*.001,(depth-lift)*.001,r]
   }
   for(const s of [-1,1]){
     h.oval(skin,s*.089,.105,.003,.014,.028,.016,s*-.22)
-    if(neat)h.oval(0xcc795c,s*.098,.107,-.002,.007,.016,.009)
-    const x=s*.037,angle=-s*.245
     if(neat){
-      // White sclera, warm irises, pupils and a displaced catchlight.
-      h.oval(0xe69a72,x,.126,-.088,.021,.009,.005,s*.055,0,angle)
-      h.oval(0xfffcf7,x,.127,-.091,.0195,female?.009:.008,.006,s*.065,0,angle,12)
-      h.oval(0x573333,x-s*.001,.128,-.0965,.0084,.0087,.0026,0,0,angle)
-      h.oval(0x261d29,x-s*.001,.128,-.0982,.0063,.007,.0016,0,0,angle)
-      h.oval(0xffffff,x+.001,.131,-.1,.0028,.0027,.0014,0,0,0,6)
-      h.cord(hair,.0021,[[s*.017,.127,-.096,.12],[s*.027,.134,-.097],[s*.036,.136,-.096],[s*.044,.135,-.094],[s*.054,.132,-.089],[s*.06,female?.136:.133,-.084,.16]])
-      h.cord(hair,mature?.0046:female?.0028:.004,[[s*.015,.148,-.097,.52],[s*.031,.153,-.096,1.18],[s*.047,.154,-.091],[s*.058,.15,-.085,.62],[s*.064,.147,-.083,.13]])
-      if(!female)h.cord(0xb86b52,.001,[[s*.028,.115,-.093,.2],[s*.042,.114,-.09],[s*.052,.117,-.087,.1]])
-    }else h.oval(hair,x,.128,-.091,.009,.011,.006,0,0,angle)
+      h.oval(0xcc795c,s*.098,.107,-.002,.007,.016,.009)
+      h.cord(0xf0ac86,.0024,[[s*.1,.111,-.01,.2],[s*.098,.121,-.009],[s*.092,.122,-.01],[s*.088,.116,-.014,.3]])
+    }
+    const lid=[],base=[],fold=[]
+    const cols=neat?19:9,rows=neat?7:3
+    const center=s*(mature?35:34),spread=female?19:18
+    // Tapered, slightly tilted eye with a shaded upper lid. The iris is
+    // baked into its surface, so it can't float in front of the face.
+    for(let j=0;j<cols;j++){
+      const t=2*j/(cols-1)-1,bulge=pow(max(.0001,1-t*t),.82),x=center+t*spread
+      const cy=125.5+(female?1.8:.8)*t*s,top=cy+(female?8:6.9)*bulge,low=cy-(female?5.7:5.1)*bulge
+      const lift=neat?1.6:2
+      lid.push(point(x,top,lift+.6,.14+bulge))
+      if(neat){
+        base.push(point(x,low,lift+.1,.21+bulge*.63))
+        fold.push(point(x,top+3.6,.91,.14+bulge*.6))
+      }
+      for(let i=0;i<rows;i++){
+        const q=i/(rows-1),y=low+(top-low)*q
+        const [x1,y1,z1]=point(x,y,lift+2.6*bulge*sin(q*PI))
+        const dist=Math.hypot(x-center+s*.83,y-126.5)
+        const k=h.pos.length/3
+        const tone=dist<5.4?0x211825:dist<8.2?0x553131:0xfff4e9
+        h.vertex(x1,y1,z1,tone,.99-.34*q*q)
+        if(neat){
+          const shine=hill(x-center+2.3,y-128.6,1.6,1.3)*1.48
+          for(let c=h.rgb.length-3;c<h.rgb.length;c++)h.rgb[c]+=shine
+        }
+        if(j&&i){const a=k-rows-1;h.idx.push(a,a+1,k,k,k-1,a)}
+      }
+    }
+    if(female)lid[s>0?'push':'unshift'](point(s*57,130,1,.12))
+    h.cord(0x382129,neat?.00164:.0021,lid,neat?5:3)
+    if(!neat)h.cord(0xb46956,.0022,[point(4*s,85,1.1,.15),point(8*s,86,2.9),point(12*s,87,1.9,.15)],4)
+    if(neat){
+      h.cord(0xbb785a,.0011,base,4)
+      h.cord(0xb7785c,.0012,fold,4)
+      const pad=point(7*s,86,2.9)
+      h.oval(0xa35848,...pad.slice(0,3),.0034,.0017,.0025,0,0,0,6)
+    }
+    const brow=mature?0x554340:hair
+    const arc=(female?1.5:0)+(s>0?1.1:-.33)
+    h.cord(brow,mature?.0046:female?.0027:.00375,
+      [[15,143,.37],[25,145,1.07],[39,147,.91],[49,146,.66],[60,142,.06]].map(([x,y,r])=>point(x*s,y+arc,neat?1.6:2.2,r)),neat?6:3)
   }
-  h.loft(skin,[[.079,.01,.007,-.09,.76],[.086,.03,.021,-.098,.85],[.095,.023,.03,-.099,1.19],[.108,.018,.019,-.095,1.19],[.143,.016,.01,-.094,1.08]],neat?12:6)
-  if(neat){
-    for(const s of [-1,1])h.oval(0xa85c49,s*.008,.085,-.105,.0035,.002,.003,0,0,0,6)
-    h.cord(lip,female?.0038:.0028,[[-.024,.065,-.089,.05],[-.012,.06,-.093],[0,.058,-.095],[.014,.06,-.093],[.024,.065,-.089,.05]])
-    h.cord(line,.0026,[[-.027,.065,-.089,.24],[-.015,.063,-.094],[0,.062,-.096],[.014,.063,-.094],[.026,.066,-.09,.15]])
-  }else h.oval(lip,0,.061,-.091,.018,.004,.004)
+  const upper=[],lower=[],crease=[]
+  const count=neat?12:6
+  for(let i=0;i<=count;i++){
+    const k=i/count*2-1,x=k*(mature?23:25),t=1-k*k
+    const y=61+(style===5?6:street?2.1:3.8)*k*k-.9*k
+    upper.push(point(x,y+2.1*t+hill(abs(k)-.26,0,.22,1),1.48,.08+.9*t))
+    lower.push(point(x,y-2.4*t,2.1,.07+t*.93))
+    crease.push(point(x,y,3.3,.12+.9*Math.sqrt(t)))
+  }
+  if(neat)h.cord(lip,.0024,upper)
+  h.cord(female?0xd77972:0xda8e70,female?.0037:.0031,lower,neat?6:3)
+  h.cord(line,neat?.0016:.0024,crease,neat?6:3)
   if(mature&&neat){
     h.loft(0x695854,[[.006,.018,.018,-.067],[.013,.055,.04,-.067],[.027,.066,.028,-.077],[.038,.044,.016,-.085],[.041,.02,.013,-.085]],14)
     for(const s of [-1,1]){
@@ -167,6 +224,12 @@ export function portrait(h,style,palette,street){
   if(cap){
     const dye=style?0x18364e:0x11253c
     h.loft(dye,[[.166,.203,.237,.008,.59],[.175,.21,.243,.009,.85],[.205,.207,.241,.008],[.243,.183,.214,.008],[.273,.122,.142,.008],[.284,.016,.022,.011]],n,.94,(p,a,i)=>p[1]+=(1-i/5)*.016*cos(a))
+    if(neat&&style===0){
+      h.oval(0x08182a,0,.178,.124,.055,.029,.008)
+      h.cord(navy,.01,[[-.057,.164,.103],[0,.163,.13],[.058,.164,.103]])
+      h.cord(0x5b788b,.004,[[-.013,.154,.132],[-.013,.17,.132],[.013,.17,.132],[.013,.154,.132],[-.013,.154,.132]])
+      for(const s of [-1,1])h.cord(0x35506a,.0016,[[s*.063,.177,.106],[s*.056,.228,.098],[s*.041,.263,.073],[0,.286,.012]])
+    }
     h.oval(dye,0,.182,-.112,.105,.008,.081,0,.11,0,neat?22:10)
     if(neat){
       h.oval(style?coat:teal,0,.186,-.115,.107,.005,.081,0,.11,0,22)
@@ -182,9 +245,39 @@ export function portrait(h,style,palette,street){
     }
   }else{
     const sheen=[0,0x4c3431,0x89858a,0x733c32,0x373143,0x643749][style]
-    if(neat)for(let j=0;j<7;j++){
-      const a=.9-j*.285,x=sin(a),z=cos(a)
-      h.cord(j%4?hair:sheen,.016,[[.024,.248,-.022,.25],[x*.054+.012,.252,-.048*z],[x*.088+.012,.234,-.085*z],[x*.096,.206,-.097*z],[x*.101-.008,.187,-.101*z,.64],[x*.096-.014,.17+.014*sin(3*a),-.105*z,.04]],8)
+    if(neat){
+      // Vary the part, fringe and side locks across the four street styles.
+      // Ribbons of low-contrast colour break up the silhouette in side light.
+      const sweep=[0,-1,1,1,-1,1][style]
+      const highlight=new T.Color(hair).lerp(new T.Color(sheen),.42).getHex()
+      const part=style===3?.004:style===5?.012:.035
+      for(let j=0;j<9;j++){
+        const a=.99-j*.249,x=sin(a),z=cos(a)
+        const point=x*.086,flow=point+part*sweep
+        const lock=style===3?.184:style===1?.174:style===5?.161:.154
+        const end=lock+.022*x*x+.007*sin(2.1*j)+.009*x*sweep
+        const shade=j===3||j===6?highlight:hair
+        const tip=point+.052*flow
+        const points=[
+          [-part*sweep,.261,-.024,.22],
+          [point*.61-part*sweep*.45,.258,-.054*z,1.02],
+          [point*.91-part*sweep*.25,.236,-.089*z,1.08],
+          [point,.208,-.1*z,.82],
+          [.96*point+.016*flow,.2+(end-.2)*.5,-.103*z,.5],
+          [tip+.006*sweep,end,-.105*z,.04]
+        ]
+        const arc=[points[0]]
+        for(let k=1;k<points.length-1;k++)for(const other of [points[k-1],points[k+1]]){
+          arc.push(points[k].map((v,i)=>v*.75+other[i]*.25))
+        }
+        arc.push(points[points.length-1])
+        h.cord(shade,.0145,arc,6)
+        if(j%2===0)h.cord(sheen,.0017,arc.slice(2).map(([u,y,w,r])=>[u+.003*sweep,y+r*.009,w-r*.012,r*.9]),4)
+      }
+      for(const s of [-1,1]){
+        h.cord(hair,.008,[[s*.062,.223,-.051,.31],[s*.081,.193,-.056],[s*.087,.159,-.049],[s*.088,.135,-.041,.47],[s*.083,.111,-.049,.018]],6)
+        h.cord(sheen,.0021,[[s*.082,.172,-.055,.04],[s*.088,.146,-.052],[s*.084,.124,-.051,.03]],4)
+      }
     }
     if(style===4){
       // Blunt bob, cut just above the collar.
@@ -237,6 +330,15 @@ function jersey(b,style,palette,street){
   b.loft(collar,[[.484,.193,.181,-.008],[.498,.176,.158,-.007],[.505,.144,.131,-.004],[.499,.123,.116,-.004]],n,1,(p,a)=>p[1]-=.023*max(cos(a),0))
   if(female)b.loft(pants,[[-.027,.225,.17,.008],[.022,.351,.245,.001],[.044,.35,.243],[.089,.302,.224],[hem+.009,.262,.211],[hem+.023,.24,.18]],n,.9)
   if(near){
+    if(style===0){
+      // Vented running jacket, front runner and slanted pockets.
+      b.cord(navy,.006,[[0,.04,-.129],[0,.109,-.13],[0,.218,-.125],[0,.351,-.154],[0,.404,-.147],[0,.478,-.089]])
+      b.cord(accent,.0041,[[0,.449,-.126],[0,.425,-.147],[-.005,.412,-.153]])
+      for(const s of [-1,1]){
+        b.cord(0x006f74,.005,[[s*.125,.17,-.085],[s*.084,.108,-.114],[s*.065,.094,-.115]])
+        b.cord(0x88e8d6,.0037,[[s*.031,.44,-.119],[s*.063,.448,-.112],[s*.089,.466,-.094]])
+      }
+    }
     // A small cross-body satchel and piping follow the hiker's spine.
     if(street&&style===1){
       b.cord(navy,.021,[[.105,.454,-.09],[.083,.396,-.147],[.026,.304,-.155],[-.057,.195,-.137],[-.114,.129,-.095],[-.163,.112,.015],[-.133,.133,.099],[-.071,.179,.138],[.066,.376,.141],[.117,.459,.087],[.128,.481,0],[.105,.454,-.09]],8)
@@ -347,10 +449,15 @@ function sleeves(upper,fore,style,palette,street,opposite=false){
   upper.loft(coat,[[-.19,.121,.127,0,.79],[-.18,.129,.138],[-.158,.126,.142],[-.138,.134,.144],[-.059,.139,.157],[-.004,.141,.153],[.016,.113,.126],[.033,.068,.074],[.037,.003,.006]],n,.94,(p,a,i)=>{
     if(!long&&!work&&i<4)p[1]+=.047
     if(i<4)p[1]+=.005*sin(a*2+.85*i)
+    if(near&&i===2){p[0]*=.95;p[2]*=.94}
   })
+  if(near&&style===0)for(const s of [-1,1]){
+    upper.cord(0x0b706e,.007,[[s*.056,.008,-.032],[s*.069,-.038,-.029],[s*.068,-.117,-.03],[s*.064,-.182,-.026]])
+    upper.cord(0x98e9d9,.0046,[[s*.06,-.005,-.035],[s*.068,-.03,-.035],[s*.067,-.076,-.036]])
+  }
   if(near&&style===1)upper.loft(white,[[-.138,.134,.14],[-.129,.14,.149]],n)
   fore.loft(skin,[[-.255,.055,.061,-.012],[-.211,.063,.069,-.004],...(long?[]:[[-.144,.076,.086],[-.088,.094,.108,.002],[-.044,.097,.111,.003],[.004,.092,.1,.004],[.024,.082,.091,.004]])],n)
-  if(long||work){
+  if((long||work)&&!(near&&style===0)){
     fore.loft(coat,[[cuff-.012,.084,.102],[cuff,.109,.119,.002],[cuff+.006,.109,.123,0,.83],[cuff+.025,.119,.135],[cuff+.039,.114,.132,0,.92],[.004,.117,.121,.001],[.032,.094,.109]],n)
   }
   if(near&&style===1&&!street&&!opposite){
@@ -358,14 +465,69 @@ function sleeves(upper,fore,style,palette,street,opposite=false){
     fore.oval(ink,0,-.196,-.046,.021,.021,.008)
     fore.oval(teal,0,-.197,-.051,.013,.013,.004)
   }
-  fore.loft(skin,[[-.32,.036,.063,-.015],[-.298,.051,.09,-.016],[-.265,.054,.093,-.012],[-.234,.054,.067,-.006]],n)
-  if(near){
-    for(let i=0;i<4;i++){
-      const z=-.046+.021*i
-      fore.oval(skin,0,-.326,z,.015,.033+.006*(1-abs(1-i)),.0115,0,.21-.045*i,0,7)
+  // Reuse the same wrist seam for a relaxed hand and a closed grip. Fingers
+  // follow independent tapered paths around the pad of the palm.
+  if(!near){
+    fore.loft(skin,[[-.32,.036,.063,-.015],[-.298,.051,.09,-.016],[-.265,.054,.093,-.012],[-.234,.054,.067,-.006]],n)
+    fore.oval(skin,0,-.312,-.014,.022,.038,.035)
+    return
+  }
+  if(style===0){
+    fore.loft(navy,[[-.228,.075,.085,-.005,.74],[-.224,.083,.096,-.004],[-.214,.087,.1,-.003],[-.21,.085,.098]],18,.86)
+    fore.loft(0x1f4554,[[-.217,.102,.117,-.001],[-.208,.117,.13],[-.203,.119,.13]],18,.87)
+    fore.loft(0x76e3d7,[[-.205,.124,.136],[-.197,.126,.137]],18,.87)
+    fore.loft(coat,[[-.2,.12,.13,0,.77],[-.188,.124,.133,0,1.07],[-.169,.113,.127,0,.87],
+      [-.156,.125,.136,0,1.06],[-.137,.117,.128,0,.95],[-.089,.122,.133],[-.056,.127,.137],
+      [-.039,.117,.124,0,.83],[-.028,.13,.141],[.004,.117,.121,.001],[.032,.094,.109]],18,.93,
+      (p,a,k)=>{p[1]+=(k?.008:.001)*sin(a*3+.5*k)})
+    if(!opposite){
+      // Left wrist race watch, inset face and backlit dial.
+      fore.oval(ink,-.046,-.209,-.013,.013,.028,.03,0,0,0,16)
+      fore.oval(0x7186a2,-.055,-.209,-.013,.006,.025,.026,0,0,0,16)
+      fore.oval(navy,-.059,-.209,-.013,.005,.021,.022,0,0,0,16)
+      fore.cord(teal,.0022,Array.from({length:12},(_,j)=>[-.064,-.209+.016*cos(j*.46),-.013+.016*sin(j*.46)]),5)
+      fore.cord(white,.0016,[[-.065,-.203,-.02],[-.065,-.209,-.013],[-.065,-.199,-.008]])
     }
-    fore.oval(skin,opposite?-.014:.014,-.282,-.055,.015,.034,.015,0,.34,0,8)
-  }else fore.oval(skin,0,-.312,-.014,.022,.038,.035)
+  }
+  const s=opposite?-1:1,nail=0xf2be9f
+  // Inward is the normal of the palm. Separate the knuckles on the back
+  // while leaving webs between fingers on the inside of the hand.
+  const closed=new Part(true)
+  closed.append(fore,0)
+  for(const hand of [fore,closed]){
+    const fist=hand===closed
+    hand.loft(skin,[
+      [-.321,.033,.067,-.013,.81,s*.003],[-.311,.049,.084,-.012,.98],
+      [-.295,fist?.058:.052,.092,-.012,1.04],[-.273,.055,.087,-.011,1.04],
+      [-.259,.056,.076,-.009,.91],[-.251,.058,.065,-.007,.98],
+      [-.239,.059,.065,-.006,1.03],[-.232,.053,.058,-.006,.88]
+    ],16,.79,(p,a,i)=>{ if(i<4)p[1]+=Math.max(0,p[2]+.004)*.26 })
+    hand.oval(skin,s*.017,-.277,-.03,.016,.032,.02,-.16*s,.17,0,9)
+    for(let i=0;i<4;i++){
+      const z=-.044+.0215*i,y=-.311+[.002,0,.003,.009][i],r=[.0118,.012,.011,.0095][i]
+      const end=y-[.061,.066,.062,.052][i]
+      const path=fist?[
+        [-.012*s,y+.024,z,1.1],[-.018*s,y-.005,z,1.13],[-.015*s,y-.019,z,1.05],
+        [.004*s,y-.026,z,1],[.025*s,y-.022,z,.95],[.033*s,y-.008,z,.91],
+        [.031*s,y+.005,z,.85],[.024*s,y+.011,z,.24]
+      ]:[
+        [-.008*s,y+.018,z,1.02],[-.009*s,y-.002,z,1.08],[-.004*s,y-.022,z,.91],
+        [s*.001,end+.022,z+.001,.87],[s*.009,end+.006,z+.003,.73],
+        [s*.014,end+.001,z+.004,.52],[s*.016,end,z+.004,.05]
+      ]
+      hand.cord(skin,r,path,8)
+      if(!fist)hand.oval(nail,s*.001,end+.009,z+.003,.002,.007,.005,-.36*s,0,0,6)
+      if(fist)hand.cord(0xd99070,.0011,[[s*.013,y-.027,z-r*.75,.14],[s*.015,y-.036,z],[s*.015,y-.027,z+r*.75,.14]],4)
+    }
+    if(fist){
+      hand.cord(skin,.015,[[s*.011,-.261,-.031,1.18],[s*.026,-.278,-.049,1.22],[s*.039,-.3,-.053,1.01],[s*.043,-.311,-.035,.92],[s*.043,-.315,-.018,.81],[s*.043,-.314,-.011,.08]],10)
+      hand.oval(nail,s*.054,-.313,-.021,.0023,.0075,.009,0,.15,0,8)
+    }else{
+      hand.cord(skin,.014,[[s*.012,-.264,-.035],[s*.018,-.279,-.049,1.12],[s*.026,-.299,-.06,.98],[s*.031,-.314,-.062,.83],[s*.032,-.323,-.06,.06]],9)
+      hand.oval(nail,s*.026,-.312,-.072,.006,.008,.002,-.28*s,0,0,7)
+    }
+  }
+  fore.grip=closed
 }
 
 export function figure(style,articulated=style===0||style===5,street=false){
@@ -383,7 +545,9 @@ export function figure(style,articulated=style===0||style===5,street=false){
     // Hands have opposed thumbs. The runner wears a watch on one wrist only.
     const opposite=new Part(true)
     sleeves(new Part(true),opposite,style,palette,street,true)
+    local[5].userData.grip=fore.grip.finish()
     local[5].userData.opposite=opposite.finish()
+    local[5].userData.opposite.userData.grip=opposite.grip.finish()
   }
   kits.set(key,local)
   return local

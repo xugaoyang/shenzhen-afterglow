@@ -1,10 +1,11 @@
 <!doctype html>
 <html lang="zh-CN"><head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
-<meta name="description" content="在深圳湾追赶日落。开车、步行、手动摄影，送乐迷赶上春茧演唱会。"><meta name="theme-color" content="#0e1726"><title>鹏城余晖 · 深圳湾 v0.6.0</title>
+<meta name="description" content="在深圳湾追赶日落。自由驾驶、临时换车、参与海边对峙，或漫步、拍照、听风。"><meta name="theme-color" content="#0e1726"><title>鹏城余晖 · 深圳湾 v0.7.0</title>
 <style>/*STYLE*/</style>
 </head><body>
 <svg style="display:none" xmlns="http://www.w3.org/2000/svg">
+<symbol id="street" viewBox="0 0 24 24"><path d="M2 20h20M4 20V8l5-4v16m0-10 6-6v16m0-10h5v10M6.5 10v2m5.5-1v3m5.5 0v2"/></symbol>
 <symbol id="flag" viewBox="0 0 24 24"><path d="M3 22V3M4 4Q8 1 13 4T22 4V15Q18 17 13 15T4 15Z"/><path fill="currentColor" stroke="none" d="M4 4h5v5H4zm5 5h5v6H9zm5-4h4v5h-4zm4 5h4v5h-4z"/></symbol>
 <symbol id="pause" viewBox="0 0 24 24"><path stroke-width="4" d="M8 5v14m8-14v14"/></symbol>
 <symbol id="view" viewBox="0 0 24 24"><path d="M4 6h3l2-3h6l2 3h3q2 0 2 2v10q0 2-2 2H4q-2 0-2-2V8q0-2 2-2Z"/><circle cx="12" cy="13" r="4"/></symbol>
@@ -66,20 +67,18 @@
 <section id="welcome" hidden>
  <div class="brandline"><svg viewBox="0 0 50 30"><path fill="currentColor" stroke="none" d="M1 24 15 5h8L9 24zm12 0L27 5h8L21 24zm12 0L39 5h8L33 24z"/></svg> SHENZHEN <span>AFTERGLOW</span></div>
  <div class="cover">
-  <div class="edition">深圳湾<span></span>城市生活</div>
+  <div class="edition">深圳湾<span></span>自由街区</div>
   <h1>鹏城<em>余晖</em></h1>
   <div class="coveractions">
-   <button class="go" data-act="roam"><svg><use href="#play"/></svg> 自由漫游 <span>开始游戏</span><svg><use href="#arrow"/></svg></button>
-   <button class="shoreline" data-act="seaside">
-    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 15v-3a9 9 0 0 1 18 0v3M3 14q0-2 2-2h2v8H5q-2 0-2-2zM21 14q0-2-2-2h-2v8h2q2 0 2-2z"/></svg>
-    海边寻音 <span>阿泽 · 80 秒</span><svg><use href="#arrow"/></svg>
-   </button>
+   <button class="go" data-act="streets"><svg><use href="#street"/></svg> 街头互动 <span>抢车 · 对峙</span><svg><use href="#arrow"/></svg></button>
+   <button data-act="roam"><svg><use href="#wheel"/></svg>自由漫游</button>
+   <button data-act="seaside"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 15v-3a9 9 0 0 1 18 0v3M3 14q0-2 2-2h2v8H5q-2 0-2-2zM21 14q0-2-2-2h-2v8h2q2 0 2-2z"/></svg>海边寻音</button>
    <button data-act="jobs"><svg><use href="#flag"/></svg>城市委托</button>
    <button data-act="explore"><svg><use href="#map"/></svg>街区地图</button>
   </div>
  </div>
  <div id="skySwitch"></div>
- <div class="showCar"><em id="carLabel"></em><span>v0.6.0</span></div>
+ <div class="showCar"><em id="carLabel"></em><span>v0.7.0</span></div>
 </section>
 <section id="overlay" hidden><article id="panel"></article></section>
 <div id="flash"></div>

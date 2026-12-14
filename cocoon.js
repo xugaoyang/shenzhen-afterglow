@@ -170,6 +170,73 @@ export function buildCocoon(scene,solids,batch,sign){
      place(u+(i%2?-.67:.67),1.05,.175,.056,.81,.095,0xd6dfe3,steel)
      place(u,3.74,.18,1.63,.06,.09,night,led)
    }
+   if(east){
+     // A warm box-office vestibule, several metres behind the marquee.
+     // The edge of each pane picks up a different strip of reflected sky.
+     const pt=(u,y,v)=>[x+v,y,z+u]
+     for(const side of [-1,1]){
+       place(side*1.76,.35,.09,.145,3.44,.48,0x1b394c,led,0x4a585f)
+       place(side*1.704,.36,.339,.036,3.36,.022,0xfac887,led,0xffecbb)
+       place(side*1.915,.4,.35,.079,3.25,.031,0x7792a6,led,0xc6ddea)
+       for(let i=1;i<=3;i++){
+         const u=side*(i*1.72+.86)
+         const color=i===1?0x487280:0x354d69
+         led.quad(pt(u-.799,.46,.094),pt(u+.799,.46,.094),pt(u+.799,1.92,.094),pt(u-.799,1.92,.094),0x202c42,color)
+         led.quad(pt(u-.8,1.92,.094),pt(u+.8,1.92,.094),pt(u+.8,3.55,.094),pt(u-.8,3.55,.094),color,0x17253a)
+         // An angled reflection of a pennant crosses each upper pane.
+         const v=.098
+         led.quad(pt(u-.78,2.14,v),pt(u-.59,2.16,v),pt(u+.65,3.58,v),pt(u+.11,3.58,v),color,0x25354f)
+         for(const j of [-1,0,1]){
+           const warm=i===2?0xd2aba0:0xfac591
+           place(u+j*.45,2.995,.105,.389,.037,.019,warm,led)
+           place(u+j*.45,2.07,.104,.36,.19,.008,0x7f7671,led,0x967b65)
+           place(u+j*.45,.44,.113,.012,2.23,.005,0x263d51,led)
+         }
+         place(u,.39,.13,1.63,.12,.041,0x1b3346,led)
+       }
+     }
+     place(0,3.12,-.85,3.38,.56,.095,0x512f2c,led,0x92452a)
+     for(let i=-3;i<=3;i++){
+       place(i*.431,3.26,-.77,.185,.144,.049,i===0?0xffcd8a:0xfff8db,led)
+       place(i*.431,3.21,-.77,.328,.015,.046,0xf5a55a,led)
+     }
+     // Two staff members behind the ticket readers. Tapered limbs, a warm
+     // rim on the head and a contrast lanyard read clearly across the plaza.
+     for(const [u,h,tone] of [[-1.33,1.004,0x264c5e],[.63,.937,0x5e4141]]){
+       const at=(du,y,v=-1.1)=>pt(u+du,.37+y*h,v)
+       const stroke=(a,b,w,c,e=w)=>led.strut(at(...a),at(...b),w,c,e)
+       for(const s of [-1,1]){
+         stroke([s*.124,.005],[s*.075,.87],.057,0x263245,.105)
+         stroke([s*.184,1.33],[s*.217,1.08],.078,tone,.059)
+         stroke([s*.217,1.08],[s*.104,1.06,-.921],.052,0xc57d60,.035)
+       }
+       stroke([0,.81],[0,1.29],.188,tone,.211)
+       stroke([0,1.29],[0,1.413],.211,tone,.076)
+       stroke([0,1.413],[0,1.61],.06,0xb17056)
+       stroke([0,1.48,-1.079],[0,1.66,-1.092],.078,0xe29c6a,.118)
+       stroke([0,1.56,-1.126],[0,1.69,-1.104],.128,0x38283a,.111)
+       stroke([0,1.69,-1.104],[0,1.745,-1.103],.111,0x543138,.035)
+       stroke([-.07,1.381,-.981],[0,1.147,-.895],.012,0xffc367)
+       place(u,.37+1.115*h,-.865,.063,.083,.021,0xffedb3,led)
+     }
+     // Floor and ceiling lead through the opening at the centre of the glass.
+     for(let i=0;i<7;i++){
+       place(0,.086+i*.04,1.404-i*.206,3.56,.041,.214,0x605866,led,i===6?0xf8bf80:0xaca0a1)
+       place(0,.113+i*.04,1.514-i*.206,3.44,.011,.014,0xf9bd83,led)
+     }
+     for(let i=-7;i<=7;i++){
+       const u=i*1.19
+       place(u,3.768,1.64,.052,.038,3.92,0x625153,led)
+       place(u,3.756,1.73,.017,.017,3.77,0xf59c69,led)
+       place(u+.58,3.75,2.58,.317,.028,.125,0xfff3c7,led)
+     }
+     // Painted spill falls off towards the blue concert carpet.
+     for(let i=0;i<12;i++){
+       const v=1.53+i*.137,w=1.67+i*.046
+       const shade=new T.Color(0xf2b77e).lerp(new T.Color(0x777684),i/12)
+       led.quad(pt(-w,.089,v),pt(w,.089,v),pt(w+.046,.089,v+.137),pt(-w-.046,.089,v+.137),shade)
+     }
+   }
    place(0,3.91,.79,len+.58,.28,1.92,0x9fb2c7,steel)
  }
  doors(-60,-81.36,13,false)

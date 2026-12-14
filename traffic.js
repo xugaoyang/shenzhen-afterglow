@@ -4,6 +4,10 @@ import {trafficSignal} from './game.js';
 
 const {PI, sin, cos, min, max, abs, hypot} = Math;
 
+// A pull-out next to Pengcheng Mart. The west lane's centre is at -6.75;
+// the taxi fits beside it, with the driver's door opening onto the pavement.
+export const streetTaxi=Object.freeze({x:-8.93,z:111,heading:0});
+
 // A loop starts along its eastern edge. Integrate by arc length so that turning
 // a corner doesn't change the vehicle's linear speed. Reverse for clockwise.
 function circuit(left,right,top,bottom,r,reverse=false) {
@@ -58,6 +62,7 @@ function fleet() {
   route(-240,-120,-60,60,-6.75,5,8.3,[
     [25,'suv',red],[163,'car',ivory],[324,'taxi',taxi]
   ]);
+  Object.assign(vehicles[4],streetTaxi,{rank:true,speed:0,target:0});
   return vehicles;
 }
 
@@ -83,7 +88,7 @@ function vehicleAt(p){
 function reserve(vehicles,pos){
   const spawn=vehicleAt(pos), probe={};
   for(const v of vehicles){
-    if(hypot(v.x-pos.x,v.z-pos.z)>27)continue;
+    if(v.rank||v.claimed||v.boarding||hypot(v.x-pos.x,v.z-pos.z)>27)continue;
     const road=v.road;
     probe.width=v.width;probe.length=v.length;
     let occupied=false;
@@ -96,7 +101,7 @@ function reserve(vehicles,pos){
       const s=(v.s+jump)%road.length;
       road.sample(probe,s);
       if(hypot(probe.x-pos.x,probe.z-pos.z)<30)continue;
-      if(vehicles.some(b=>b!==v && (b.road===road ?
+      if(vehicles.some(b=>b!==v && !b.claimed && (b.road===road&&!b.rank ?
         min(abs(b.s-s),road.length-abs(b.s-s))<24 : conflict(probe,b,.28))))continue;
       v.s=s; v.speed=v.cruise; v.target=v.cruise;
       road.sample(v,s);
@@ -124,10 +129,21 @@ function signalRoom(v,t,stoppedAhead){
   return Infinity;
 }
 
-function trafficStep(vehicles,dt,t,car,player,guest){
+function trafficStep(vehicles,dt,t,car,player,guest,people){
   const probe={}, stops=[vehicleAt(car)];
   if(!player.driving){
     stops.push({x:player.x,z:player.z,width:.78,length:.78});
+  }
+  // Keep nearby lanes clear for the entire exchange, including the moment
+  // when both people are outside. The selected vehicle remains in its queue.
+  for(const v of vehicles)if(v.boarding){
+    stops.push({x:v.x-1.94*cos(v.heading),z:v.z-1.94*sin(v.heading),
+      heading:v.heading,width:1.96,length:3.25});
+  }else if(v.onFoot){
+    stops.push({x:v.onFoot.x,z:v.onFoot.z,width:.78,length:.78});
+  }
+  for(const p of people)if(p.engaged||p.resumeOffset){
+    stops.push({x:p.x,z:p.z,width:.8,length:.8});
   }
   // Reserve the walking path from the pavement as the car pulls in. Extend
   // this protection from the door to the far curb when the passenger exits.
@@ -143,9 +159,17 @@ function trafficStep(vehicles,dt,t,car,player,guest){
     }
   }
   for(const v of vehicles){
+    if(v.rank||v.claimed||v.boarding)continue;
+    // A stopped driver waits for a pedestrian at their door. A walk past
+    // a moving car never arrests its motion. Buses are not selectable.
+    if(!player.driving && v.style!=='bus' && v.speed<.45 &&
+       hypot(player.x-v.x,player.z-v.z)<3.6 &&
+       (player.x-v.x)*cos(v.heading)+(player.z-v.z)*sin(v.heading)<-.98){
+      v.target=0;v.clearance=0;continue;
+    }
     let room=40,stoppedAhead=Infinity;
     for(const b of vehicles){
-      if(v===b||v.road!==b.road)continue;
+      if(v===b||b.claimed||b.rank||v.road!==b.road)continue;
       const gap=(b.s-v.s+v.road.length)%v.road.length;
       const space=gap-(v.length+b.length)*.5-2;
       room=min(room,space);
@@ -174,6 +198,7 @@ function trafficStep(vehicles,dt,t,car,player,guest){
     v.target=min(v.cruise,Math.sqrt(9*v.clearance));
   }
   for(const v of vehicles){
+    if(v.rank||v.claimed||v.boarding)continue;
     v.speed=max(0,min(v.speed+dt*3.3,max(v.target,v.speed-dt*10)));
     // The hard cap also handles a player braking suddenly on a slow frame.
     if(dt>0)v.speed=min(v.speed,v.clearance/dt);
@@ -213,12 +238,27 @@ export function createTraffic(){
 
   function advance(dt,t,car,player,guest=null){
     if(!(dt>0))return;
-    trafficStep(vehicles,dt,t,car,player,guest);
+    trafficStep(vehicles,dt,t,car,player,guest,people);
     const viewer=player.driving?car:player;
     const onFoot=guest&&guest.phase!=='riding';
     if(!player.driving)gait.player+=dt*min(17,abs(player.speed||0)*4.27);
     if(onFoot)gait.guest+=dt*min(17,abs(guest.speed||0)*4.27);
     for(const p of people){
+      if(p.engaged)continue;
+      if(p.waiting){p.stride=0;p.heading=p.waitingHeading??p.heading;continue;}
+      // Hold the route coordinate until an interrupted walker has covered
+      // the actual distance back to the pavement. Never warp to the circuit.
+      if(p.resumeOffset){
+        const d=p.resumeOffset,r=hypot(d.x,d.z),travel=min(r,dt*1.8);
+        if(r>1e-5){
+          p.heading=Math.atan2(-d.x,d.z);
+          p.x-=d.x*travel/r;p.z-=d.z*travel/r;
+          d.x*=1-travel/r;d.z*=1-travel/r;
+          p.stride=travel/dt;p.phase+=travel*4.27;
+        }
+        if(r<=travel+1e-5)p.resumeOffset=null;
+        continue;
+      }
       const gap=(people[p.next].s-p.s+p.route.length)%p.route.length;
       const blocked=hypot(p.x-viewer.x,p.z-viewer.z)<1.15 ||
         hypot(p.x-car.x,p.z-car.z)<3 ||
