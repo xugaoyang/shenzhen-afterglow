@@ -213,9 +213,6 @@ export function softwareRenderer(canvas){
    return (rgb(r)<<16)|(rgb(g)<<8)|rgb(blue)
  }
  function draw(mesh,camera){
-   if(mesh.renderOrder===1000||mesh.material===activeScene.userData.bayWater)return
-   // Frustum reject before generating the per-weather facade cache.
-   if(mesh.frustumCulled&&!mesh.isInstancedMesh&&!frustum.intersectsObject(mesh))return
    const geo=mesh.geometry,attrs=geo.attributes
    mat=mesh.material
    if(!geo.boundingSphere)geo.computeBoundingSphere()
@@ -238,7 +235,7 @@ export function softwareRenderer(canvas){
    opacity=mat.isShaderMaterial&&!city ? .19 : Math.min(mat.opacity,1)
    foggy=mat.fog!==false||!!city
    lit=mat.isMeshLambertMaterial||mat.isMeshPhongMaterial||mat.isMeshStandardMaterial
-   fast?.mesh(pos,uv,index,len,count,normals,colors,size,city,mat,tex,lit,opacity,cutout,add,foggy,mat.side===T.FrontSide)
+   let uploaded=false
    const instance=mesh.instanceColor?.array,n=mesh.isInstancedMesh?mesh.count:1
    for(let j=0;j<n;j++){
      if(mesh.isInstancedMesh){
@@ -254,6 +251,12 @@ export function softwareRenderer(canvas){
      vg=(mat.color?.g??.76)*(instance?instance[j*3+1]:1)
      vb=(mat.color?.b??.017)*(instance?instance[j*3+2]:1)
      if(fast){
+       // An instanced collection can be entirely outside the camera.
+       // Wait for a visible instance before copying any of its attributes.
+       if(!uploaded){
+         fast.mesh(pos,uv,index,len,count,normals,colors,size,city,mat,tex,lit,opacity,cutout,add,foggy,mat.side===T.FrontSide)
+         uploaded=true
+       }
        fast.instance(m.elements,e,vr,vg,vb)
        continue
      }
@@ -336,7 +339,10 @@ export function softwareRenderer(canvas){
    }else horizon(ctx,camera,t,im,period)
    trans.length=opaque.length=0
    scene.traverseVisible(obj=>{
-     if(!obj.isMesh)return
+     if(!obj.isMesh||obj.renderOrder===1000||obj.material===activeScene.userData.bayWater)return
+     // Avoid sorting invisible objects or preparing their facade shaders.
+     // Instanced objects are culled individually at draw time.
+     if(obj.frustumCulled&&!obj.isInstancedMesh&&!frustum.intersectsObject(obj))return
      if(obj.material.transparent)trans.push(obj)
      else{
        const geo=obj.geometry

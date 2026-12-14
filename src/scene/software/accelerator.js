@@ -62,24 +62,35 @@ export function accelerator(encode){
 
     // Reuse one mesh's working space. Never retain a second copy of the
     // entire city. Pose attributes may change between any two draw calls.
-    let scratch,position,uvs,indices,step,vertices,faces,front,mask,projected
+    let scratch,position,uvs,indices,step,vertices,faces,front,mask,projected,textured
+    // Cache only byte views. Always transfer current data for moving actors.
+    const bytes=new WeakMap()
     function copy(data){
       if(!data)return 0
       const ptr=scratch
       scratch+=align(data.byteLength)
-      memory.set(new Uint8Array(data.buffer,data.byteOffset,data.byteLength),ptr)
+      let src=bytes.get(data)
+      if(!src){
+        src=new Uint8Array(data.buffer,data.byteOffset,data.byteLength)
+        bytes.set(data,src)
+      }
+      memory.set(src,ptr)
       return ptr
     }
     function mesh(pos,uv,index,len,count,normals,colors,size,city,mat,tex,lit,opacity,cutout,add,foggy,frontOnly){
       const map=upload(tex,city?mat:tex)
+      textured=!!map
       if(!map)uv=null
       const role=mat.userData.carFinish
       const light=mat.userData.coatLight?.sun?.value
-      const normal=lit&&(role||mat.userData.smoothCPU||mat.isMeshStandardMaterial)?normals:null
+      const normal=!city&&lit&&(role||mat.userData.smoothCPU||mat.isMeshStandardMaterial)?normals:null
       const tint=city?.colors
+      if(tint)colors=null
       scratch=pool
+      // 24 or 40 projected bytes plus one clip flag per vertex. Allow
+      // for alignment and five 80-byte corners used by near-plane clipping.
       reserve(pool+pos.byteLength+(uv?.byteLength||0)+(index?.byteLength||0)+(normal?.byteLength||0)
-        +(colors?.byteLength||0)+(tint?.byteLength||0)+81*len+256)
+        +(colors?.byteLength||0)+(tint?.byteLength||0)+(textured?41:25)*len+512)
       position=copy(pos);uvs=copy(uv);indices=copy(index)
       const colorPtr=copy(colors),normalPtr=copy(normal),cityPtr=copy(tint)
       step=index?.BYTES_PER_ELEMENT||0
@@ -93,7 +104,7 @@ export function accelerator(encode){
     function instance(world,view,r,g,b){
       matrix.set(world);matrix.set(view,16)
       kernel.pose(matrices,r,g,b)
-      kernel.draw(matrices+128,position,uvs,vertices,indices,step,faces,front,mask,projected)
+      kernel.draw(matrices+128,position,uvs,vertices,indices,step,faces,front,mask,projected,textured)
     }
     return {begin,mesh,instance,end,upload}
   }catch{

@@ -1,7 +1,9 @@
-// Vertex data is ten f64 values: camera X,Y,Z,U,V followed by projected
-// X,Y,1/Z,U/Z,V/Z. All pointers are byte offsets into caller-owned memory.
-const NEAR:f64 = 0.105
-const STRIDE:usize = 80
+import {shade} from './shade'
+// Projected X,Y,1/Z, optionally followed by U/Z and V/Z. Near-plane
+// clipping keeps camera-space X,Y,Z,U,V at a separate offset of 40 bytes.
+// All pointers are byte offsets into caller-owned memory.
+export const NEAR:f64 = 0.105
+export const CLIP_STRIDE:usize = 80
 let W:i32, H:i32, rgba:usize, zbuf:usize
 let centerX:f64, centerY:f64, airR:f64, airG:f64, airB:f64, density:f64
 let texture:usize, texW:i32, texH:i32
@@ -52,29 +54,54 @@ function sample(u:f64,v:f64,z:f64):usize {
   return j<texW*texH ? texture+(<usize>j<<2) : 0
 }
 
-export function triangle(a:usize,b:usize,c:usize,color:u32):void {
-  if(load<f64>(a,48)>load<f64>(b,48)){const s=a;a=b;b=s}
-  if(load<f64>(b,48)>load<f64>(c,48)){const s=b;b=c;c=s}
-  if(load<f64>(a,48)>load<f64>(b,48)){const s=a;a=b;b=s}
-  const ax=load<f64>(a,40),ay=load<f64>(a,48),az=load<f64>(a,56)
-  const bx=load<f64>(b,40),by=load<f64>(b,48),cx=load<f64>(c,40),cy=load<f64>(c,48)
+export function triangle(a:usize,b:usize,c:usize,i0:i32,i1:i32,i2:i32):void {
+  if(load<f64>(a,8)>load<f64>(b,8)){const s=a;a=b;b=s}
+  if(load<f64>(b,8)>load<f64>(c,8)){const s=b;b=c;c=s}
+  if(load<f64>(a,8)>load<f64>(b,8)){const s=a;a=b;b=s}
+  const ax=load<f64>(a),ay=load<f64>(a,8),az=load<f64>(a,16)
+  const bx=load<f64>(b),by=load<f64>(b,8),cx=load<f64>(c),cy=load<f64>(c,8)
   const y0=max<i32>(0,<i32>ceil<f64>(ay)),y1=min<i32>(H,<i32>ceil<f64>(cy))
   if(y0>=y1)return
   const acx=cx-ax,acy=cy-ay,abx=bx-ax,aby=by-ay
   const area=abx*acy-aby*acx
   if(abs<f64>(area)<.018)return
-  const bz=load<f64>(b,56),cz=load<f64>(c,56)
+  const bz=load<f64>(b,16),cz=load<f64>(c,16)
+  const xAC=acx/acy,xAB=aby!=0?abx/aby:0,xBC=cy>by?(cx-bx)/(cy-by):0
+  // Thin or occluded faces are common on distant street props and cars.
+  // Find the first potentially visible span before sampling lighting or
+  // evaluating the (relatively expensive) reflective paint shader.
+  let startY=y0
+  if(y1-y0<=10){
+    // Reciprocal depth is affine across a face. Only skip a scanline
+    // when every depth test must fail, allowing for rounding at edges.
+    const nearest=max<f64>(az,max<f64>(bz,cz))+1e-7
+    while(startY<y1){
+      const sy=<f64>startY-ay,left=ax+xAC*sy,right=<f64>startY<by?ax+sy*xAB:bx+(<f64>startY-by)*xBC
+      const x0=max<i32>(0,<i32>ceil<f64>(min<f64>(left,right)))
+      const x1=min<i32>(W,<i32>ceil<f64>(max<f64>(left,right)))
+      if(x1>x0){
+        if(x1-x0>6)break
+        const p0=zbuf+(<usize>(startY*W+x0)<<2)
+        const p1=p0+((x1-x0)<<2)
+        let p=p0
+        for(;p<p1;p+=4)if(<f64>load<f32>(p)<=nearest)break
+        if(p!=p1)break
+      }
+      startY++
+    }
+    if(startY>=y1)return
+  }
+  const color=shade(i0,i1,i2)
   const dz=bz-az,ez=cz-az
   const zu=(dz*acy-ez*aby)/area,zv=(ez*abx-dz*acx)/area
   let au:f64=0,av:f64=0,uu:f64=0,uv:f64=0,vu:f64=0,vv:f64=0
   if(texture!=0){
-    au=load<f64>(a,64);av=load<f64>(a,72)
-    const du=load<f64>(b,64)-au,dv=load<f64>(b,72)-av
-    const eu=load<f64>(c,64)-au,ev=load<f64>(c,72)-av
+    au=load<f64>(a,24);av=load<f64>(a,32)
+    const du=load<f64>(b,24)-au,dv=load<f64>(b,32)-av
+    const eu=load<f64>(c,24)-au,ev=load<f64>(c,32)-av
     uu=(du*acy-eu*aby)/area;uv=(eu*abx-du*acx)/area
     vu=(dv*acy-ev*aby)/area;vv=(ev*abx-dv*acx)/area
   }
-  const xAC=acx/acy,xAB=aby!=0?abx/aby:0,xBC=cy>by?(cx-bx)/(cy-by):0
   let fog:f64=0
   if(hazy){
     const d=density/(az+bz+cz)
@@ -89,7 +116,7 @@ export function triangle(a:usize,b:usize,c:usize,color:u32):void {
   const tone:u32=solid ? 0xff000000 | <u32>(red+fr+.5) |
     (<u32>(green+fg+.5)<<8) | (<u32>(blue+fb+.5)<<16) : 0
 
-  for(let y=y0;y<y1;y++){
+  for(let y=startY;y<y1;y++){
     const sy=<f64>y-ay,left=ax+xAC*sy,right=<f64>y<by?ax+sy*xAB:bx+(<f64>y-by)*xBC
     const x0=max<i32>(0,<i32>ceil<f64>(min<f64>(left,right)))
     const x1=min<i32>(W,<i32>ceil<f64>(max<f64>(left,right)))
@@ -154,28 +181,28 @@ export function triangle(a:usize,b:usize,c:usize,color:u32):void {
 
 @inline
 function intersect(prev:usize,curr:usize,extra:usize):void {
-  const old=load<f64>(prev,16)
-  const f=(NEAR-old)/(load<f64>(curr,16)-old)
-  for(let k:usize=0;k<40;k+=8){
+  const old=load<f64>(prev,56)
+  const f=(NEAR-old)/(load<f64>(curr,56)-old)
+  for(let k:usize=40;k<80;k+=8){
     const x=load<f64>(prev+k)
     store<f64>(extra+k,x+(load<f64>(curr+k)-x)*f)
   }
-  const iz=1/load<f64>(extra,16)
-  store<f64>(extra,centerX+load<f64>(extra)*iz,40)
-  store<f64>(extra,centerY+load<f64>(extra,8)*iz,48)
-  store<f64>(extra,iz,56)
-  store<f64>(extra,load<f64>(extra,24)*iz,64)
-  store<f64>(extra,load<f64>(extra,32)*iz,72)
+  const iz=1/load<f64>(extra,56)
+  store<f64>(extra,centerX+load<f64>(extra,40)*iz)
+  store<f64>(extra,centerY+load<f64>(extra,48)*iz,8)
+  store<f64>(extra,iz,16)
+  store<f64>(extra,load<f64>(extra,64)*iz,24)
+  store<f64>(extra,load<f64>(extra,72)*iz,32)
 }
 
 // Clipping against one plane produces at most two new vertices. Keep the
 // fan in registers and preserve the input winding and JS edge traversal.
-export function clip(a:usize,b:usize,c:usize,color:u32,extra:usize):void {
+export function clip(a:usize,b:usize,c:usize,i0:i32,i1:i32,i2:i32,extra:usize):void {
   let p0:usize=0,p1:usize=0,p2:usize=0,p3:usize=0
   let count=0,prev=c
   for(let i=0;i<3;i++){
     const curr=i==0?a:i==1?b:c
-    const z=load<f64>(curr,16),old=load<f64>(prev,16)
+    const z=load<f64>(curr,56),old=load<f64>(prev,56)
     if((old<NEAR)!=(z<NEAR)){
       intersect(prev,curr,extra)
       if(count==0)p0=extra
@@ -183,7 +210,7 @@ export function clip(a:usize,b:usize,c:usize,color:u32,extra:usize):void {
       else if(count==2)p2=extra
       else p3=extra
       count++
-      extra+=STRIDE
+      extra+=CLIP_STRIDE
     }
     if(z>=NEAR){
       if(count==0)p0=curr
@@ -194,6 +221,6 @@ export function clip(a:usize,b:usize,c:usize,color:u32,extra:usize):void {
     }
     prev=curr
   }
-  if(count>=3)triangle(p0,p1,p2,color)
-  if(count==4)triangle(p0,p2,p3,color)
+  if(count>=3)triangle(p0,p1,p2,i0,i1,i2)
+  if(count==4)triangle(p0,p2,p3,i0,i1,i2)
 }

@@ -13,7 +13,8 @@ const [template,css,license,bundle]=await Promise.all([
     legalComments:'inline',minify:true,charset:'utf8',target:'es2020',format:'iife'})
 ])
 const notices=await Promise.all(['LICENSE','NOTICE'].map(name=>read('node_modules/assemblyscript/'+name)))
-const game='/* '+license+'\nAssemblyScript standard library\n'+notices.join('\n')+' */\n'+bundle.outputFiles[0].text
+const engineLicense=await read('node_modules/playcanvas/LICENSE')
+const game='/* '+license+'\nPlayCanvas\n'+engineLicense+'\nAssemblyScript standard library\n'+notices.join('\n')+' */\n'+bundle.outputFiles[0].text
 const html=template.replace('/*STYLE*/',()=>css.join('\n'))
   .replace('/*GAME*/',()=>game.replace(/<\/script/gi,'<\\/script'))
 

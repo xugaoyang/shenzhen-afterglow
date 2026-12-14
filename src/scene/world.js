@@ -11,7 +11,7 @@ import {buildGhost} from './markers/ghost.js'
 import {buildGuide} from './markers/guide.js'
 import {skidMarks} from './vehicles/skid.js'
 import * as T from 'three'
-import {softwareRenderer} from './software/software.js'
+import {createRenderer,engineChoice,engineError} from './engine.js'
 import {buildStreets} from './city/streets.js'
 import {buildCity} from './city/city.js'
 import {makeFleet} from './vehicles/fleet.js'
@@ -66,8 +66,10 @@ export function makeWorld(canvas,model){
  // Some embedded contexts reject multisampling or the explicit GPU hint.
  const gl=canvas.getContext('webgl2',{antialias:true,powerPreference:'high-performance',alpha:false})
    ||canvas.getContext('webgl2',{antialias:false,alpha:false})
- const renderer=gl?new T.WebGLRenderer({canvas,context:gl,antialias:true}):softwareRenderer(canvas)
+ const choice=engineChoice(location.search,key=>localStorage.getItem(key))
+ const renderer=createRenderer(canvas,gl,choice)
  scene.userData.software=!gl
+ scene.userData.playcanvas=renderer.engine==='PlayCanvas'
  const sky=buildSky(scene)
  const sunAtlas=gl?createSunAtlas(renderer,sky):null
  const updateWater=buildBay(scene,solids)
@@ -110,13 +112,18 @@ export function makeWorld(canvas,model){
  let ratio=1,bytes=0
  const quality=resolution(resize,!gl)
  async function prepare(progress){
-   atmosphere(model,0,camera)
-   sunAtlas?.bake()
-   bytes=await prepareDistrict({renderer,scene,camera,body,streetCars,prepareActor,room,updateStreets,progress})
+   try{
+     atmosphere(model,0,camera)
+     sunAtlas?.bake()
+     bytes=await prepareDistrict({renderer,scene,camera,body,streetCars,prepareActor,room,updateStreets,progress})
+   }catch(error){
+     if(renderer.engine==='PlayCanvas')throw engineError(error)
+     throw error
+   }
  }
  function metrics(){
    const info=renderer.info
-   return {software:!gl,accelerated:!!renderer.accelerated,scale:quality.scale,bytes,
+   return {engine:renderer.engine??(gl?'Three.js':'software'),engineChoice:choice,software:!gl,accelerated:!!renderer.accelerated,scale:quality.scale,bytes,
      calls:info?.render.calls,triangles:info?.render.triangles,
      geometries:info?.memory.geometries,textures:info?.memory.textures}
  }
@@ -132,7 +139,11 @@ export function makeWorld(canvas,model){
  }
  resize()
  window.addEventListener('resize',resize)
- const adjustQuality=quality.sample,setQuality=quality.select
+ const adjustQuality=quality.sample
+ function setQuality(id){
+   scene.userData.fullDetail=id==='high'||id==='ultra'
+   quality.select(id)
+ }
  const look=new T.Vector3()
  const screenspace=(target,h)=>{
    look.set(target.x,h,target.z).project(camera)

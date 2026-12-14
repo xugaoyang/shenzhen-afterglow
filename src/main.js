@@ -1,6 +1,7 @@
 import {createPerformancePanel} from './platform/performance.js'
 import {simulation} from './domain/simulation.js'
 import {streetSession} from './domain/street.js'
+import {engineError} from './scene/engine.js'
 import {makeWorld} from './scene/world.js'
 import {makeAudio} from './platform/audio.js'
 import {createInput} from './platform/input.js'
@@ -98,8 +99,14 @@ async function boot(){
   progress('驶入深圳湾',1)
   // The title camera looks away from the road. Prime the actual starting
   // view behind the loading screen without taking a simulation step.
-  if(world.metrics().software)world.render(0,0,false,{model:{...model,showcase:false}})
-  world.render(0,0,false)
+  const {software,engine}=world.metrics()
+  try{
+    if(software||engine==='PlayCanvas')world.render(0,0,false,{model:{...model,showcase:false}})
+    world.render(0,0,false)
+  }catch(error){
+    if(engine==='PlayCanvas')throw engineError(error)
+    throw error
+  }
   input.bind()
   ui.$('loading').hidden=true
   session.prevTime=performance.now()
@@ -114,6 +121,13 @@ async function boot(){
 requestAnimationFrame(async()=>{
   try{await boot()}
   catch(error){
+    if(error.retryThree){
+      console.warn(error,error.cause)
+      const url=new URL(location.href)
+      url.searchParams.set('engine','three')
+      location.replace(url.href)
+      return
+    }
     console.error(error)
     document.getElementById('loadmsg').textContent='游戏启动失败，请重新加载。若持续出现，请保留存档并反馈启动错误。'
   }

@@ -19,6 +19,7 @@ flowchart TD
   scene --> domain
   platform --> domain
   scene --> three["Three.js"]
+  scene --> pc["PlayCanvas"]
 ```
 
 - **domain** 只计算游戏规则、运动、路线、计分和存档迁移。地点坐标由 [places.js](src/domain/places.js) 提供给交互与建模两端。依赖镜头的判断由调用方传入，例如离车司机是否还在视野内。
@@ -43,13 +44,21 @@ flowchart TD
 
 [preparation.js](src/scene/preparation.js) 在输入和模拟时钟启动前分批准备当前地图的三处室内、交互车辆和近景行人。街区规模固定，场景在会话内复用。室外和车坊共用静态车身几何，刹车灯、方向和涂装各自更新。[roadGrain.js](src/scene/city/roadGrain.js) 用独立随机种子在后台线程制作雨天纹理，不支持 Worker 时回退到相同的本地算法。
 
-WebGL 在各自的灯光环境下异步编译材质。预热阶段短暂开放可见性，将绘制范围设为零，让 Three.js r180 绑定几何与纹理。该同步步骤使用 `finally` 还原状态。升级 Three.js 时需要重新执行 WebGL 回归，检查零顶点提交是否仍会创建缓冲。软件渲染路径跳过 GPU 预热，分批计算四套天海查找表，准备贴图和起步视角。
+### WebGL 渲染
+
+[engine.js](src/scene/engine.js) 按当前链接的 `engine` 参数、独立的 `afterglow-engine-v1` 偏好和自动模式的顺序选择渲染器。PlayCanvas 初始化失败时，只在启动阶段通过 `?engine=three` 重新加载一次。切换引擎不会写入游戏进度。
+
+[PlayCanvas 渲染器](src/scene/playcanvas/renderer.js) 接管 WebGL 2 设备、绘制状态、日照深度图与屏幕渲染。Three.js 保留程序化建模、场景树、矩阵、射线和兼容渲染路径。启动时按材质特征编译并复用程序，对隐藏车辆、室内和手势也预建缓冲。每帧只更新有变化的属性流。新材质需要检查 [shaders.js](src/scene/playcanvas/shaders.js) 中的着色程序和 [programs.js](src/scene/playcanvas/programs.js) 中的参数映射。
+
+[visibility.js](src/scene/playcanvas/visibility.js) 将大型静态网格按连续的 48 个三角形建立包围盒。矩阵变换与可见性判断在局部坐标下完成，相邻可见片段合并后交给 PlayCanvas DrawCommands。缺少多段绘制扩展时，碎片超过四段就整批提交。动态顶点、实例和临时绘制范围跳过此优化。使用 `npm run test:engine` 对照画面，用 `npm run test:perf -- --webgl` 检查首次使用的资源分配。
+
+兼容模式在各自的灯光环境下异步编译材质。预热阶段短暂开放可见性，将绘制范围设为零，让 Three.js r180 绑定几何与纹理。该同步步骤使用 `finally` 还原状态。升级 Three.js 时需要重新执行 WebGL 回归，检查零顶点提交是否仍会创建缓冲。软件渲染路径跳过 GPU 预热，分批计算四套天海查找表，准备贴图和起步视角。
 
 ### 软件渲染
 
 [software.js](src/scene/software/software.js) 负责可见列表、实例、材质与画布。只在 WebGL 2 两次初始化都不可用时尝试 [accelerator.js](src/scene/software/accelerator.js)。[构建脚本](scripts/raster.mjs) 用 AssemblyScript 将 [kernel.ts](src/scene/software/wasm/kernel.ts)、[shade.ts](src/scene/software/wasm/shade.ts) 和 [raster.ts](src/scene/software/wasm/raster.ts) 编译成不带外部导入的 Wasm 模块，再内嵌到单页。浏览器无需额外请求。
 
-模块首个 64 KiB 页面留给编译器，第二页存放矩阵和色彩查找表。之后是颜色与深度缓冲、纹理和一个网格的临时空间。每帧重新传递动态属性，按实例提交变换矩阵。纹理按对象复用，同一立面材质切换天气会覆盖旧图集。线性内存按需增长，上限 128 MiB。该值不包含 Three.js 几何、画布和其余浏览器内存。只有全部三角形绘制成功才回写画布，失败时对同一可见列表执行 JavaScript 绘制。
+模块首个 64 KiB 页面留给编译器，第二页存放矩阵和色彩查找表。之后是颜色与深度缓冲、纹理和一个网格的临时空间。仅在找到第一个可见实例后传递该批的动态属性，按实例提交变换矩阵。投影缓冲按属性保留 24 或 40 字节，推迟到命中可见像素后再进行面着色。纹理按对象复用，同一立面材质切换天气会覆盖旧图集。线性内存按需增长，上限 128 MiB。该值不包含 Three.js 几何、画布和其余浏览器内存。只有全部三角形绘制成功才回写画布，失败时对同一可见列表执行 JavaScript 绘制。
 
 改动软件着色或像素规则时要同步两个实现。构建后运行 `npm run test:parity` 比较实际画面，运行 `npm run test:software -- --realtime` 测试连续驾驶。
 

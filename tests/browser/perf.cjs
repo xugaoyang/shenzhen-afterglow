@@ -28,6 +28,7 @@ async function instrument(){
           renderer.render=()=>{}
           renderer.initTexture=()=>{}
           renderer.compileAsync=async()=>{}
+          renderer.prepareScenes=undefined
           ${start}`)
       }
       return {contents}
