@@ -26,7 +26,7 @@ export function softwareRenderer(canvas){
  const horizon=makeHorizon()
  const near=.105
  let quality=1
- let w=0,h=0,fx,fy,im,depth,pixels,ox,oy
+ let w=0,h=0,fx,fy,im,depth,pixels,packed,ox,oy
  let tex,opacity,cutout,add,foggy,lit,city,mat,vr,vg,vb,normals
  let blocks=new WeakMap(),weather='',period=0,activeScene,useLighting=false
  let fogR=255,fogG=194,fogB=160,fogRate=.0048
@@ -89,13 +89,44 @@ export function softwareRenderer(canvas){
    const inv=1-fog
    const fr=fogR*fog,fg=fogG*fog,fb=fogB*fog
    const red=r*inv,green=g*inv,blue=b0*inv
+   // Opaque, untextured triangles use one packed pixel for every span.
+   const solid=!map&&opacity>=.999&&!add
+   const tone=solid?(0xff000000|Math.round(red+fr)|(Math.round(green+fg)<<8)|(Math.round(blue+fb)<<16)):0
+   const opaque=map&&opacity>=.999&&!add&&!mat.transparent&&!cutout
    for(let y=y0;y<y1;y++){
      const sy=y-ay,l=ax+xAC*sy,right=y<by?ax+sy*xAB:bx+(y-by)*xBC
      const x0=Math.max(0,Math.ceil(Math.min(l,right))),x1=Math.min(w,Math.ceil(Math.max(l,right)))
      if(x0>=x1)continue
      let z=az+(x0-ax)*zu+sy*zv
+     if(solid){
+       for(let p=y*w+x0,end=y*w+x1;p<end;p++,z+=zu){
+         if(depth[p]>z)continue
+         depth[p]=z;packed[p]=tone
+       }
+       continue
+     }
      let u=au+(x0-ax)*uu+sy*uv
      let v=av+(x0-ax)*vu+sy*vv
+     if(opaque){
+       for(let p=y*w+x0,end=y*w+x1;p<end;p++,u+=uu,v+=vu,z+=zu){
+         if(depth[p]>z)continue
+         const tu=u/z,tv=-v/z
+         const j=4*(((tu-Math.floor(tu))*tw|0)+tw*((tv-Math.floor(tv))*th|0))
+         const alpha=map[j+3],k=p*4
+         if(alpha===255){
+           depth[p]=z
+           pixels[k]=red*(map[j]/255)+fr
+           pixels[k+1]=green*(map[j+1]/255)+fg
+           pixels[k+2]=blue*(map[j+2]/255)+fb
+         }else if(alpha){
+           const a=alpha/255
+           pixels[k]=(1-a)*pixels[k]+a*(red*(map[j]/255)+fr)
+           pixels[k+1]=(1-a)*pixels[k+1]+a*(green*(map[j+1]/255)+fg)
+           pixels[k+2]=(1-a)*pixels[k+2]+a*(blue*(map[j+2]/255)+fb)
+         }
+       }
+       continue
+     }
      for(let p=y*w+x0,end=y*w+x1;p<end;p++,u+=uu,v+=vu,z+=zu){
        if(depth[p]>z)continue
        let blend=opacity,rr=red,gg=green,bb=blue
@@ -246,14 +277,29 @@ export function softwareRenderer(canvas){
      }
    }
  }
- const trans=[]
- function render(scene,camera,t,moving){
-   const scale=quality*Math.min(1,Math.sqrt((moving?245000:806400)/(innerWidth*innerHeight)))
+ // Front-to-back opaque draws let the depth buffer reject overlapping
+ // asphalt, mountain and bay pixels before perspective texture samples.
+ const trans=[],opaque=[],distances=new WeakMap()
+ const byDepth=(a,b)=>distances.get(a)-distances.get(b)
+ function prepare(period,scene){
+   horizon.prepare(period)
+   if(period!==0)return
+   // Building blocks share a facade atlas. Prime even the blocks behind
+   // the initial camera to avoid a new CPU bake at the next intersection.
+   environment(scene)
+   scene.traverse(mesh=>{
+     if(!mesh.geometry?.attributes.kind||!mesh.material.uniforms?.panes)return
+     const shader=prepareCityShader(mesh,weather)
+     blocks.set(mesh,shader);texture(shader.texture)
+   })
+ }
+ function render(scene,camera,t,interactive){
+   const scale=quality*Math.min(1,Math.sqrt((interactive?245000:806400)/(innerWidth*innerHeight)))
    const width=Math.round(innerWidth*scale),height=Math.round(innerHeight*scale)
    if(w!==width||h!==height){
      w=canvas.width=width;h=canvas.height=height
      im=ctx.createImageData(w,h)
-     depth=new Float32Array(w*h);pixels=im.data
+     depth=new Float32Array(w*h);pixels=im.data;packed=new Uint32Array(pixels.buffer)
    }
    depth.fill(0)
    scene.updateMatrixWorld();camera.updateMatrixWorld()
@@ -267,16 +313,24 @@ export function softwareRenderer(canvas){
    environment(scene)
    if(scene.background?.isColor){
      const c=scene.background.getHex()
-     new Uint32Array(im.data.buffer).fill(0xff000000|((c&255)<<16)|(c&0xff00)|(c>>16))
+     packed.fill(0xff000000|((c&255)<<16)|(c&0xff00)|(c>>16))
    }else horizon(ctx,camera,t,im,period)
-   trans.length=0
+   trans.length=opaque.length=0
    scene.traverseVisible(obj=>{
      if(!obj.isMesh)return
      if(obj.material.transparent)trans.push(obj)
-     else draw(obj,camera)
+     else{
+       const geo=obj.geometry
+       if(!geo.boundingSphere)geo.computeBoundingSphere()
+       const d=obj.isInstancedMesh?75:sphere.copy(geo.boundingSphere).applyMatrix4(obj.matrixWorld).center.distanceTo(eye)
+       distances.set(obj,d)
+       opaque.push(obj)
+     }
    })
+   opaque.sort(byDepth)
+   for(const obj of opaque)draw(obj,camera)
    for(const obj of trans)draw(obj,camera)
    ctx.putImageData(im,0,0)
  }
- return {render,setPixelRatio(value){quality=value}}
+ return {render,prepare,setPixelRatio(value){quality=value}}
 }

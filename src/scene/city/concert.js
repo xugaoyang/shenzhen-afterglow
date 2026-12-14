@@ -252,6 +252,43 @@ function entrance(scene,map){
   }
 }
 
+// Distant fans keep the same joint origins so their placards and light sticks
+// follow the very same animated matrices as the near figures.
+function distantFan(index){
+  const [shirt,pants,hair]=[
+    [0xff6b22,0x213451,0x2a2027],[0xf3e6d4,0x51636e,0x4f5059],
+    [0xffbf36,0x654252,0x542e29],[0x456b95,0x28334b,0x211e32]
+  ][index]
+  const skin=0xffbe92
+  function form(rows){
+    const b=new Batch()
+    let previous
+    for(const [y,rx,rz,z,color] of rows){
+      const ring=Array.from({length:6},(_,i)=>[rx*cos(i*PI/3),y,z+rz*sin(i*PI/3)])
+      if(previous)for(let j=0;j<6;j++){
+        const k=(j+1)%6
+        b.quad(previous[j],ring[j],ring[k],previous[k],color)
+      }
+      previous=ring
+    }
+    const g=new T.BufferGeometry()
+    g.setAttribute('position',new T.Float32BufferAttribute(b.points,3))
+    g.setAttribute('color',new T.Float32BufferAttribute(b.colors,3))
+    g.setIndex(b.indices)
+    g.computeVertexNormals()
+    return g
+  }
+  return [
+    form([[-.06,.17,.12,0],[.1,.18,.13,0,pants],[.45,.216,.13,0,shirt],
+      [.53,.079,.077,-.015,shirt],[.61,.1,.13,-.039,skin],[.728,.102,.14,-.031,skin],
+      [.81,.081,.115,-.025,hair],[.847,0,0,-.025,hair]]),
+    form([[-.86,.077,.165,-.05],[-.785,.071,.157,-.045,0xfffaf1],
+      [-.73,.054,.065,0,pants],[0,.092,.107,0,pants]]),
+    form([[-.613,0,0,0],[-.56,.049,.059,0,skin],[-.243,.055,.069,0,skin],
+      [0,.072,.084,0,shirt],[.052,0,0,0,shirt]])
+  ]
+}
+
 // Stage fans use the same body proportions, outfits and facial geometry
 // as the district's pedestrians. All instances share three draw calls per
 // outfit. Only the waving arm and its attached light stick move each frame.
@@ -262,13 +299,17 @@ function audience(scene,map){
   const signs=new Batch(),shadows=new Batch(),walkers=[]
   const matte=new T.MeshLambertMaterial({vertexColors:true,side:T.DoubleSide})
   matte.userData.smoothCPU=true
+  const software=!!scene.userData.software
   function instances(g,m,count){
     const mesh=new T.InstancedMesh(g,m,count)
-    mesh.frustumCulled=false
+    mesh.frustumCulled=software
     crowd.add(mesh)
     return mesh
   }
   const outfits=[1,2,3,4].map(style=>figure(style).map((geo,i)=>instances(geo,matte,i?10:5)))
+  const tiers=software&&outfits.map((parts,i)=>({
+    full:parts.map(mesh=>mesh.geometry),small:distantFan(i),distant:false
+  }))
   const colors=[mint,pink,orange,0xfff0ac]
   const wands=instances(new T.BoxGeometry(.048,.46,.048),new T.MeshBasicMaterial(),16)
   const groupCounts=[0,0,0,0],V=new T.Vector3(),R=new T.Euler(),Q=new T.Quaternion()
@@ -325,8 +366,18 @@ function audience(scene,map){
       camera.updateMatrixWorld()
       frustum.setFromProjectionMatrix(view.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse))
     }
-    crowd.visible=distance<(scene.userData.software?51:78)&&(!camera||frustum.intersectsSphere(stageBounds))
+    crowd.visible=distance<78&&(!camera||frustum.intersectsSphere(stageBounds))
     if(!crowd.visible)return
+    if(tiers){
+      const range=camera?camera.position.distanceTo(stageBounds.center):distance
+      for(let i=0;i<tiers.length;i++){
+        const tier=tiers[i],distant=range>(tier.distant?15:17)+i
+        if(tier.distant===distant)continue
+        tier.distant=distant
+        const kit=distant?tier.small:tier.full
+        outfits[i].forEach((mesh,j)=>mesh.geometry=kit[j])
+      }
+    }
     for(let i=0;i<walkers.length;i++){
       const {root,s,phase,slot,arms}=walkers[i]
       const offset=phase*(1-encore*.94)

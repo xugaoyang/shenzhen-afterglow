@@ -110,5 +110,13 @@ export async function prepareDistrict({renderer,scene,camera,body,streetCars,pre
       await pause()
     }
   }
+  if(renderer.prepare){
+    progress('准备天空和海面',.78)
+    for(let period=0;period<4;period++){
+      await pause()
+      renderer.prepare(period,scene)
+      progress('准备天空和海面',.82+.04*period)
+    }
+  }
   return geometryBytes(scenes)
 }

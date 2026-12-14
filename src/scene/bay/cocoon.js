@@ -27,6 +27,26 @@ function shell(a,v){
  const lift=2.1*max(0,-c)*sin(v*PI)
  return [-60+xx,y*(1-r)+r*crown+lift,-120+zz]
 }
+// At street distance the recesses in the diamond screen are smaller than
+// a software pixel. Retain its measured profile, skylight and arched base.
+function distantCocoon(batch){
+ const skin=batch(),columns=48,rows=6
+ for(let i=0;i<columns;i++){
+   const a=tau*i/columns,b=tau*(i+1)/columns
+   const p=shell(a,0),q=shell(b,0)
+   const base=v=>[-60+(v[0]+60)*.89,.09,-120+(v[2]+120)*.89]
+   skin.quad(base(p),base(q),q,p,0x456078,0x182f48)
+   for(let j=0;j<rows;j++){
+     const u=j/rows,v=(j+1)/rows
+     const open=(1-smooth(u,.24,.79))*(1-.84*smooth(p[1],4,8))
+     const color=new T.Color(0xe7ebef).lerp(new T.Color(0x455c72),.59*open+(i+j)%2*.055)
+     skin.quad(shell(a,u),shell(b,u),shell(b,v),shell(a,v),color)
+   }
+   const r=shell(a,1),s=shell(b,1)
+   skin.quad(r,s,offset(s,-9),offset(r,-9),0x172d43)
+ }
+ return weatherTint(skin.mesh('Spring Cocoon • distant'),0xf2fbff,0x7984bf,0x7584aa)
+}
 function fascia(root){
  if(typeof document==='undefined')return
  const canvas=document.createElement('canvas')
@@ -282,8 +302,17 @@ export function buildCocoon(scene,solids,batch,sign){
  const vitrage=weatherTint(glass.mesh('Spring Cocoon • glass'),0xebfaff,0x8793e8,0x828eb8)
  hall.add(vitrage,aluminium,steel.mesh('Structural steel',true),trim.mesh('Bowl rim',true),led.mesh('Concourse • wash'))
  scene.add(hall)
+ const distant=scene.userData.software&&distantCocoon(batch)
+ if(distant){
+   distant.visible=false
+   scene.add(distant)
+ }
  return camera=>{
    if(!camera)return
-   hall.visible=Math.hypot(camera.position.x+60,camera.position.z+120)<350
+   const distance=Math.hypot(camera.position.x+60,camera.position.z+120)
+   if(!distant){hall.visible=distance<350;return}
+   // Hysteresis avoids repeated swaps when the player turns in place.
+   distant.visible=distance>(distant.visible?126:136)
+   hall.visible=!distant.visible
  }
 }

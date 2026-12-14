@@ -63,7 +63,9 @@ function beacons(scene){
 export function makeWorld(canvas,model){
  const {car,player,save}=model
  const scene=new T.Scene(),solids=[],camera=new T.PerspectiveCamera(56,1,.09,2100)
+ // Some embedded contexts reject multisampling or the explicit GPU hint.
  const gl=canvas.getContext('webgl2',{antialias:true,powerPreference:'high-performance',alpha:false})
+   ||canvas.getContext('webgl2',{antialias:false,alpha:false})
  const renderer=gl?new T.WebGLRenderer({canvas,context:gl,antialias:true}):softwareRenderer(canvas)
  scene.userData.software=!gl
  const sky=buildSky(scene)
@@ -106,7 +108,7 @@ export function makeWorld(canvas,model){
  const stamp=skidMarks(scene),shade=vehicleShade(scene)
  const scenery=staticCollisions(solids),architecture=staticCollisions(solids.filter(o=>o.blocksCamera))
  let ratio=1,bytes=0
- const quality=resolution(resize)
+ const quality=resolution(resize,!gl)
  async function prepare(progress){
    atmosphere(model,0,camera)
    sunAtlas?.bake()
@@ -130,7 +132,7 @@ export function makeWorld(canvas,model){
  }
  resize()
  window.addEventListener('resize',resize)
- const adjustQuality=quality.adapt,setQuality=quality.select
+ const adjustQuality=quality.sample,setQuality=quality.select
  const look=new T.Vector3()
  const screenspace=(target,h)=>{
    look.set(target.x,h,target.z).project(camera)
@@ -174,7 +176,7 @@ export function makeWorld(canvas,model){
      camera.rotation.set(-.095+pitch,-angle,0,'YXZ')
      atmosphere(model,t,camera)
      if(gl)renderer.render(interior.scene,camera)
-     else renderer.render(interior.scene,camera,t,player.speed>1&&!paused)
+     else renderer.render(interior.scene,camera,t,!paused)
      return
    }
    const s=Math.sin(angle),c=Math.cos(angle),a=player
@@ -261,7 +263,7 @@ export function makeWorld(canvas,model){
    markers(player,goal,save.collected,t,framing||sequence||model.searching||model.postcard||!!lookFrom||!!model.outing,model.postcard||!!lookFrom||!!model.outing||framing)
    updateStreets?.(camera,t)
    if(gl)renderer.render(scene,camera)
-   else renderer.render(scene,camera,t,Math.abs(player.speed)>1&&!paused)
+   else renderer.render(scene,camera,t,!paused&&!framing&&!model.postcard&&!model.outing&&!model.showcase)
  }
  return {render,prepare,metrics,gait,setQuality,obstructed,reserveSpawn,tick,resize,adjustQuality,solids,scenery,vehicles,people,screenspace,paint,room}
 }

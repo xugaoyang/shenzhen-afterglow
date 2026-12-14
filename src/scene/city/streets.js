@@ -82,7 +82,7 @@ export function buildStreets(scene, solids, atlasSun, sky) {
         ap=p; bp=q;
       }
     }
-    add(name,mat,instances,maxDistance=Infinity) {
+    add(name,mat,instances,maxDistance=Infinity,lod=null) {
       if (!this.ix.length) return;
       const g=new THREE.BufferGeometry();
       g.setAttribute('position',new THREE.Float32BufferAttribute(this.p,3));
@@ -104,7 +104,7 @@ export function buildStreets(scene, solids, atlasSun, sky) {
         // Keep the immutable transforms apart from the compact draw buffer.
         m.frustumCulled=false;
         m.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
-        batches.push({mesh:m,bounds,maxDistSq:maxDistance*maxDistance,source:m.instanceMatrix.array.slice(),order:instances.map((_,i)=>i)});
+        batches.push({mesh:m,bounds,maxDistSq:maxDistance*maxDistance,lod,source:m.instanceMatrix.array.slice(),order:instances.map((_,i)=>i)});
       } else m=new THREE.Mesh(g,mat);
       m.name=name;
       root.add(m);
@@ -239,6 +239,10 @@ export function buildStreets(scene, solids, atlasSun, sky) {
     }
   }
   const lampPositions=[], trees=[], palms=[], planters=[], hedges=[];
+  const software=scene.userData.software
+  // Kerb markings are narrow bands at the corners of intersections. A
+  // single city-wide mesh forces every stripe through the software path.
+  const corners=new Map()
   const shade=new Batch(), tactile=new Batch();
   const fittings=new Batch(),drain=makeCanvas(512,256);
   // Cast-iron grilles at the gutter and round service covers in the road.
@@ -299,8 +303,14 @@ export function buildStreets(scene, solids, atlasSun, sky) {
         for(const dir of [-1,1]) {
           const t=dir*(44+i*.7), col=i%2?0x383b46:0xffbf37;
           const a=p.point(9.48*sign,.11,t-.35*sign), b=p.point(9.48*sign,.11,t+.35*sign);
-          props.quad(b,a,p.point(9.64*sign,.11,t-.35*sign),p.point(9.64*sign,.11,t+.35*sign),col);
-          props.quad(b,p.point(9.48*sign,0,t+.35*sign),p.point(9.48*sign,0,t-.35*sign),a,col);
+          let band=props
+          if(software){
+            const id=Math.round(a[0]/120)+8*Math.round((a[2]-60)/120)
+            if(!corners.has(id))corners.set(id,new Batch())
+            band=corners.get(id)
+          }
+          band.quad(b,a,p.point(9.64*sign,.11,t-.35*sign),p.point(9.64*sign,.11,t+.35*sign),col);
+          band.quad(b,p.point(9.48*sign,0,t+.35*sign),p.point(9.48*sign,0,t-.35*sign),a,col);
         }
       }
       for(const t of [-33,10,39]) {
@@ -614,7 +624,10 @@ export function buildStreets(scene, solids, atlasSun, sky) {
   for(const z of zs) solids.push({x:10.04,z,w:.2,d:18.7});
   guard.add('Guard rails',lit(),barriers);
   chevrons.add('Reflective panels',basic({side:THREE.DoubleSide}),barriers);
-  props.add('Street furniture',lit());
+  const furniture=lit()
+  props.add('Street furniture',furniture);
+  const bands=Array.from(corners.values(),batch=>batch.add('Kerb markings',furniture))
+  for(const mesh of bands)mesh.geometry.computeBoundingSphere()
   shade.add('Furniture shadows',basic({side:THREE.DoubleSide,transparent:true,opacity:.26,depthWrite:false,forceSinglePass:true}));
 
   // Fork only after all scenery has consumed its random samples. The spare
@@ -659,12 +672,21 @@ export function buildStreets(scene, solids, atlasSun, sky) {
     frustum.setFromProjectionMatrix(projectionView);
     for(const p of phases)p.state=trafficSignal(p.x,p.z,t,p.axis);
     nightLights(camera,weather==='night'||weather==='rain');
-    for(const {mesh,bounds,source,order,signal,maxDistSq} of batches) {
+    for(const mesh of bands){
+      mesh.visible=mesh.geometry.boundingSphere.center.distanceToSquared(camera.position)<125*125
+    }
+    for(const {mesh,bounds,source,order,signal,maxDistSq,lod} of batches) {
       let n=0,changed=false;
       const out=mesh.instanceMatrix.array;
       for(let i=0;i<bounds.length;i++) {
         if((signal&&phases[i].state!==signal)||!frustum.intersectsSphere(bounds[i])||
           bounds[i].center.distanceToSquared(camera.position)>maxDistSq) continue;
+        // Both LODs use the exact same trunk base, regardless of the
+        // different sizes of the twig and canopy bounding spheres.
+        if(lod){
+          const dx=source[16*i+12]-camera.position.x,dz=source[16*i+14]-camera.position.z
+          if((dx*dx+dz*dz<lod.distances[i])!==lod.near)continue
+        }
         if(order[n]!==i) {
           changed=true;
           for(let k=0;k<16;k++) out[n*16+k]=source[i*16+k];
