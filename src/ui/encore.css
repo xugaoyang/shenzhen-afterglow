@@ -1,0 +1,41 @@
+.rainline{display:block;border-radius:10px;width:100%;height:auto;stroke:none}
+#panel .afterLine{margin:16px 0;padding:0 0 0 14px;border-left:3px solid #ff94cf;font-size:16px;color:#f1f6ff}
+.afterLine b{color:#ffb2d4;font-size:13px;display:block;margin-bottom:3px}
+.stubPair{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+#panel .rideStub,#panel .routeChoices button{display:flex;flex-direction:column;align-items:start;position:relative;overflow:hidden;gap:5px;border-radius:9px;padding:15px;background:#20374c;color:#bdd0df;border:1px dashed #7d92a4}
+#panel .rideStub small{color:inherit;font:700 11px monospace;letter-spacing:.15em}
+.rideStub strong,.routeChoices strong{font-size:20px;letter-spacing:.06em}
+.rideStub span,.routeChoices span{font-size:12px}
+#panel .kept{background:linear-gradient(115deg,#a4ffee,#edf9d3);color:#103049;border:0}
+.rideStub i{position:absolute;top:0;right:0;width:12%;height:100%;border-left:2px dashed currentColor;opacity:.5}
+.rideStub i:before{content:"";position:absolute;inset:12px 21%;background:repeating-linear-gradient(currentColor 0 1px,transparent 1px 3px,currentColor 3px 6px,transparent 6px 10px)}
+#panel .routeChoices button{border:1px solid #6dd9c888;color:white;background:linear-gradient(120deg,#23645b,#14374d);text-align:left;padding:20px}
+#panel .routeChoices button:last-child{background:linear-gradient(120deg,#744264,#382c5b);border-color:#f596d0aa}
+#panel .routeChoices button:hover,#panel .routeChoices button:focus-visible{border-color:white;filter:brightness(1.17)}
+.routeChoices span{color:#ebf2ffdf}
+.afterPicture{max-width:100%;max-height:46vh;display:block;margin:auto;box-shadow:0 8px 20px #04091177}
+.coveractions .shoreline span{font-size:.78em;color:#a5ecd9;flex:1}
+.coveractions .shoreline svg:last-child{margin-left:auto}
+@media(max-width:490px),(max-height:540px){
+ #panel .afterLine{margin:11px 0;font-size:14px}
+ #panel .rideStub,#panel .routeChoices button{padding:10px}
+ .rideStub i{display:none}
+ .rideStub strong,.routeChoices strong{font-size:16px}
+ .rideStub span,.routeChoices span{font-size:11px}
+}
+@media(max-height:550px) and (orientation:landscape){
+ .rainline{display:none}
+ .coveractions button:not(.go){padding-block:5px}
+ .coveractions button.go{padding-block:7px}
+}
+#hud.portraitShot :is(#touch,#radar,#wallet,#forecast,nav [data-act="view"]){visibility:hidden}
+#hud .afterZoom{display:none}
+#hud.portraitShot #use,#hud.portraitShot .afterZoom{
+ position:absolute;display:flex;align-items:center;justify-content:center;gap:7px;
+ bottom:calc(var(--bt) + 7px);left:auto;right:var(--left);transform:none;
+ padding:11px 16px;border-radius:10px;font-size:14px;pointer-events:auto
+}
+#hud.portraitShot .afterZoom{left:var(--left);right:auto;background:#0c2439cf;border:1px solid #a8d3e68a}
+#hud.portraitShot .afterZoom svg{width:18px}
+@media(pointer:coarse){.afterZoom kbd{display:none}}
+#hud #forecast:disabled{cursor:default}

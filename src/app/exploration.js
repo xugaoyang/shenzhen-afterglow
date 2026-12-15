@@ -1,3 +1,4 @@
+import {streetTaxi} from '../domain/traffic.js'
 import {dist,snap} from '../domain/game.js'
 import {places} from '../domain/places.js'
 import {direction} from '../domain/career.js'
@@ -79,6 +80,7 @@ export function createExploration({session,world,bay,ui,actions,kiosk}){
 
   // Interactions use the same proximity rules for the HUD and the action button.
   function nearby(){
+    if(model.encore)return actions.storySpot()
     if(bay.active||!roaming()||model.framing)return null
     if(model.room){
       const r=model.room
@@ -87,6 +89,9 @@ export function createExploration({session,world,bay,ui,actions,kiosk}){
       return null
     }
     if(!player.driving){
+      if(dist(player,streetTaxi)<3.45&&world.vehicles?.some(v=>v.rank&&!v.claimed)){
+        return {id:'encore',title:'司机来信 · 散场以后',icon:'talk'}
+      }
       const site=stops.find(s=>dist(player,s)<4.65)
       if(bay.near(player)&&(!site||dist(player,bay.runner)<dist(player,site)))return {id:'pace',title:'加入沿海跟跑',icon:'walk'}
       if(site)return {id:'stop',site,title:site.action,icon:site.id==='scope'?'view':'loc'}
@@ -115,6 +120,7 @@ export function createExploration({session,world,bay,ui,actions,kiosk}){
     if(!spot||session.mode)return
     if(player.driving&&Math.abs(car.speed)>2.5)return notify('先刹车停稳',1)
     switch(spot.id){
+      case 'encore':return actions.encore()
       case 'pace':return bay.paceInfo()
       case 'stop':return bay.beginStop(spot.site)
       case 'leave':return leaveRoom()

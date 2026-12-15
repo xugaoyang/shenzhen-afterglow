@@ -60,59 +60,74 @@ export function holdCanopy({limbs,torso},rain){
 function signals(p,t){
   const a=p.action,u=p.progress||0,side=p.side<0?-1:1
   const wind=a==='punch'?arc(u,0,.295,.5):0
-  // Reach matches the simulation's 55% contact instant.
-  const strike=a==='punch'?arc(u,.295,.55,.98):0
+  // All paths meet at the same 55% impact instant. Follow through on
+  // empty air, compress on a block, briefly hold the silhouette on contact.
+  const punch=a==='punch'
+  const miss=punch&&p.contact==='miss'?arc(u,.55,.72,1):0
+  const bounce=punch&&p.contact==='block'?arc(u,.55,.69,.91):0
+  const strike=punch?ramp(.295,.55,u)*(1-ramp(p.contact==='hit'?.632:.55,.98,u)):0
   const recoil=a==='hit'?arc(u,0,.195,1):0
   const dodge=a==='dodge'?arc(u,0,.44,1):0
   const caught=a==='block'?arc(u,0,.24,1):0
-  const guard=a==='guard'||a==='block'?1:0
+  const guard=a==='guard'?ramp(0,.102,u):a==='block'?1:0
   const down=a==='down'?ramp(.02,.58,u):a==='rise'?1-ramp(.04,.98,u):0
-  return {side,wind,strike,recoil,dodge,caught,guard,down,breath:sin(t*3.8)}
+  return {side,wind,strike,miss,bounce,recoil,dodge,caught,guard,down,breath:sin(t*3.8)}
+}
+
+// A leg is a two-link chain ending at the ball of the foot. Solve it
+// backwards from a planted shoe so body rotation and follow-through don't
+// drag the supporting foot forward. Distances match the shared sneaker kit.
+const thigh=.397,sole=.47,toe=.178,lower=Math.hypot(sole,toe),offset=Math.atan2(toe,sole)
+const angle=x=>Math.acos(min(1,max(-1,x)))
+function plant(hip,knee,dx,dz,height,down,low){
+  const spread=Math.atan2(dx,height)
+  const vertical=Math.hypot(dx,height)-abs(Math.tan(spread))*.052
+  const d=Math.hypot(vertical,dz),axis=Math.atan2(dz,vertical)
+  const upper=axis+angle((thigh*thigh+d*d-lower*lower)/(2*thigh*d))
+  const ankle=axis-angle((lower*lower+d*d-thigh*thigh)/(2*lower*d))-offset
+  const pitch=upper*(1-down)+1.55*down+.63*low
+  const shin=ankle*(1-down)+1.19*down-.68*low
+  hip.rotation.set(pitch,0,spread,'ZXY')
+  knee.rotation.x=shin-pitch
+  const h=thigh*cos(pitch)+sole*cos(shin)+max(.065*sin(shin),-toe*sin(shin))
+  return h*cos(spread)+abs(sin(spread))*.052
 }
 
 function combatPose(rig,p,t,phase){
   const {torso,limbs,head}=rig
-  const {side,wind,strike,recoil,dodge,caught,guard,down,breath}=signals(p,t)
+  const {side,wind,strike,miss,bounce,recoil,dodge,caught,guard,down,breath}=signals(p,t)
   const low=sin(PI*down),fall=down*down
   const step=min(1,((p.engaged?p.stride:p.speed)||0)/2.4)*sin(phase)
-  const slope=(1-down)*(.21+.23*strike+.09*guard+.14*dodge-.31*recoil-.086*caught)
-  const yaw=(1-down)*(-.205+side*(.57*strike-.39*wind-.36*recoil+.17*dodge))
-  const sway=side*(dodge*.215+recoil*.065)
-  const slide=-strike*.098+wind*.05+recoil*.089+down*.16
+  const drive=strike+.36*miss-.5*bounce
+  const slope=(1-down)*(.21+.224*drive-.04*wind+.11*guard+.14*dodge-.36*recoil-.144*caught)
+  const yaw=(1-down)*(-.205+side*(.59*drive-.421*wind-.4*recoil+.17*dodge))
+  const sway=side*(dodge*.195+recoil*.065+.04*wind-.027*drive)
+  const slide=-drive*.094+wind*.04+recoil*.065+caught*.049
+  const height=.806-.083*dodge-.045*guard-.03*wind-.026*drive-.034*recoil-.021*caught
   torso.rotation.set(-slope+fall*1.51-low*.215,yaw,-sway-.07*step+.017*breath)
-  head.rotation.set(slope*.56-.13+.31*recoil-.3*down,-yaw*.94-side*.34*recoil,-.29*side*recoil+sway*.82)
+  head.rotation.set(slope*.56-.13+.36*recoil-.3*down-.107*caught,-yaw*.94-side*.34*recoil,-.29*side*recoil+sway*.82)
   let ground=0
   for(const limb of limbs){
     const {s,hip,knee}=limb
-    const lead=s<0
-    // Stagger the feet. Fold at the knees on the way down, then settle
-    // into a reclined pose with the weight on the pelvis and upper back.
-    const tuck=.29*dodge+.15*guard+.10*wind+.055*strike
-    const pitch=((lead?.59:.27)+.09*step*s+tuck)*(1-down)+1.55*down+.63*low
-    // The front heel carries the weight. Solve the rear shin against
-    // the same floor plane so its toe does not slide above the pavement.
-    const spread=s*(.157+.048*dodge)-sway*.37
-    const lift=step*s>0?.051*step*s:0
-    const soleHeight=(ground-lift-abs(sin(spread))*.064)/cos(spread)-.397*cos(pitch)
-    const rear=-Math.atan2(.178,.47)-Math.acos(max(0,min(1,soleHeight/.5026)))
-    const shin=(lead?-.1-tuck-.12*step:rear)*(1-down)+1.19*down-.68*low
-    hip.rotation.set(pitch,0,spread,'ZXY')
-    knee.rotation.x=shin-pitch
-    const h=.397*cos(pitch)+.47*cos(shin)+max(.065*sin(shin),-.178*sin(shin))
-    ground=max(ground,h*cos(spread)+abs(sin(spread))*.064)
+    const dx=s*(.121+.043*dodge)-sway
+    const dz=slide+(s<0?.302:-.031)+.057*step*s
+    const lift=max(0,.05*step*s)
+    ground=max(ground,plant(hip,knee,dx,dz,height-lift,down,low))
     const arm=s===side,ext=arm?strike:0,pull=arm?wind:0
-    const x=s*(.176-.081*guard+.097*pull-.126*ext+.023*breath+.085*recoil+.24*down)
-    const y=(.55+.031*s+.012*breath+.115*guard-.102*pull-.065*dodge+.011*ext-.157*recoil-.087*caught)*(1-down)-.104*down
-    const z=(-.375+.052*s+.11*pull-.56*ext-.04*guard+.09*caught+.14*recoil)*(1-down)+.29*down
+    const follow=arm?miss:0,back=arm?bounce:0
+    const x=s*(.176-.083*guard+.097*pull-.126*ext+.023*breath+.085*recoil+.24*down-.173*follow+.07*back)
+    const y=(.55+.031*s+.012*breath+.115*guard-.102*pull-.065*dodge+.011*ext-.157*recoil-.061*caught-.117*follow+.057*back)*(1-down)-.104*down
+    const z=(-.375+.052*s+.11*pull-.56*ext-.04*guard+.116*caught+.14*recoil+.31*back)*(1-down)+.29*down
     fist(limb,down<.55)
     aim(limb,x,y,z,torso)
   }
   ground=max(ground,.222*down)
-  torso.position.set(sway,ground+.006*breath,slide)
-  for(const {hip,s} of limbs)hip.position.set(sway+s*.094,ground,slide)
+  const depth=slide+down*.16
+  torso.position.set(sway,ground+.006*breath,depth)
+  for(const {hip,s} of limbs)hip.position.set(sway+s*.094,ground,depth)
 }
 
-let phoneGeo
+let phoneGeo,lensGeo,lensMaterial
 function recording(limb,show){
   if(!show){
     if(limb.phone)limb.phone.visible=false
@@ -121,18 +136,29 @@ function recording(limb,show){
   if(!limb.phone){
     if(!phoneGeo){
       phoneGeo=new T.BoxGeometry(.076,.155,.011)
+      lensGeo=new T.CircleGeometry(.009,10)
+      lensMaterial=new T.MeshBasicMaterial({color:0x618caa,side:T.DoubleSide})
       const colors=[]
       for(let i=0;i<24;i++)colors.push(...new T.Color(i>=16&&i<20?0xffb399:0x172936).toArray())
       phoneGeo.setAttribute('color',new T.Float32BufferAttribute(colors,3))
     }
     const phone=limb.phone=new T.Mesh(phoneGeo,limb.elbow.material)
     phone.position.set(-.016,-.346,-.029)
-    const lens=new T.Mesh(new T.CircleGeometry(.009,10),new T.MeshBasicMaterial({color:0x618caa,side:T.DoubleSide}))
+    const lens=new T.Mesh(lensGeo,lensMaterial)
     lens.position.set(-.019,.058,-.006)
     phone.add(lens);limb.elbow.add(phone)
   }
   limb.phone.visible=true
   limb.phone.quaternion.copy(limb.shoulder.quaternion).multiply(limb.elbow.quaternion).invert()
+}
+
+// Keep the phone and its lens hidden on the pooled rig so both GPU
+// backends can warm the buffers together with the hand geometry.
+export function prepareWitness(rig){
+  const {torso,head,limbs}=rig
+  rig.rest=[torso,head,limbs[0].shoulder,limbs[0].elbow,limbs[1].shoulder,limbs[1].elbow].map(bone=>[bone,new Q()])
+  recording(limbs[1],true)
+  recording(limbs[1],false)
 }
 
 function boarding({torso,head,limbs},p,u){
@@ -162,7 +188,7 @@ export function poseAction(rig,p,t,phase){
   // leaves a bystander in the same stance as the walker on the next tick.
   const release=ramp(0,1,p.recovery||0)
   if(release){
-    rig.rest??=[torso,head,limbs[0].shoulder,limbs[0].elbow,limbs[1].shoulder,limbs[1].elbow].map(bone=>[bone,new Q()])
+    if(!rig.rest)prepareWitness(rig)
     for(const [bone,base] of rig.rest)base.copy(bone.quaternion)
   }
   if(a==='reach'){
@@ -208,15 +234,16 @@ export function resetAction({torso,limbs}){
 
 // Full 3-D arms in the camera's frame. They share the player's clothing,
 // handedness and hand meshes, with offsets tuned to keep the horizon visible.
-export function firstPersonArms(scene,material){
+export function firstPersonArms(scene,material,light){
+  const materials={coat:material.clone(),hand:material.clone()}
   const root=new T.Group()
   root.name='Player • first person'
   root.visible=false
   scene.add(root)
   const [, , , , sleeve,wrist]=figure(0,true)
   const arms=[-1,1].map(s=>{
-    const shoulder=new T.Mesh(sleeve,material)
-    const elbow=new T.Mesh(s>0?wrist.userData.opposite:wrist,material)
+    const shoulder=new T.Mesh(sleeve,materials.coat)
+    const elbow=new T.Mesh(s>0?wrist.userData.opposite:wrist,materials.hand)
     elbow.position.set(0,-.274,0)
     shoulder.add(elbow)
     root.add(shoulder)
@@ -225,16 +252,18 @@ export function firstPersonArms(scene,material){
   return (camera,p,t)=>{
     root.visible=!!camera&&p.firstPerson&&!p.driving&&!p.hidden&&combat.has(p.action)
     if(!root.visible)return
+    light?.(materials,p)
     root.position.copy(camera.position)
     root.quaternion.copy(camera.quaternion)
-    const {side,wind,strike,recoil,dodge,caught,guard,down,breath}=signals(p,t)
+    const {side,wind,strike,miss,bounce,recoil,dodge,caught,guard,down,breath}=signals(p,t)
     const width=min(1,camera.aspect*1.2)
     for(const arm of arms){
       const {s,shoulder}=arm
       const reach=s===side?strike:0,pull=s===side?wind:0
-      const x=s*((.174+.012*s-.087*guard-.118*reach)*width+.044*pull+.05*recoil+.02*dodge)
-      const y=-.117+.075*guard+.008*breath+.11*reach-.04*pull-.067*recoil-.038*caught-.035*dodge-.365*down
-      const z=-.366+.023*s-.205*reach+.055*pull+.043*caught-.025*guard
+      const follow=s===side?miss:0,back=s===side?bounce:0
+      const x=s*((.174+.012*s-.087*guard-.118*reach-.15*follow+.05*back)*width+.044*pull+.05*recoil+.02*dodge)
+      const y=-.117+.075*guard+.008*breath+.11*reach-.11*follow+.035*back-.04*pull-.067*recoil-.038*caught-.035*dodge-.365*down
+      const z=-.366+.023*s-.205*reach+.19*back+.055*pull+.043*caught-.025*guard
       shoulder.position.set(s*.21*width,-.337-.32*down,-.039-.138*reach)
       fist(arm,down<.55)
       aim(arm,x,y,z)

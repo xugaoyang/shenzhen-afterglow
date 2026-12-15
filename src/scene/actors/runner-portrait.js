@@ -233,6 +233,7 @@ export function head(){
   const low=new Part(false)
   portrait(low,1,[tan,hair,piping],false)
   const far=low.finish()
+  geo.userData.distant=far
   // The near eye/skin buffers are owned by this character, never shared
   // across actors. Switching detail preserves animation state and position.
   const levels={near:geo,far,animate:geo.userData.blink}

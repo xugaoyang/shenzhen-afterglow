@@ -173,12 +173,100 @@ function display(c,kmh,gear,rpm,energy,boost,brake){
   c.fillRect(74+j*5.7,-49,4,9)
  }
 }
+// Local right hand at ten past the hour. The left hand uses the same atlas
+// mirrored. The cuff stays aligned with the forearm as the grip follows the rim.
+function buildGrip(scale,weave){
+ const w=166,h=540
+ const image=canvas(Math.ceil(w*scale),Math.ceil(h*scale)),c=image.getContext('2d')
+ c.scale(image.width/w,image.height/h);c.translate(74,78)
+ const grainFill=c.createPattern(weave,'repeat')
+ const sleeve='M-17 57 Q21 42 52 35 L77 81 Q94 132 90 459 H-5 L-10 153 L-13 100 Z'
+ path(c,sleeve,gradient(c.createLinearGradient(-12,140,89,127),'#071b20','#125460','#208481','#135660','#152831'),'#09161d',3)
+ path(c,sleeve,grainFill)
+ path(c,'M-14 103 Q15 94 73 67 L82 83 Q20 94 -14 113 Z M12 127 Q39 108 79 100 L80 115 Z','#06131f66')
+ path(c,'M53 82 Q72 120 69 459',null,'#7ffce285',2)
+ // Stitched, padded driving gloves. Strong rim light separates the knuckles
+ // from the much darker wheel and dashboard.
+ const hand='M-13 83 Q-21 65 -34 43 Q-58 13 -57 -17 Q-58 -28 -47 -30 Q-37 -32 -30 -13 L-24 -17 Q-28 -36 -19 -53 Q-15 -65 -3 -64 Q9 -64 11 -54 Q23 -56 32 -44 Q45 -43 52 -27 Q66 -23 66 -9 Q64 12 53 27 L57 58 Q23 86 -13 83 Z'
+ const leather=gradient(c.createLinearGradient(-39,15,65,-19),'#0a1017','#28323f','#46505b','#252c35','#121421')
+ c.lineJoin='round';c.lineCap='round'
+ path(c,hand,leather,'#0b0d18',3)
+ path(c,hand,grainFill)
+ path(c,'M-34 38 Q-17 21 -29 -6 Q-39 -30 -48 -29 Q-59 -28 -55 -9 Q-45 1 -34 38',gradient(c.createLinearGradient(-58,-21,-31,12),'#99847a','#545459','#19212c'))
+ path(c,'M-20 -49 Q-10 -66 9 -53 Q22 -54 31 -41 Q42 -40 50 -25 Q66 -23 64 -7 Q58 8 46 9 L32 -4 Q-1 -3 -21 -21 Z',gradient(c.createLinearGradient(19,-49,8,-1),'#292d35','#676264','#373641','#18202a'))
+ path(c,'M-18 -53 Q-14 -68 4 -61 M13 -52 Q24 -53 31 -43 M36 -41 Q45 -38 50 -28 M54 -24 Q62 -23 64 -14 M-54 -25 Q-48 -31 -42 -26',null,'#ffd6a499',3)
+ path(c,'M11 -54 Q9 -36 0 -24 M32 -44 Q28 -26 16 -17 M52 -27 Q42 -11 35 -10 M-27 -11 Q-12 5 -18 30',null,'#0b0c15b3',3)
+ const panel='M-12 1 L-4 -10 Q23 0 49 19 L42 43 Q13 54 -4 51 Z'
+ path(c,panel,gradient(c.createLinearGradient(4,-11,29,50),'#293642','#1b2431','#101924'),'#84999a99',1.3)
+ for(let i=0;i<5;i++)for(let j=0;j<4;j++){
+   c.fillStyle='#010915aa';c.fillRect(-7+8*i+j*1.6,4+3.5*i+j*7,2.8,3.5)
+ }
+ path(c,'M-12 62 Q22 59 53 39 L59 51 Q26 74 -10 71 Z','#d37336')
+ path(c,'M-18 69 Q20 68 58 46 L66 68 Q29 91 -10 95 Z',gradient(c.createLinearGradient(3,63,10,96),'#414857','#11141d','#070d14'),'#0b111c',2)
+ c.setLineDash([3,3])
+ path(c,'M-10 84 Q18 84 61 61',null,'#829393',1.4)
+ return image
+}
+
+const wipeTime=1.35, rainCycle=2.65
+// The wet pane is baked at a bounded resolution. Erase the swept sector
+// behind the blade, then let it bead up again while the wiper is parked.
+function wetPane(w,h){
+ const ratio=Math.min(1,1024/w,610/h)
+ const image=canvas(Math.ceil(w*ratio),Math.ceil(h*ratio)),c=image.getContext('2d')
+ let seed=843
+ const sample=()=>(seed=seed*16807%2147483647)/2147483647
+ for(let i=0;i<image.width*image.height/1050;i++){
+   const x=sample()*image.width,y=sample()*image.height
+   const r=.65+sample()**4*2.4
+   if(y>image.height*.87)continue
+   c.save();c.translate(x,y);c.rotate(-.12);c.scale(r,r*(1+sample()*.65))
+   c.beginPath();c.arc(0,0,1,0,2*PI)
+   c.fillStyle='#07192c56';c.fill()
+   arc(c,0,0,.8,.54,2.22,'#e3fbffa1',.53)
+   if(r>1.6)arc(c,0,0,.72,3.58,4.5,'#a3c8ecb0',.37)
+   c.restore()
+ }
+ return image
+}
+function sweep(c,wet,phase){
+ const {width:w,height:h}=wet
+ const pivotX=.61*w,pivotY=.89*h,r=.78*h
+ const travel=phase<wipeTime?(1-Math.cos(phase*2*PI/wipeTime))/2:0
+ const start=-PI-.06,angle=start+2.13*travel
+ const removal=phase<wipeTime?.98:clamp(1-(phase-wipeTime)/(rainCycle-wipeTime),0,1)
+ c.clearRect(0,0,w,h);c.drawImage(wet,0,0)
+ c.save();c.translate(pivotX,pivotY)
+ c.globalCompositeOperation='destination-out';c.globalAlpha=removal
+ c.beginPath();c.moveTo(0,0);c.arc(0,0,r,start,phase<wipeTime/2?angle:start+2.13)
+ c.closePath();c.fill()
+ c.restore()
+ if(!travel)return
+ c.save();c.translate(pivotX,pivotY);c.rotate(angle)
+ c.lineCap='round'
+ c.beginPath();c.moveTo(0,0);c.lineTo(.23*r,12);c.lineTo(.55*r,0)
+ c.strokeStyle='#10151d';c.lineWidth=4.5;c.stroke()
+ c.strokeStyle='#657588';c.lineWidth=1;c.stroke()
+ c.fillStyle='#151920';c.fillRect(.52*r,-4,18,10)
+ c.strokeStyle='#10151d'
+ c.beginPath();c.moveTo(.17*r,0);c.quadraticCurveTo(.58*r,2,r,0)
+ c.lineWidth=5;c.stroke()
+ c.translate(0,-1.9);c.strokeStyle='#8193a2';c.lineWidth=1;c.stroke()
+ c.restore()
+}
+
 export function makeCockpit(){
  const layer=document.createElement('canvas')
  layer.id='cockpit';layer.setAttribute('aria-hidden','true')
  layer.style.cssText='position:fixed;left:-6%;top:-6%;width:112%;height:112%;pointer-events:none'
  layer.hidden=true
  document.getElementById('screen').after(layer)
+ const glass=canvas(1,1)
+ glass.id='windscreen';glass.setAttribute('aria-hidden','true')
+ glass.style.cssText=layer.style.cssText;glass.hidden=true;layer.before(glass)
+ const pane=glass.getContext('2d')
+ const reduced=typeof matchMedia==='function'&&matchMedia('(prefers-reduced-motion: reduce)')
+ let wet,lastWipe=-1,grip,lean=0,dip=0,previous
  const c=layer.getContext('2d')
  let wheel,base,scale,x,y,width,height,screenW,screenH,last='',active=false
  function resize(w,h){
@@ -194,35 +282,63 @@ export function makeCockpit(){
   const weave=grain()
   shell(c,w/(2*unit),h/unit-lift,weave)
   wheel=buildWheel(scale,weave)
+  grip=buildGrip(scale,weave)
+  wet=null;lastWipe=-1
   // Cache only the area touched by the moving wheel and LCD.
-  width=2*Math.ceil(306*scale)
-  height=Math.ceil((252+lift)*scale+.06*layer.height)
-  x-=width/2; y-=Math.ceil((232+lift)*scale)
+  width=2*Math.ceil(390*scale)
+  height=Math.ceil((300+lift)*scale+.06*layer.height)
+  x-=width/2; y-=Math.ceil((280+lift)*scale)
   base=canvas(width,height)
   base.getContext('2d').drawImage(layer,x,y,width,height,0,0,width,height)
   c.resetTransform()
   screenW=w;screenH=h;last=''
  }
+ function preparePane(){
+  wet=wetPane(layer.width,layer.height)
+  glass.width=wet.width;glass.height=wet.height
+ }
  // Warm the wheel and instrument fonts in the hidden layer. Draw at rest
  // once and keep the usual cache key so a moving car always redraws.
- function prepare(){
+ function prepare(quality=1){
   if(innerWidth<=0||innerHeight<=0||(innerWidth===screenW&&innerHeight===screenH))return
   resize(innerWidth,innerHeight)
-  if(!active)instruments({speed:0,steer:0,energy:100},false,0)
+  if(!active){
+   instruments({speed:0,steer:0,energy:100},false,0)
+   if(quality>.65&&!reduced?.matches){
+    preparePane()
+    sweep(pane,wet,0)
+    lastWipe=0
+   }
+  }
  }
- function update(model,t=0){
+ function update(model,t=0,quality=1){
   const {player,car,angle=0,pitch=0,braking}=model
   const visible=player.driving&&player.firstPerson
   if(active!==visible){layer.hidden=!visible;active=visible}
-  if(!visible)return
-  prepare()
+  const rain=visible&&model.weather==='rain'&&quality>.65&&!reduced?.matches
+  if(glass.hidden===rain)glass.hidden=!rain
+  if(!visible){previous=undefined;lean=dip=0;return}
+  prepare(quality)
   if(!base)return
   const yaw=angle-(car.heading||0)
   const look=Math.atan2(Math.sin(yaw),Math.cos(yaw))
-  const dx=Math.round(clamp(-look*.48,-.055,.055)*screenW)
-  const dy=Math.round(clamp(pitch*.58,-.052,.37)*screenH)
+  const blend=previous===undefined||reduced?.matches?0:1-Math.exp(-clamp(t-previous,0,.1)*9)
+  previous=t
+  if(reduced?.matches)lean=dip=0
+  lean+=(car.steer*clamp(Math.abs(car.speed)/29,0,1)*.012-lean)*blend
+  dip+=((braking?clamp(car.speed/23,0,1)*.013:0)-dip)*blend
+  const dx=Math.round(clamp(-look*.48+lean,-.055,.055)*screenW)
+  const dy=Math.round(clamp(pitch*.58-dip,-.052,.37)*screenH)
   layer.style.transform='translate3d('+dx+'px,'+dy+'px,0)'
   layer.style.opacity=String(clamp((1.54-Math.abs(look))*1.5,0,1))
+  if(rain){
+    glass.style.transform=layer.style.transform
+    glass.style.opacity=layer.style.opacity
+    if(!wet)preparePane()
+    const phase=t%rainCycle
+    const tick=phase<wipeTime?Math.floor(phase*30):100+Math.floor(phase*10)
+    if(tick!==lastWipe){sweep(pane,wet,phase);lastWipe=tick}
+  }
   instruments(car,braking,t)
  }
  function instruments(car,braking,t){
@@ -239,10 +355,20 @@ export function makeCockpit(){
   c.clearRect(x,y,width,height)
   c.drawImage(base,x,y)
   c.save()
-  c.translate(x+width/2,y+232*scale); c.scale(scale,scale)
+  c.beginPath();c.rect(x,y,width,height);c.clip()
+  c.translate(x+width/2,y+280*scale); c.scale(scale,scale)
   display(c,kmh,gear,rpm,energy,car.boost,braking)
-  c.translate(0,70); c.rotate(steer/1000)
+  c.translate(0,70); c.save();c.rotate(steer/1000)
   c.drawImage(wheel,-305,-305,610,610)
+  c.restore()
+  for(let side=-1;side<=1;side+=2){
+   const angle=.87+side*steer/1000
+   c.save();c.scale(side,1)
+   c.translate(270*Math.sin(angle),-270*Math.cos(angle))
+   c.rotate(Math.min(.28,side*steer*.00082))
+   c.drawImage(grip,-74,-78,166,540)
+   c.restore()
+  }
   c.restore()
  }
  return Object.assign(update,{prepare})

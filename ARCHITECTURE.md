@@ -62,9 +62,9 @@ flowchart TD
 
 改动软件着色或像素规则时要同步两个实现。构建后运行 `npm run test:parity` 比较实际画面，运行 `npm run test:software -- --realtime` 测试连续驾驶。
 
-[motion.js](src/app/motion.js) 读取模拟时钟的剩余步长，在前后两个姿态间采样。平滑跟随需要至多一个模拟步的显示延迟。碰撞、存档、任务计时和交互仍使用权威状态。传送、换车、拍照、对峙和剧情镜头会跳过或清空不连续的姿态。
+[motion.js](src/app/motion.js) 读取模拟时钟的剩余步长，在前后两个姿态间采样。平滑跟随需要至多一个模拟步的显示延迟。碰撞、存档、任务计时和交互仍使用权威状态。对峙与接管过程在相邻姿态之间插值。传送、换车、拍照和剧情镜头会跳过或清空不连续的姿态。
 
-[performance.js](src/platform/performance.js) 单独保存 `afterglow-display-v1`。显示数据默认关闭。打开后用最近 600 个有效帧间隔统计长帧与 1% Low，后者取最慢 1% 间隔的均值再换算为帧率。几何缓冲估算按底层数组去重，不含纹理或驱动开销。[resolution.js](src/scene/resolution.js) 在手动档锁定分辨率倍率，在自动档要求连续两次恢复信号才提高清晰度。
+[performance.js](src/platform/performance.js) 单独保存 `afterglow-display-v1`。显示数据默认关闭。打开后用最近 600 个有效帧间隔统计长帧、帧间隔 P95 与 1% Low，后者取最慢 1% 间隔的均值再换算为帧率。几何缓冲估算按底层数组去重，不含纹理或驱动开销。[resolution.js](src/scene/resolution.js) 在手动档锁定分辨率倍率，在自动档要求连续两次恢复信号才提高清晰度。
 
 ## 一次操作如何到达画面
 
@@ -73,6 +73,14 @@ flowchart TD
 3. [frame.js](src/app/frame.js) 负责一帧的时钟与绘制。菜单冻结模拟，对话只推进肖像时间。正常游玩使用 [simulation.js](src/domain/simulation.js) 以 90 Hz 推进玩法、30 Hz 推进交通，最多补算 18 步。
 4. [step.js](src/app/step.js) 依次检查交接、室内、海湾、街头和剧情。试驾使用正常驾驶物理，同时跳过唱片拾取和任务结算。结算打开面板后立即停止剩余补帧。
 5. 应用刷新路线和声音，再绘制世界与 HUD。摄影取景需要在渲染缓冲区清除前同步抓取画布。
+
+## 散场以后的状态与存档
+
+[剧情控制器](src/app/encore.js) 在接单时创建 `model.encore`，使用原有驾驶物理、乘客骨骼、停稳判定与影集。剧情天气只改场景和轮胎状态。完成、退出或返回首页时恢复存档天气，重试只重开当前路段。取景时停车并冻结移动，切换镜头后从游戏画布直接生成明信片。
+
+[车票规则](src/domain/encore.js) 只保留已完成的路线、天气和首次收录时的车型。按路线去重，确认的照片单独写入影集。结算在同一次存档写入前调用 [车库奖励](src/domain/garage.js)。限时委托仍用实际耗时结算，[长帧宽限](src/domain/deliveryClock.js) 只延长指定两项的超时期限。
+
+[雨夜浏览器回归](tests/browser/encore.cjs) 从出租车门口进入，实际驾驶到春茧，完成两条回程、重拍、刷新存档与中途退出。[WebGL 检查](tests/browser/perf.cjs) 单独跳过路程以隔离上下车、出拳与拍摄时的资源变化。
 
 ## 新增一个海边活动
 

@@ -12,7 +12,7 @@ const fighter=body=>({body,hp:100,energy:100,rest:0,side:1,combo:0,guardTime:0,a
 
 function pose(a,action,duration=1){
   a.action=action;a.age=0;a.duration=duration
-  Object.assign(a.body,{action,side:a.side,progress:0})
+  Object.assign(a.body,{action,side:a.side,progress:0,contact:''})
 }
 
 // Keep the sampled point on a walker's route. When released, traffic consumes
@@ -23,7 +23,7 @@ function hold(p){
   return home
 }
 function release(p,home){
-  p.engaged=false;p.action='';p.progress=0;p.stride=0;p.recovery=0
+  p.engaged=false;p.action='';p.contact='';p.progress=0;p.stride=0;p.recovery=0
   p.resumeOffset={x:p.x-home.x,z:p.z-home.z}
 }
 
@@ -137,7 +137,7 @@ export function createDuel({player,people=[],blocked=()=>false,play=()=>{},notif
       wait+=.13
     }
     release(rival.body,home);cooldown(rival.body,2.5)
-    player.action='';player.progress=0;player.speed=0
+    player.action='';player.contact='';player.progress=0;player.speed=0
     hero=rival=home=null
   }
   function leave(){
@@ -184,6 +184,7 @@ export function createDuel({player,people=[],blocked=()=>false,play=()=>{},notif
   function impact(a,b){
     const gap=dist(a.body,b.body)
     if(gap>1.16||!clearLine(a.body,b.body)||(b.action==='dodge'&&b.body.progress<.86)){
+      a.body.contact='miss'
       play('swing')
       if(a===hero)say('挥空 · 靠近一点')
       else if(b.action==='dodge')say('闪开了')
@@ -191,10 +192,12 @@ export function createDuel({player,people=[],blocked=()=>false,play=()=>{},notif
     }
     if(guarding(b)&&b.energy>=16){
       if(b===hero)spend(b,16)
+      a.body.contact='block'
       pose(b,'block',.22);play('block')
       say(b===hero?'挡住了':'对方格挡')
       return
     }
+    a.body.contact='hit'
     b.hp=max(0,b.hp-(b===hero?17:a.power))
     b.combo=0
     play('hit')
@@ -211,7 +214,7 @@ export function createDuel({player,people=[],blocked=()=>false,play=()=>{},notif
     if(!a.rest&&a.action==='stance')a.energy=min(100,a.energy+dt*25)
     const previous=a.age
     a.age+=dt
-    if(mobile(a)){a.body.progress=a.age%1;return}
+    if(mobile(a)){a.body.progress=a.action==='guard'?min(1,a.age):a.age%1;return}
     a.body.progress=min(1,a.age/a.duration)
     if(a.action==='punch'&&previous<a.duration*impactAt&&a.age>=a.duration*impactAt)impact(a,b)
     if(!result&&a.age>=a.duration)pose(a,'stance')

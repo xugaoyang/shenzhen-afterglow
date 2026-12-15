@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import {Shader} from 'playcanvas'
 import * as T from 'three'
 import {buildShader} from '../src/scene/playcanvas/shaders.js'
+import {createPrograms} from '../src/scene/playcanvas/programs.js'
 import {buildSky} from '../src/scene/lighting/sky.js'
 import {createSunAtlas} from '../src/scene/lighting/sunAtlas.js'
 
@@ -75,4 +76,27 @@ test('Building contact shade keeps the fourth color component through blending',
   const {vshader,fshader}=program(new T.Mesh(geo,m))
   assert.match(vshader,/attribute vec4 color;/)
   assert.match(fshader,/diffuseColor\*=vColor;[\s\S]*vec4\(outgoingLight,diffuseColor.a\)/)
+})
+
+test('Adjacent joints share material bindings while matrices, separate materials and new frames refresh',()=>{
+  const writes={}
+  const device={shaderValid:true,activateShader(){},setShader(){},scope:{
+    resolve:name=>({setValue:value=>{(writes[name]??=[]).push(value)}})
+  }}
+  const programs=createPrograms(device,{}),camera=new T.PerspectiveCamera(),scene=new T.Scene()
+  const material=new T.MeshBasicMaterial({opacity:.8})
+  const a=new T.Mesh(undefined,material),b=new T.Mesh(undefined,material)
+  const c=new T.Mesh(undefined,new T.MeshBasicMaterial({opacity:.2}))
+  const pass={shader:{},custom:[]},other={...pass}
+  programs.frame(scene,camera)
+  programs.bind(a,pass,camera)
+  programs.bind(b,pass,camera)
+  programs.bind(c,other,camera)
+  programs.bind(b,pass,camera)
+  material.opacity=.4
+  programs.frame(scene,camera)
+  programs.bind(a,pass,camera)
+  assert.deepEqual(writes.opacity,[.8,.2,.8,.4])
+  assert.deepEqual(writes.modelMatrix,[a,b,c,b,a].map(mesh=>mesh.matrixWorld.elements))
+  assert.equal(writes.modelViewMatrix.length,5)
 })

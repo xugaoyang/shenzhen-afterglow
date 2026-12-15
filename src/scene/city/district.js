@@ -184,6 +184,19 @@ function artwork(){
       rect(x,562,248,40,ink)
       label(i===0?shelfNames[k]:i===1?['轮胎','耗材','零件','机油','保养','调校'][k]:'深圳湾公寓',x+124,581,29,235)
     }
+    // Two small service blades occupy the unused strip under the price tags.
+    if(i===0)for(const side of [-1,1]){
+      const x=side<0?512:768,fg=side<0?'#ffefb8':ink
+      rect(x,610,246,46,side<0?ink:'#ffcc61')
+      label(side<0?'便 民 雨 伞':'外 卖 取 餐',x+141,634,32,176,fg)
+      if(side<0){
+        c.beginPath();c.arc(x+25,631,16,pi,tau);c.fillStyle=fg;c.fill()
+        line([[x+25,631],[x+25,647],[x+19,647],[x+17,642]],3,fg)
+      }else{
+        line([[x+18,626],[x+18,618],[x+31,618],[x+31,626]],3,fg)
+        rect(x+10,626,29,20,fg)
+      }
+    }
     rect(10,565,483,94,lit);rect(15,570,473,84,ink)
     label(action,270,611,62,326)
     line([[58,630],[89,595],[120,630]],11,lit)
@@ -461,7 +474,26 @@ function storefront(scene,solids,signs,index,reflectionsMap){
   }
   const detail=new T.Group()
   front.add(detail)
-  if(index===0)fitMart({Batch,detail,shell,goods,lamps,tag})
+  if(index===0){
+    fitMart({Batch,detail,shell,goods,lamps,tag})
+    // Short striped valance over the entrance. Keep the glass and the
+    // illuminated lintel visible from eye level, even at the doorstep.
+    for(let i=-8;i<=8;i++){
+      const x=i*.36,front=canopy+.21
+      const color=i%2?0x126b65:0xffedc4
+      shell.face([x-.18,3.15,front],[x+.18,3.15,front],
+        [x+.18,3.32,canopy],[x-.18,3.32,canopy],color)
+      shell.face([x-.168,3.085,front],[x+.168,3.085,front],
+        [x+.18,3.15,front],[x-.18,3.15,front],color)
+    }
+    for(const s of [-1,1]){
+      const x=s*2.16
+      for(const dx of [-.54,.54])shell.box(x+dx,2.971,1.32,.021,.55,.023,dark)
+      shell.box(x,2.56,1.32,1.53,.318,.069,dark)
+      panel(x,2.423,1.357,1.492,.274,tile(s<0?513:769,611,244,44))
+      lamps.box(x,2.4,1.341,1.45,.016,.027,trim)
+    }
+  }
   goods.build(detail,neon,'Window merchandise')
   labels.build(detail,signs,'Shelf labels')
   const reflect=addGlass(front,half,reflectionsMap,index===0)

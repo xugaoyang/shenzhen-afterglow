@@ -522,8 +522,37 @@ function boats(scene) {
   }
   hull.quad([3,1.48,-1.33],[3,1.48,1.33],[1.2,3.15,1.12],[1.2,3.15,-1.12],0x26334b,0x87aabc);
   hull.strut([3.03,1.48,0],[1.23,3.15,0],.055,0xf9e0ca);
-  hull.block(-7,-.41,0,.1,1.86,3.48,0x2b475c,0xf7e5cd);
+  // Carry the hull stripes around the transom. The boarding recess, deck
+  // rails and life ring share the moving hull's buffer on all three paths.
+  const aft=(x,y,z,w,h,color,top=color)=>hull.quad(
+    [x,y,z-w/2],[x,y,z+w/2],[x,y+h,z+w/2],[x,y+h,z-w/2],color,top);
+  aft(-7,-.48,0,3.5,.89,0x162938,0x445566);
+  aft(-7,.41,0,3.5,.48,0x0b6165,0x008a92);
+  aft(-7,.89,0,3.5,.59,0xbaada2,0xf2e0cf);
+  aft(-7.015,.97,0,1.24,.51,0x314658,0x49606c);
+  for(let i=0;i<3;i++)aft(-7.03,1.03+.16*i,0,1.07,.044,0xdbd7c5);
+  hull.block(-7.08,.53,0,.47,.13,1.46,0x263745,0xb1a094);
+  for(const side of [-1,1]){
+    const z=side*1.75;
+    hull.strut([-6.83,2.22,z],[-6.83,2.22,z*.34],.048,0xffeedb);
+    hull.strut([-6.83,1.48,z*.34],[-6.83,2.22,z*.34],.041,0xffeedb);
+    hull.strut([-6.83,1.79,z],[-6.83,1.79,z*.34],.034,0xaeb6b8);
+    hull.strut([-6.83,1.79,z],[-4.1,1.79,z],.034,0xbcc1c1);
+    hull.block(-6.98,.78,z*.89,.19,.39,.19,0x1a3346);
+    hull.block(-5.54,.93,z*1.018,.24,.49,.15,0x29374c,0x586a79);
+    hull.strut([3,1.56,z*.87],[5.92,1.65,z*.42],.041,0xe5d5bf);
+    hull.strut([5.92,1.65,z*.42],[7.46,1.61,z*.16],.041,0xe5d5bf);
+  }
+  const buoy=(a,r,x)=>[x,1.91+r*cos(a),1.15+r*sin(a)];
+  for(let j=0;j<16;j++){
+    const a=j*TAU/16,b=(j+1)*TAU/16,col=j%4?0xff5a22:0xffeedc;
+    hull.quad(buoy(a,.22,-7),buoy(b,.22,-7),buoy(b,.38,-7),buoy(a,.38,-7),col);
+    hull.quad(buoy(a,.38,-7),buoy(b,.38,-7),buoy(b,.38,-6.86),buoy(a,.38,-6.86),col,0xa8462e);
+  }
   hull.block(-4.13,1.48,0,.1,1.67,2.39,0x365477,0x7387a3);
+  aft(-4.19,1.48,0,1.02,1.63,0xf6e6d1);
+  aft(-4.2,1.54,0,.89,1.54,0x304357,0x17283a);
+  for(const side of [-1,1])aft(-4.19,2.32,side*.86,.54,.72,0x102437,0x304e69);
   hull.block(-1.5,3.15,0,5.74,.26,2.8,0xf9e0ca);
   hull.block(-.36,3.25,0,.1,1.44,.1,0x3f445b);
   hull.block(-.36,4.67,0,.5,.17,.32,0xff9951);

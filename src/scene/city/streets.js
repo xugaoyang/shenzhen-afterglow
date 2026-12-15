@@ -327,8 +327,13 @@ export function buildStreets(scene, solids, atlasSun, sky) {
         if (clear) continue;
         // Preserve the stadium entrance and keep the downstream tree seed stable.
         if (coastal && px<0 && z===-120 && i===2) {random();random();continue;}
-        if (coastal && (sign===1||i%2===0)) {
-          palms.push([px,.07,pz,.88+random()*.36,random()*tau]);
+        // High palm crowns open the view of the entrance and the corner
+        // shop without moving the wells, collision posts or adjacent lights.
+        const entryPalm=(coastal&&sign<0&&(z===-120||(z===120&&i===3)))||
+          (rot&&x===-60&&z===-60&&sign<0&&i===3);
+        if (entryPalm || (coastal && (sign===1||i%2===0))) {
+          const height=entryPalm?1.18+random()*.13:.88+random()*.36;
+          palms.push([px,.07,pz,height,random()*tau]);
         } else trees.push([px,.07,pz,.82+random()*.32,random()*tau]);
         planters.push([px,.07,pz,1,rot?PI/2:0]);
         postAt(px,pz,.23);

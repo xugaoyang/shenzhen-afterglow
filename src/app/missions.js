@@ -1,3 +1,6 @@
+import {awardDrive} from '../domain/garage.js'
+import {addGrace} from '../domain/deliveryClock.js'
+import {greeting} from '../domain/encore.js'
 import {jobs,paints,clamp,dist,delta} from '../domain/game.js'
 import {kits,kitReady,paintLock,begin,chooseRoute,stress,settle,recordFrame,ghostFrame,direction} from '../domain/career.js'
 import {composition,subjects} from '../domain/coast.js'
@@ -37,7 +40,7 @@ export function createMissions({session,world,album,ui,actions}){
     txt('notice','')
     updateQuest()
     resume()
-    if(intro)notify(index===3?'小夏  ·  我在路边挥灯，别开过啦！':j.brief,3.5)
+    if(intro)notify(index===3?'小夏  ·  '+(save.encore?.endings.length?greeting(save):'我在路边挥灯，别开过啦！'):j.brief,3.5)
   }
 
   function endJob(success,reason=''){
@@ -53,6 +56,8 @@ export function createMissions({session,world,album,ui,actions}){
       reward=settle(save,run,elapsed)
       unlocks=[...kits.filter((_,i)=>!oldKits[i]&&kitReady(save,i)).map(k=>k[0]+'调校'),
         ...paints.filter((_,i)=>!oldPaints[i]&&!paintLock(save,i)).map(p=>p[0]+'车漆')]
+      const prize=awardDrive(save,run,model.weather)
+      if(prize)unlocks.push(prize)
       store()
     }
     feedback(success?'win':'fail')
@@ -117,7 +122,8 @@ export function createMissions({session,world,album,ui,actions}){
     run.motion=null
     if(g.phase==='boarding'){
       g.phase='riding'
-      panels.chooseTrip(save,session.elapsed)
+      if(run.replay){chooseRoute(run,run.replay);pass()}
+      else panels.chooseTrip(save,session.elapsed,run.grace)
     }else{
       feedback('crowd')
       if(run.choice==='live'){
@@ -236,13 +242,14 @@ export function createMissions({session,world,album,ui,actions}){
   }
 
   // raceTime carries wall time lost to a slow frame. Only simulation time
-  // earns parking progress, while a hitch still counts against the deadline.
+  // earns parking progress, with limited deadline relief for passenger and delivery jobs.
   function mission(dt,raceTime=dt){
     const {job,run,started}=session
     const target=model.goal,j=jobs[job]
     if(started&&j){
       session.elapsed+=raceTime
-      if(j.time&&session.elapsed>=j.time){endJob(false,'已超时 · 在直路加速，进弯前提早松油门。');return}
+      addGrace(run,dt,raceTime)
+      if(j.time&&session.elapsed>=j.time+(run.grace||0)){endJob(false,'已超时 · 在直路加速，进弯前提早松油门。');return}
       if(job===0||job===4){
         recordFrame(run,car,session.elapsed)
         model.ghost=ghostFrame(save.traces[job],session.elapsed)
@@ -272,6 +279,11 @@ export function createMissions({session,world,album,ui,actions}){
 
   function command(act){
     const {mode,run,stage}=session
+    if(mode==='result'&&(act==='replay-coast'||act==='replay-live')){
+      startJob(3)
+      session.run.replay=act.slice(7)
+      return true
+    }
     if(act==='interact'&&model.guest?.phase==='thanks'&&!mode){
       run.motion=null
       pass()

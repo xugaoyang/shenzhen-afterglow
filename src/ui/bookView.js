@@ -1,4 +1,5 @@
 import {weatherNames,weatherOrder} from '../domain/neighborhood.js'
+import {driveGoals,driveProgress} from '../domain/garage.js'
 import {nextCar} from '../domain/baybook.js'
 
 // Illustrations use simple ink shapes and the same bridge, hills and
@@ -25,6 +26,26 @@ const shoes=`<svg class="run-art" aria-hidden="true" viewBox="0 0 200 108" strok
  <path fill="#1a3746" d="M73 67l53-6-53 16-12-11zM56 77Q86 77 121 84T172 79L171 86Q141 94 105 87L58 83Z"/>
  <path stroke="#162f44" stroke-width="3.5" d="M102 44l6-4m0 9 6-4m0 9 6-4m0 9 6-4"/></g></svg>`
 
+const rainRide=`<svg aria-hidden="true" viewBox="0 0 212 94" preserveAspectRatio="xMidYMid slice">
+ <defs>
+  <linearGradient id="night-bay" x2="0" y2="1"><stop stop-color="#24205d"/><stop offset=".56" stop-color="#dd6795"/><stop offset=".56" stop-color="#152455"/><stop offset="1" stop-color="#321738"/></linearGradient>
+  <pattern id="night-rain" width="26" height="26" patternUnits="userSpaceOnUse"><path d="M8 4l-5 11M27 14l-4 9M14 19l-3 7" stroke="#cef3ff" stroke-opacity=".33"/></pattern>
+ </defs>
+ <path fill="url(#night-bay)" d="M0 0h212v94H0z"/>
+ <circle fill="#ffccaa" cx="53" cy="32" r="17"/>
+ <path fill="#25234c" d="M0 50V27h11v14h5V8h7v20h3v15h12v-8h6v9h17V27h6v8h5v13h20Q95 21 102 5q7 16 10 38h6V25h9v12h19V16h12v33h9V8h6v19h17v8h15v-4h7v23H0Z"/>
+ <path fill="#80fcff" d="M17 9h2v27h-2zm86 7 6 26h-2zm44 2h10v1h-10zm22-8h2v28h-2zM0 50h212v2H0z"/>
+ <path fill="#ff7baf" d="M35 45h48v4H35zm85-17h2v14h-2zm54 19h20v2h-20z"/>
+ <path stroke="#93fcff" stroke-width="2" d="M39 56 0 69m66-13L0 91m155-35 57 26m-83-24 20 36"/>
+ <path fill="#7174ff" d="M0 52h85L0 62zm212 0h-68l68 12z"/>
+ <path fill="#ff5275" opacity=".59" d="m77 70 18 1-9 23H51zm49-2 18-2 14 28h-26z"/>
+ <path fill="#11152c" stroke="#f6acdb" d="m67 71 3-12 10-5 7-12 30-2 15 11 12 4 2 13-6 7-65 3z"/>
+ <path fill="#54538f" d="m83 54 6-10 27-2 10 9z"/>
+ <path stroke="#fe3f67" stroke-width="5" d="m71 61 21 1m29-2 22-2"/>
+ <path stroke="#ffe0cd" stroke-width="2" d="m72 60 19 1m31-2 19-2m-42 8 15-1"/>
+ <path fill="url(#night-rain)" d="M0 0h212v94H0z"/>
+</svg>`
+
 export function bayView({save,btn,header,row,carArt,icon}){
  function progress(action='stroll'){
    const c=nextCar(save)
@@ -40,10 +61,15 @@ export function bayView({save,btn,header,row,carArt,icon}){
  }
  function journal(){
    const n=save.wingLights.length
-   return header('SHENZHEN BAY　 /　 08','海湾手记')+
+   const tickets=save.encore?.endings?.length||0
+   const finishes=driveGoals.filter((_,i)=>driveProgress(save,i).unlocked).length
+   return header('SHENZHEN BAY　 /　 JOURNAL','海湾手记')+
+    '<button class="encore-ticket" data-act="encore">'+rainRide+
+    '<span><strong>散场以后</strong><small>雨夜接送 · 双结局</small></span>'+
+    '<b>'+tickets+' / 2 张车票</b>'+icon('arrow')+'</button>'+
     '<div class="book-grid"><button data-act="bird-start">'+shoreline()+'<span>海鸥抓拍 <b>'+n+' / 4</b></span><small>'+(n===4?'已集齐四种天气':n>=2?'四种天气展翅 · 晚霞紫':'两种天气展翅 · 海盐白')+'</small></button>'+
     '<button data-act="pace-info">'+shoes+'<span>沿海跟跑 <b>'+(save.paceBest?'最佳 '+save.paceBest:'30 秒')+'</b></span><small>'+(save.paceRush?'变速最佳 '+save.paceRush+' 分':save.paceBest?'变速挑战已开放':'首次完成 +¥120 · 85 分得车漆')+'</small></button></div>'+
-    (nextCar(save)?progress():'<button class="mint-goal" data-act="garage">'+carArt(1)+'<span>薄荷 S 已入库</span><b>查看车漆</b>'+icon('arrow')+'</button>')+
+    (nextCar(save)?progress():'<button class="mint-goal" data-act="garage">'+carArt(1,driveProgress(save,1).equipped?driveGoals[1].color:undefined)+'<span>薄荷 S 已入库</span><b>专属漆 '+finishes+' / 3</b>'+icon('arrow')+'</button>')+
     row(btn('seaside','海边寻音'),btn('stroll','海湾漫步 '+save.stamps.length+'/3'),btn('album','我的影集'))
  }
  return {journal,lights,progress}

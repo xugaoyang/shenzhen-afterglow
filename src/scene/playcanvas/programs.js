@@ -7,6 +7,7 @@ import {buildShader} from './shaders.js'
 export function createPrograms(device,textures){
   const shaders=new Map(),materials=new WeakMap(),slots=new Map()
   const rgb=new Color(),sun=new Vector3()
+  let bound=null
   function slot(name){
     let s=slots.get(name)
     if(!s){
@@ -66,6 +67,7 @@ export function createPrograms(device,textures){
     }
   }
   function frame(scene,camera){
+    bound=null
     set('projectionMatrix',camera.projectionMatrix)
     set('viewMatrix',camera.matrixWorldInverse)
     set('cameraPosition',camera.position)
@@ -82,10 +84,14 @@ export function createPrograms(device,textures){
     }
   }
   function bind(mesh,pass,camera){
-    activate(pass.shader)
     const m=mesh.material
     set('modelMatrix',mesh.matrixWorld)
     set('modelViewMatrix',mesh.modelViewMatrix.multiplyMatrices(camera.matrixWorldInverse,mesh.matrixWorld))
+    // Adjacent limbs often share a material variant. Only their matrices
+    // differ. Rebind all live material values after a pass or frame change.
+    if(bound===pass)return
+    activate(pass.shader)
+    bound=pass
     if(!m.isShaderMaterial){
       set('diffuse',m.color)
       set('opacity',m.opacity)

@@ -37,7 +37,7 @@ async function instrument(){
   const bundle=await build({absWorkingDir:root,entryPoints:['src/main.js'],bundle:true,
     write:false,minify:true,charset:'utf8',target:'es2020',format:'iife',plugins:[probe]})
   const ui=file=>readFile(resolve(root,'src/ui',file),'utf8')
-  const [html,...styles]=await Promise.all(['shell.html','style.css','street.css','baybook.css'].map(ui))
+  const [html,...styles]=await Promise.all(['shell.html','style.css','street.css','baybook.css','grades.css','garage.css','encore.css'].map(ui))
   return html.replace('/*STYLE*/',()=>styles.join('\n'))
     .replace('/*GAME*/',()=>bundle.outputFiles[0].text.replace(/<\/script/gi,'<\\/script'))
 }
@@ -71,19 +71,31 @@ async function route(glMode){
   const debug=gl.getExtension('WEBGL_debug_renderer_info')
   const renderer=gl.getParameter(debug?.UNMASKED_RENDERER_WEBGL||gl.RENDERER)
   const next=()=>frame(session.prevTime+1000/60)
+  // GL probes count all draws from the trigger through the named pose.
+  // Advance the production loop in bounded 18-tick slices. These synthetic
+  // intervals are never included in the separate rAF or CPU measurements.
+  const key=(code,down)=>window.dispatchEvent(new KeyboardEvent(down?'keydown':'keyup',{code}))
+  function until(ready){
+    for(let i=0;i<30&&!ready()&&!session.mode;i++)frame(session.prevTime+200)
+    if(!ready())throw Error('Unreached probe state '+ready+' (mode '+session.mode+')')
+  }
+  function hold(code,ready){
+    key(code,true)
+    try{until(ready)}finally{key(code,false)}
+  }
   const rows=[]
   const spawn=()=>{command('roam');teleport({x:3,z:160,heading:0})}
   command('roam')
   if(!glMode)for(let i=0;i<18;i++)next()
   for(const pass of ['first','repeat']){
-    async function measure(action,trigger,valid){
+    async function measure(action,trigger,valid,mode=''){
       await new Promise(done=>setTimeout(done,15))
       if(glMode)window.takeCounts()
       const start=performance.now()
       trigger()
       next()
       const ms=performance.now()-start
-      if(!valid()||session.mode||gl.isContextLost())throw Error(action+' did not complete')
+      if(!valid()||session.mode!==mode||gl.isContextLost())throw Error(action+' did not complete')
       rows.push(glMode?{action,pass,...window.takeCounts()}:{action,pass,ms})
     }
     if(glMode){
@@ -93,6 +105,23 @@ async function route(glMode){
     }
     for(const kind of ['duel','car']){
       await measure(kind,()=>command('try-'+kind),()=>street.selection()?.kind===kind)
+      if(glMode&&kind==='duel'){
+        await measure('punch',()=>{
+          hold('KeyG',()=>street.duel.active)
+          key('KeyJ',true);key('KeyJ',false)
+          frame(session.prevTime+200)
+          frame(session.prevTime+45)
+        },()=>street.duel.active&&model.player.action==='punch'&&model.player.progress>.55)
+        command('stop-street')
+      }else if(glMode){
+        const target=street.selection().ref
+        await measure('driver-exit',()=>{
+          hold('KeyF',()=>street.ride.busy)
+          until(()=>street.ride.progress>.4)
+        },()=>street.ride.subject===target&&street.ride.door>0&&!!street.ride.driver)
+        await measure('takeover',()=>until(()=>model.player.driving),
+          ()=>street.ride.vehicle===target&&!street.ride.busy)
+      }
       spawn();next()
     }
     for(const id of ['garage','shop','home']){
@@ -105,6 +134,27 @@ async function route(glMode){
     command('view');next()
     await measure('rain',()=>command('sky-rain'),()=>model.weather==='rain')
     command('sky-sunset');next()
+    if(glMode){
+      // Skip only the road mileage. Parking, walking, boarding, lens
+      // changes and the JPEG shutter use the live mission and renderer.
+      const park=heading=>teleport({x:model.goal.x,z:model.goal.z,heading})
+      await measure('rain-pickup',()=>{
+        command('encore');command('encore-start')
+        park(0)
+        until(()=>model.guest?.phase==='boarding')
+      },()=>model.weather==='rain'&&model.guest?.phase==='boarding')
+      await measure('passenger-seated',()=>until(()=>session.mode==='encore-choice'),
+        ()=>model.guest?.phase==='riding','encore-choice')
+      await measure('portrait',()=>{
+        command('encore-photo')
+        park(Math.PI)
+        until(()=>model.encore?.stage==='portrait')
+      },()=>model.encore?.stage==='portrait'&&!model.player.driving)
+      await measure('portrait-wide',()=>command('view'),()=>model.encore.wide)
+      await measure('shutter',()=>command('shoot'),
+        ()=>model.encore.photo?.src?.startsWith('data:image/jpeg;base64,'),'encore-picture')
+      command('free');spawn();next()
+    }
   }
   if(glMode)window.restoreGL()
   return {renderer,rows}
@@ -129,6 +179,7 @@ async function drive(count){
   const fps=list=>Math.round(list.length*10000/list.reduce((a,b)=>a+b))/10
   intervals.sort((a,b)=>b-a)
   return {frames:count,fps:fps(intervals),low1:fps(intervals.slice(0,Math.ceil(count*.01))),
+    p95ms:Math.round(intervals[Math.floor(intervals.length*.05)]*10)/10,
     over50ms:intervals.filter(ms=>ms>50).length}
 }
 
@@ -217,7 +268,7 @@ async function main(){
         for(const row of rows){
           assert.equal(row.linkProgram,0,row.action+' compiled a shader during play')
           assert.equal(row.texImage2D+row.texSubImage2D,0,row.action+' uploaded a texture during play')
-          assert.ok(row.bufferBytes<65536,row.action+' allocated at least 64 KiB in one frame')
+          assert.ok(row.bufferBytes<65536,row.action+' allocated at least 64 KiB during the probe')
         }
       }
       else samples.push(rows)

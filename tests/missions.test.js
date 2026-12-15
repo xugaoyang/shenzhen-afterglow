@@ -144,8 +144,60 @@ for(const route of ['coast','live']){
     assert.equal(session.mode,'result')
     assert.ok(save.records['3-'+route])
     assert.equal(events.filter(e=>e==='saved').length,1)
+    const credits=save.credits
+    assert.ok(missions.command('replay-'+route))
+    assert.equal(missions.command('replay-'+route),false)
+    assert.equal(session.elapsed,0)
+    assert.equal(model.guest.phase,'waiting')
+    session.started=true
+    reach(.61)
+    missions.advanceGuest(5)
+    assert.equal(session.mode,'')
+    assert.equal(session.stage,1)
+    assert.equal(session.run.choice,route)
+    assert.equal(session.run.par,route==='coast'?43:65)
+    assert.equal(model.guest.phase,'riding')
+    assert.equal(save.credits,credits)
   })
 }
+
+for(const id of [1,3]){
+  test('Hitch relief extends only the deadline of mission '+id+' by at most 1.5 seconds',()=>{
+    const {session,missions,pages}=fixture()
+    missions.startJob(id)
+    session.started=true
+    missions.mission(.125,.625)
+    assert.equal(session.run.grace,.5)
+    missions.mission(.125)
+    assert.equal(session.run.grace,.5)
+    missions.mission(.125,3.125)
+    assert.equal(session.run.grace,1.5)
+    assert.equal(session.elapsed,3.875)
+    session.elapsed=jobs[id].time-.25
+    missions.mission(.25)
+    assert.equal(session.job,id)
+    missions.mission(1.5)
+    assert.equal(session.job,null)
+    assert.match(pages.at(-1),/已超时/)
+  })
+}
+
+test('A hitch neither fast-forwards parking nor shortens the time used for grading and records',()=>{
+  const {session,model,save,missions,reach}=fixture()
+  missions.startJob(1)
+  session.started=true
+  while(model.goal.kind==='gate')reach()
+  session.elapsed=jobs[1].par-1
+  const {x,z}=model.goal
+  Object.assign(model.player,{x,z})
+  Object.assign(model.car,{x,z,speed:0})
+  missions.mission(.125,1.625)
+  assert.equal(session.run.park,.125)
+  missions.mission(.5)
+  assert.equal(session.mode,'result')
+  assert.equal(save.records[1],jobs[1].par+1.125)
+  assert.equal(save.grades[1],2)
+})
 
 test('Free navigation keeps its own arrival radius without starting a city job',()=>{
   const {session,model,missions}=fixture()

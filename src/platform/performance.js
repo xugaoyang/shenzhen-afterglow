@@ -23,17 +23,18 @@ export function frameStats(){
 
     const fps=Math.round(1000*frames/duration)
     frames=duration=0
-    let low=null
+    let low=null,p95=null
     if(size>=100){
       sorted.set(history)
       sorted.subarray(0,size).sort()
       // 1% low = reciprocal of mean duration of the slowest one percent.
+      p95=Math.round(sorted[Math.ceil(size*.95)-1]*10)/10
       const count=Math.ceil(size/100)
       let total=0
       for(let i=size-count;i<size;i++)total+=sorted[i]
       low=Math.round(1000*count/total)
     }
-    return {fps,low,long}
+    return {fps,low,long,p95}
   }
   return {sample,suspend}
 }
@@ -163,9 +164,9 @@ export function createPerformancePanel(world,invalidate){
     stats??=frameStats()
     const reading=stats.sample(now)
     if(!reading)return
-    const {fps,low,long}=reading
+    const {fps,low,long,p95}=reading
     speed.textContent=fps+' FPS'
-    detail.textContent='1% Low '+(low??'—')+'　长帧 '+long
+    detail.textContent='1% Low '+(low??'—')+'　长帧 '+long+'　P95 '+(p95??'—')+' ms'
     resources.textContent=software?backend():'绘制 '+world.metrics().calls
     if(strip.hidden)strip.hidden=false
   }

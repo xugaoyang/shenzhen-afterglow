@@ -1,4 +1,4 @@
-import {createPerformancePanel} from './platform/performance.js'
+import {createPerformancePanel,displayPreferences} from './platform/performance.js'
 import {simulation} from './domain/simulation.js'
 import {streetSession} from './domain/street.js'
 import {engineError} from './scene/engine.js'
@@ -20,6 +20,7 @@ import {createExploration} from './app/exploration.js'
 import {createGarage} from './app/garage.js'
 import {createPhotos} from './app/photos.js'
 import {createMovement,collisionQuery} from './app/movement.js'
+import {createEncore} from './app/encore.js'
 import {createFlow} from './app/flow.js'
 import {createCommands} from './app/commands.js'
 import {createStep} from './app/step.js'
@@ -56,7 +57,7 @@ async function boot(){
   }
   const streetUI=createStreetUI({hud:ui.$('hud'),player,onHold:streetInput,onPulse:streetPulse})
   const input=createInput({session,street,streetUI,audio,outside,streetInput,streetPulse,
-    command:act=>command(act),adjustPhoto:(x,y)=>missions.adjustPhoto(x,y),menu:()=>menus.menu()})
+    command:act=>command(act),adjustPhoto:(x,y)=>missions.adjustPhoto(x,y),menu:()=>command('menu')})
 
   const updateQuest=()=>hud.updateQuest()
   const controlHints=()=>hud.controlHints()
@@ -66,22 +67,23 @@ async function boot(){
   const movement=createMovement({...base,street,streetUI,input,actions:{controlHints,exitFrame,outside,blocked,resume,
     applyCar:()=>garage.applyCar(),leaveRoom:()=>exploration.leaveRoom(),cancelPhoto:()=>missions.cancelPhoto()}})
   const {returnCar,teleport,alignCam,syncPlayer,walk}=movement
-  const garage=createGarage({...base,street,actions:{store,resume,returnCar,updateQuest}})
+  const garage=createGarage({...base,street,actions:{store,resume,returnCar,updateQuest,startJob:id=>missions.startJob(id),setWeather:ui.setWeather}})
   const shared={store,resume,release,blocked,updateQuest,teleport,alignCam,syncPlayer}
   const missions=createMissions({...base,album,actions:{...shared,clearActivity,exitFrame}})
   const roaming={...shared,controlHints,returnCar,free,garage:garage.garage,setWeather:ui.setWeather}
   const bay=createBayActivities({...base,album,actions:{...roaming,walk,applyCar:garage.applyCar}})
+  const encore=createEncore({...base,album,actions:{...roaming,clearActivity}})
   const exploration=createExploration({...base,bay,actions:{...roaming,clearActivity,
-    weatherButtons:ui.weatherButtons,shoot:missions.shoot}})
-  const flow=createFlow({...base,street,bay,clock,input,movement,exploration,actions:{controlHints,updateQuest,exitFrame}})
+    encore:encore.invite,storySpot:encore.spot,weatherButtons:ui.weatherButtons,shoot:missions.shoot}})
+  const flow=createFlow({...base,street,bay,encore,clock,input,movement,exploration,actions:{controlHints,updateQuest,exitFrame}})
   const {building,placeDetails,locations,nearby,visit}=exploration
   const menus=createMenus({session,street,bay,ui,building,placeDetails,title:flow.title})
   const {mapState,atlas}=createAtlas({...base,locations,visit,free})
   const photos=createPhotos({...base,album})
   const hud=createHud({...base,street,streetUI,bay,actions:{building,placeDetails,nearby,
     accuracy:missions.accuracy,down:input.down,cockpit,mapState,outside}})
-  const command=createCommands({session,street,ui,audio,bay,missions,exploration,photos,garage,menus,movement,flow,atlas,store})
-  const step=createStep({session,movement,input,ui,street,streetUI,bay,missions,exploration,
+  const command=createCommands({session,street,ui,audio,bay,encore,missions,exploration,photos,garage,menus,movement,flow,atlas,store})
+  const step=createStep({session,movement,input,ui,street,streetUI,bay,encore,missions,exploration,
     actions:{outside,store,controlHints,updateQuest,blocked}})
   const frame=createFrame({session,world,audio,street,bay,input,clock,step,hud:hud.hud,outside})
 
@@ -91,7 +93,8 @@ async function boot(){
     ui.$('loadProgress').value=fraction
   }
   progress('准备驾驶舱',.1)
-  cockpit.prepare()
+  world.setQuality(displayPreferences().quality)
+  cockpit.prepare(world.scale)
   await world.prepare(progress)
   const display=createPerformancePanel(world,()=>{session.dirty=true})
   flow.title()

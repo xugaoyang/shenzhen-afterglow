@@ -65,7 +65,7 @@ export function commuterWake(scene){
   const p=new T.Vector4()
   return (t,station)=>{
     const rain=scene.userData.period===3,rough=rain?1.42:1
-    wash.mesh.material.opacity=rain?.75:.9
+    wash.mesh.material.opacity=rain?.75:scene.userData.period===1?.97:.9
     // A turbulent centre strip flanked by two diverging fronts per side.
     // The short gaps slide away from the transom with the prop wash.
     for(let row=-2;row<=2;row++){
@@ -74,12 +74,16 @@ export function commuterWake(scene){
       for(let j=0;j<=25;j++){
         const u=j/25,phase=j*1.81-t*3.34+row*3.7
         ferryTrack(t-u*(outer?5.7:3.9),p)
-        const span=row*(outer?.86+3.89*u:1.14+3.83*u)+.24*sin(phase)
-        const back=outer?3.5:6.85
+        // Keep the stern attached to its two prop streams. Farther aft,
+        // successive eddies curl in opposite directions into the wash.
+        const eddy=sin(phase*.62)*(.09+.44*u)
+        const span=row*(outer?.86+3.89*u:.91+3.83*u)+eddy
+        const back=outer?3.5:6.9
         const x=p.x-back*p.z-span*p.w,z=p.y-back*p.w+span*p.z
         const glint=.5+.27*sin(phase)+.23*sin(phase*1.47)
-        const y=-1.06+rough*(.136+.13*glint)*(1-u)*(outer?1:.76)
-        const w=(row?(outer?.62:.47):1.29)*(1-u*u)*(.26+glint)*rough
+        const y=-1.075+rough*(.046+.125*glint)*(1-u)*(outer?1:.58)
+        const beam=outer?.61:row?.54+.27*u:1.21+1.18*u
+        const w=beam*(1-u*u)*(.32+.91*glint)*rough
         if(j&&(u<.32||glint>.4*u))wash.draw(X,Y,Z,x,y,z,W,w,-p.w,p.z)
         X=x;Y=y;Z=z;W=w
       }

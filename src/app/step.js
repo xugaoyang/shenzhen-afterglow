@@ -2,7 +2,7 @@ import {tokens,dist,drive,delta} from '../domain/game.js'
 
 // A fixed 1/90 s game step. A pause, a handover, or a failed mission may
 // end it early. raceTime retains the wall time on overloaded machines.
-export function createStep({session,movement,input,ui,street,streetUI,bay,missions,exploration,actions}){
+export function createStep({session,movement,input,ui,street,streetUI,bay,encore,missions,exploration,actions}){
   const {model}=session
   const {player,car,save}=model
   const {notify,feedback}=ui
@@ -69,6 +69,7 @@ export function createStep({session,movement,input,ui,street,streetUI,bay,missio
     if(model.room)return walk(dt,ctrl)
     if(bay.advance(dt,ctrl))return
     if(outside()&&advanceStreet(dt,ctrl))return
+    if(encore?.animate(dt))return
     if(session.run?.motion)return missions.advanceGuest(dt)
     if(ctrl.gas||ctrl.brake)session.started=true
     if(model.framing){
@@ -79,6 +80,7 @@ export function createStep({session,movement,input,ui,street,streetUI,bay,missio
     if(player.driving)impact=advanceCar(dt,ctrl)
     else walk(dt,ctrl)
     if(impact===null||bay.trying)return
+    if(model.encore)return encore.tick(dt,impact)
     pickups()
     if(session.errand)exploration.tickStreet(dt,impact,raceTime)
     else missions.mission(dt,raceTime)
