@@ -5,7 +5,7 @@ import {fileURLToPath} from 'node:url'
 
 const root=fileURLToPath(new URL('../',import.meta.url))
 const read=path=>readFile(root+path,'utf8')
-const styles=['style','street','baybook'].map(name=>read('src/ui/'+name+'.css'))
+const styles=['style','street','baybook','grades','garage','encore'].map(name=>read('src/ui/'+name+'.css'))
 const [template,css,license,bundle]=await Promise.all([
   read('src/ui/shell.html'),Promise.all(styles),read('node_modules/three/LICENSE'),
   build({absWorkingDir:root,entryPoints:['src/main.js'],bundle:true,write:false,

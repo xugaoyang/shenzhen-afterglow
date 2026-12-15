@@ -1,5 +1,11 @@
 import {Group,Mesh} from 'three'
 
+// Alternative geometries are swapped onto an existing mesh. They never
+// appear as separate scene children for the normal preparation traversal.
+export function alternateGeometry(geometry){
+  return geometry?.userData.grip??geometry?.userData.distant
+}
+
 // Keep the fixed-size district resident. Count shared geometry only once.
 // This is an estimate of buffer bytes, not texture memory or process memory.
 export function geometryBytes(scenes){
@@ -14,7 +20,7 @@ export function geometryBytes(scenes){
   }
   for(const scene of scenes)scene.traverse(o=>{
     if(!o.geometry)return
-    for(const geo of [o.geometry,o.geometry.userData.grip]){
+    for(const geo of [o.geometry,alternateGeometry(o.geometry)]){
       if(!geo)continue
       add(geo.index)
       for(const attr of Object.values(geo.attributes))add(attr)
@@ -30,13 +36,13 @@ export function geometryBytes(scenes){
 // Never yield while the scene is in this temporary state.
 export function primeBuffers(renderer,scene,camera){
   const hidden=[],culled=[],ranges=new Map()
-  // The articulated hand swaps geometry in place on its first action.
+  // Prepare the first grip and distant runner before either comes into view.
   const variants=new Group(),seen=new Set()
   scene.traverse(o=>{
-    const grip=o.geometry?.userData.grip
-    if(grip&&!seen.has(grip)){
-      seen.add(grip)
-      variants.add(new Mesh(grip,o.material))
+    const alternate=alternateGeometry(o.geometry)
+    if(alternate&&!seen.has(alternate)){
+      seen.add(alternate)
+      variants.add(new Mesh(alternate,o.material))
     }
   })
   const sort=renderer.sortObjects

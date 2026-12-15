@@ -1,6 +1,7 @@
 import {test} from 'node:test'
 import assert from 'node:assert/strict'
 import {createFrame} from '../src/app/frame.js'
+import {createMotion} from '../src/app/motion.js'
 import {createSession} from '../src/app/session.js'
 import {simulation} from '../src/domain/simulation.js'
 import {delta} from '../src/domain/game.js'
@@ -128,4 +129,35 @@ test('A turn across the angle seam follows the short arc',()=>{
   model.player.heading=Math.PI
   frame(1000/60)
   near(delta(draws.at(-1).heading,Math.PI),1/90)
+})
+
+test('In a continuous street shot, camera, actors and passing cars share sampled positions',()=>{
+  const session=createSession(),clock={epoch:0,alpha:.5,trafficAlpha:.25}
+  const {model}=session
+  const foe={x:0,z:0,heading:0,phase:0,action:'dodge',progress:.3,engaged:true}
+  const vehicle={x:0,z:0,heading:0}
+  model.duel={active:true,foe}
+  model.street={busy:false}
+  model.player.action='punch';model.player.progress=.1
+  const motion=createMotion(session,{people:[foe],vehicles:[vehicle]},clock)
+  motion.beforeStep();motion.beforeTraffic()
+  foe.x=.1;foe.progress=.4;vehicle.z=.32;model.player.progress=.2
+  const view=motion.sample()
+  near(view.model.player.progress,.15)
+  near(view.vehicles[0].z,.08)
+  near(view.people[0].x,.05)
+  near(view.people[0].progress,.35)
+  assert.equal(view.model.streetPose.foe,view.people[0])
+  near(model.player.progress,.2);near(foe.x,.1);near(foe.progress,.4)
+  model.player.action='hit';model.player.progress=.25
+  near(motion.sample().model.player.progress,.25)
+  model.duel.active=false
+  model.street={busy:true,subject:vehicle,progress:.3}
+  assert.equal(motion.sample().model,model)
+  model.player.action='reach';model.player.progress=.86
+  motion.beforeStep()
+  model.street.progress=.34;model.player.progress=.76
+  near(motion.sample().model.player.progress,.81)
+  near(motion.sample().model.streetPose.progress,.32)
+  near(model.street.progress,.34)
 })

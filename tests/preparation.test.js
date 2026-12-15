@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import * as T from 'three'
 import {primeBuffers,geometryBytes} from '../src/scene/preparation.js'
 import {resolution} from '../src/scene/resolution.js'
+import {head,animateHead} from '../src/scene/actors/runner-portrait.js'
 
 test('Priming handles hidden, shared and dynamic geometry, restoring state even on context error',()=>{
   const scene=new T.Scene(),group=new T.Group()
@@ -44,4 +45,23 @@ test('Manual resolution stays locked, auto recovery requires two sustained readi
   assert.equal(q.scale,.72)
   q.adapt(1);q.adapt(1)
   assert.deepEqual(calls,[.65,1,.72,1])
+})
+
+test('Near and distant runner geometry are both warmed and counted before the first street view',()=>{
+  const near=head(),mesh=new T.Mesh(near),scene=new T.Scene()
+  scene.add(mesh)
+  const warmed=new Set()
+  const renderer={render(){
+    scene.traverse(o=>{if(o.geometry)warmed.add(o.geometry)})
+  }}
+  const bytes=geometryBytes([scene])
+  primeBuffers(renderer,scene,{})
+  assert.equal(mesh.geometry,near)
+  assert.equal(scene.children.length,1)
+  animateHead(mesh,{distance:80})
+  const far=mesh.geometry
+  assert.notEqual(far,near)
+  assert.ok(warmed.has(near)&&warmed.has(far))
+  const cost=g=>g.index.array.byteLength+Object.values(g.attributes).reduce((sum,a)=>sum+a.array.byteLength,0)
+  assert.equal(bytes,cost(near)+cost(far))
 })

@@ -1,7 +1,8 @@
 import * as THREE from 'three';
 import {createTraffic} from '../../domain/traffic.js';
 import {coats,alternateCoats,figure,animatePortrait} from './citizens.js';
-import {poseAction,resetAction,firstPersonArms,holdCanopy} from './pose.js';
+import {poseAction,resetAction,firstPersonArms,holdCanopy,prepareWitness} from './pose.js';
+import {actorLighting} from './light.js';
 export {figure};
 
 // The traffic fleet and pedestrians share a few small, vertex-painted meshes.
@@ -210,23 +211,24 @@ function rainCanopy(){
   return fabric.finish()
 }
 
-function runner(scene,style=0,variant=0) {
+function runner(scene,light,style=0,variant=0) {
+  const materials={face:clothing.clone(),coat:clothing.clone(),hand:clothing.clone(),leg:clothing.clone()};
   const fan=style===5,street=!fan&&style!==0,pacer=variant===2;
   const [body,face,thigh,calf,sleeve,wrist]=figure(style,true,street&&!pacer,variant);
   const root=new THREE.Group(); scene.add(root);
   root.visible=false;
   root.name=fan?'Encore • guest':pacer?'Bay • pacer':street?'Pedestrian':'Player';
-  function joint(parent,geo,x,y,z){
-    const m = new THREE.Mesh(geo,clothing); m.position.set(x,y,z); parent.add(m);
+  function joint(parent,geo,x,y,z,material=materials.coat){
+    const m = new THREE.Mesh(geo,material); m.position.set(x,y,z); parent.add(m);
     return m;
   }
-  const torso=joint(root,body,0,.863,0), head=joint(torso,face,0,.555,-.03);
+  const torso=joint(root,body,0,.863,0), head=joint(torso,face,0,.555,-.03,materials.face);
   // Allocate the actor's private, animated face before its first GPU upload.
-  if(fan||street)animatePortrait(head,0)
+  animatePortrait(head,0)
   const limbs=[-1,1].map(s=>{
-    const hip=joint(root,thigh,s*.094,.863,0), shoulder=joint(torso,sleeve,s*.211,.434,-.014);
+    const hip=joint(root,thigh,s*.094,.863,0,materials.leg), shoulder=joint(torso,sleeve,s*.211,.434,-.014);
     shoulder.rotation.z=s*.108;
-    return {s,hip,knee:joint(hip,calf,0,-.397,0),shoulder,elbow:joint(shoulder,s>0?wrist.userData.opposite:wrist,0,-.274,0)};
+    return {s,hip,knee:joint(hip,calf,0,-.397,0,materials.leg),shoulder,elbow:joint(shoulder,s>0?wrist.userData.opposite:wrist,0,-.274,0,materials.hand)};
   });
   if(fan){
     root.scale.set(.91,.963,.94);
@@ -245,11 +247,13 @@ function runner(scene,style=0,variant=0) {
     limbs[1].elbow.add(wand);
   }
   const rig={torso,head,limbs}
+  if(street&&!pacer)prepareWitness(rig)
   let posed=false
   Object.assign(root.userData,rig);
   root.userData.pose=(t,p,phase,viewer)=>{
     root.visible=!!p&&!p.hidden && (fan?p.phase!=='riding':!p.driving&&!p.firstPerson);
     if(!root.visible)return;
+    light(materials,p,viewer,fan)
     if(posed)resetAction(rig)
     posed=!fan&&!!p.action
     root.position.set(p.x,0,p.z); root.rotation.y=-p.heading-(p.action?0:p.watch||0)*1.34;
@@ -337,11 +341,9 @@ function runner(scene,style=0,variant=0) {
         knee.rotation.x-=duck*1.12;
       }
     }
-    if(fan||street){
-      const tension=(p.action==='hit'||p.action==='protest'?1:posed&&p.action!=='phone'?.73:0)*(1-(p.recovery||0))
-      const blink=p.action==='hit'?sin((p.progress||0)*PI):0
-      animatePortrait(head,t,{seed,gaze,smile,blink,tension})
-    }
+    const tension=(p.action==='hit'||p.action==='protest'?1:posed&&p.action!=='phone'?.73:0)*(1-(p.recovery||0))
+    const blink=p.action==='hit'?sin((p.progress||0)*PI):0
+    animatePortrait(head,t,{seed,gaze,smile,blink,tension})
   };
   return root;
 }
@@ -354,18 +356,24 @@ function pavement(p){
 
 export function buildLife(scene){
   const {vehicles,people,gait,advance,reserveSpawn}=createTraffic();
-  const avatar=runner(scene), fan=runner(scene,5), labels=lettering();
-  const hands=firstPersonArms(scene,clothing)
+  const light=actorLighting(scene)
+  const avatar=runner(scene,light), fan=runner(scene,light,5), labels=lettering();
+  const hands=firstPersonArms(scene,clothing,light)
   // Recycle articulated bodies for nearby pedestrians. The two coarser
   // levels stay instanced, including on the software-rendered path.
   const nearby=Array.from({length:8},()=>[]),used=new Uint16Array(8)
   const outfit=p=>p.style+(p.height<.984?4:0)
   let paceActor
-  // Priming slot zero leaves all visibility and current poses untouched.
-  // More people in the same outfit reuse the geometry with their own joints.
+  // Preload a second face and joint set for simultaneous same-outfit
+  // encounters. All static data, phone parts and closed fists stay shared.
+  function actorAt(style,index){
+    return nearby[style][index]??=runner(scene,light,1+style%4,style>>2)
+  }
   function prepareActor(style,index=0){
-    if(style===8)return paceActor??=runner(scene,1,2)
-    return nearby[style][index]??=runner(scene,1+style%4,style>>2)
+    if(style===8)return paceActor??=runner(scene,light,1,2)
+    const actor=actorAt(style,index)
+    if(index===0)actorAt(style,1)
+    return actor
   }
   const resident=scene.getObjectByName('Street commissions');
   const batches=[];
@@ -440,53 +448,37 @@ export function buildLife(scene){
       const length=hypot(bx-ax,bz-az)*.5+width;
       cast.setMatrixAt(cast.count++,matrix(bone,x,y+.021,z,Math.atan2(bx-ax,bz-az),0,width,1,length));
     }
-    if(p.action){
-      // The normal upright approximation fails for leaning, sitting and
-      // falling. Project the joints of these few active actors directly.
-      actor.updateMatrixWorld(true)
-      const {torso,head,limbs}=actor.userData
-      function project(out,node,ey=0,ez=0){
-        out.set(0,ey,ez).applyMatrix4(node.matrixWorld)
-        out.x+=dx*(out.y-y)-p.x
-        out.z+=dz*(out.y-y)-p.z
-      }
-      project(from,torso);project(to,head,.11)
-      if(sun){
-        segment(from.x,from.z,to.x,to.z,.31*scale)
-        segment(to.x,to.z,to.x,to.z,.16*scale)
-      }
-      if(from.y<y+.47){
-        from.set(0,0,0).applyMatrix4(torso.matrixWorld)
-        to.set(0,.554,0).applyMatrix4(torso.matrixWorld)
-        shadows.setMatrixAt(shadows.count++,matrix(bone,(from.x+to.x)*.5,y+.024,(from.z+to.z)*.5,-p.heading,0,.4,1,.782))
-      }
-      for(const {knee,hip,shoulder,elbow} of limbs){
-        from.set(0,-.46,-.05).applyMatrix4(knee.matrixWorld)
-        shadows.setMatrixAt(shadows.count++,matrix(bone,from.x,y+.024,from.z,-p.heading,0,.159,1,.23));
-        if(sun){
-          project(from,knee,-.459,-.05);project(to,hip)
-          segment(from.x,from.z,to.x,to.z,.15)
-          project(from,shoulder);project(to,elbow,-.29)
-          segment(from.x,from.z,to.x,to.z,.109)
-        }
-      }
-      return
+    actor.updateMatrixWorld(true)
+    const {torso,head,limbs}=actor.userData
+    function project(out,node,ey=0,ez=0){
+      out.set(0,ey,ez).applyMatrix4(node.matrixWorld)
+      out.x+=dx*(out.y-y)-p.x
+      out.z+=dz*(out.y-y)-p.z
     }
     if(sun){
-      segment(dx*.79,dz*.79,dx*1.34,dz*1.34,.343*scale);
-      segment(dx*1.42,dz*1.42,dx*1.55,dz*1.55,.154*scale);
+      project(from,torso);project(to,head,.11)
+      segment(from.x,from.z,to.x,to.z,.31*scale)
+      segment(to.x,to.z,to.x,to.z,.16*scale)
     }
-    const c=cos(p.heading),s=sin(p.heading);
-    for(const {s:side,hip,knee,shoulder} of actor.userData.limbs){
-      const thigh=hip.rotation.x,shin=thigh+knee.rotation.x;
-      const local=side*.115*actor.scale.x;
-      const toe=(-.397*sin(thigh)-.45*sin(shin)-.039)*scale;
-      const x=local*c-toe*s,z=local*s+toe*c;
-      shadows.setMatrixAt(shadows.count++,matrix(bone,p.x+x,y+.024,p.z+z,-p.heading,0,.148,1,.246));
+    if(torso.matrixWorld.elements[13]<y+.47){
+      from.set(0,0,0).applyMatrix4(torso.matrixWorld)
+      to.set(0,.554,0).applyMatrix4(torso.matrixWorld)
+      shadows.setMatrixAt(shadows.count++,matrix(bone,(from.x+to.x)*.5,y+.024,(from.z+to.z)*.5,-p.heading,0,.4,1,.782))
+    }
+    for(const {knee,hip,shoulder,elbow} of limbs){
+      // Project the part of each sole actually bearing the load. As the
+      // heel rises, move towards the toe and tighten the contact patch.
+      const pitch=knee.matrixWorld.elements[9]/scale
+      const tip=min(1,max(-1,4*pitch))
+      from.set(0,-.465,-.055-.106*tip).applyMatrix4(knee.matrixWorld)
+      const weight=scale*max(.26,1-max(0,from.y-y-.019)*4.8)
+      const length=.258-.092*abs(tip)
+      shadows.setMatrixAt(shadows.count++,matrix(bone,from.x,y+.024,from.z,actor.rotation.y,0,.16*weight,1,length*weight))
       if(sun){
-        segment(x,z,dx*.91+local*c,dz*.91+local*s,.143);
-        const hand=-.519*sin(shoulder.rotation.x);
-        segment(dx*.712+local*2.4*c-hand*s,dz*.712+local*2.4*s+hand*c,dx*1.26+local*2*c,dz*1.26+local*2*s,.114);
+        project(from,knee,-.459,-.05);project(to,hip)
+        segment(from.x,from.z,to.x,to.z,.15*scale)
+        project(from,shoulder);project(to,elbow,-.29)
+        segment(from.x,from.z,to.x,to.z,.109*scale)
       }
     }
   }
@@ -508,6 +500,9 @@ export function buildLife(scene){
     }
     batch.count=kept;
   }
+  // Roster ordering survives interpolation. Use separate enter/leave bands
+  // so turning or a slight step back cannot alternate between silhouettes.
+  const detail=new Uint8Array(people.length)
   function present(dt,t,car,player,guest=null,camera,view){
     const stride=view?.gait??gait
     for(const b of batches)b.count=0;
@@ -540,7 +535,7 @@ export function buildLife(scene){
     used.fill(0);
     function nearbyActor(p){
       const style=outfit(p)
-      const actor=prepareActor(style,used[style]++)
+      const actor=actorAt(style,used[style]++)
       actor.userData.pose(t,p,p.phase||0,viewer)
       actor.position.y=pavement(p)
       contact(actor,p)
@@ -559,7 +554,9 @@ export function buildLife(scene){
       paceActor.position.y=pavement(pacer)
       contact(paceActor,pacer)
     }else if(paceActor)paceActor.visible=false
-    for(const walker of view?.people??people){
+    const walkers=view?.people??people
+    for(let i=0;i<walkers.length;i++){
+      const walker=walkers[i],previous=detail[i]
       let p=walker;
       // Sidestep the visible resident without writing back into the patrol route.
       if(resident?.visible&&!p.engaged){
@@ -572,24 +569,29 @@ export function buildLife(scene){
         }
       }
       const close=hypot(p.x-viewer.x,p.z-viewer.z);
-      if(close>116||close<.53&&!p.engaged) continue;
-      if(scene.userData.weather==='rain'&&close<38&&!p.action&&!p.engaged){
+      if(close>116||close<.53&&!p.engaged){detail[i]=0;continue}
+      const near=scene.userData.software?6.5:9
+      const articulated=close<near+(previous&1?1:0)||p.engaged
+      const mid=close<=28+(previous&2?2:0)
+      const rain=scene.userData.weather==='rain'&&close<38+(previous&4?2:0)&&!p.action&&!p.engaged
+      detail[i]=(articulated?1:0)|(mid?2:0)|(rain?4:0)
+      if(rain){
         matrix(root,p.x,.07,p.z,-p.heading-(p.watch||0)*1.34,0,p.height*p.width,p.height,p.height)
         umbrellas.setMatrixAt(umbrellas.count,root)
         umbrellas.setColorAt(umbrellas.count++,tint.setHex(dyes[p.style]))
       }
-      if(close<(scene.userData.software?6.5:9)||p.engaged){
+      if(articulated){
         nearbyActor(p);
         continue;
       }
-      const swing=p.stride ? .419*sin(p.phase) : 0;
+      const swing=p.stride ? .419*sin(p.phase)*min(1,abs(p.stride)/1.24) : 0;
       matrix(root,p.x,.07,p.z,-p.heading-(p.watch||0)*1.34,0,p.height*p.width,p.height,p.height);
       const hip=.867*cos(swing)+.152*abs(sin(swing));
       function part(mesh,x,y,z,angle){
         matrix(bone,x,y,z,0,angle).premultiply(root);
         mesh.setMatrixAt(mesh.count++,bone);
       }
-      if(close>28){
+      if(!mid){
         const [coat,head,legs]=distant;
         coat.setColorAt(coat.count,tint.setHex((outfit(p)>=4?alternateCoats:coats)[p.style+1]));
         part(coat,0,hip,0,-.045);

@@ -5,6 +5,23 @@ import {drawMap} from './map.js'
 
 const turnNames={left:'左转',right:'右转',straight:'直行',finish:'终点',stop:'停车'}
 
+// Estimate the distance to shed speed before reaching the next gate. Use
+// the car's braking traction plus a short response window, in metres/second.
+export function brakingCue(turn,gap,car,coffee=false){
+  const stop=turn==='stop'
+  if(!stop&&turn!=='left'&&turn!=='right')return ''
+  const wet=car.wet&&car.vehicle!==2,speed=car.speed
+  const target=stop?0:wet?13:16
+  if(speed<=target+2)return ''
+  const deceleration=(car.kit===1?27:23)*(wet?.84:1)
+  const braking=(speed*speed-target*target)/(2*deceleration)
+  const lead=(stop?4:10)+speed*(coffee?1.13:.75)+braking
+  if(gap>lead)return ''
+  if(stop&&gap<30)return '在黄圈内刹车停稳'
+  if(coffee&&gap>braking+10)return '先松油门 · 留意液面'
+  return '减速 · '+(stop?'准备停车':turnNames[turn])
+}
+
 // Read mutable mission/errand references on every update. Only the model
 // and DOM elements are stable over the life of this HUD instance.
 export function createHud({session,world,street,streetUI,bay,ui,actions}){
@@ -13,24 +30,27 @@ export function createHud({session,world,street,streetUI,bay,ui,actions}){
   const {$,txt,icon,pad,isTouch}=ui
   const {building,placeDetails,nearby,accuracy,down,cockpit,mapState,outside}=actions
   const doc=$('hud').ownerDocument
-  let speedText='',lastArea='',missionPrompt=''
+  let speedText='',lastArea='',missionPrompt='',cruising=false
 
   function updateQuest(){
     const {job,run,errand,stage,candidate}=session
     const j=jobs[job],room=model.room,task=j?run:errand,phase=errand?errand.step:stage
     const type=j?j.type:errand?'街头邂逅':room?'点击离开':model.goal?'路线导航':'深圳湾'
-    txt('qtype',type+(task?'   '+pad(phase+1)+' / '+pad(task.points.length):''))
-    txt('qtitle',room?building(room.id).name:j?.title||errand?.title||model.goal?.name||'自由漫游')
+    txt('qtype',model.encore?'雨夜接送　/　散场以后':type+(task?'   '+pad(phase+1)+' / '+pad(task.points.length):''))
+    txt('qtitle',model.encore?model.goal?.name||model.encore.title:room?building(room.id).name:j?.title||errand?.title||model.goal?.name||'自由漫游')
     $('steps').innerHTML=task?task.points.map((_,i)=>'<i class="'+(i<=phase?'done':'')+'"></i>').join(''):''
     $('steps').hidden=!task
     $('timer').hidden=!j?.time&&!errand
     txt('wallet',wallet(save).toLocaleString('en-US'))
     $('quest').querySelector('use').setAttribute('href',room?'#walk':j?(job===2?'#view':'#flag'):errand?'#talk':'#map')
-    $('quest').dataset.act=room?'leave':task?'menu':'explore'
-    $('quest').title=room?'离开 (F)':task?'查看当前挑战':'街区地图'
+    $('quest').dataset.act=room?'leave':task||model.encore?'menu':'explore'
+    $('quest').title=room?'离开 (F)':task||model.encore?'查看当前挑战':'街区地图'
     $('hud').classList.toggle('room',!!room)
-    $('swap').hidden=!!errand
-    if(!errand)model.eventNpc=room||j?null:candidate.npc
+    $('hud').classList.toggle('portraitShot',model.encore?.stage==='portrait')
+    $('forecast').disabled=!!model.encore
+    $('swap').hidden=!!errand||!!model.encore
+    if(model.encore)model.eventNpc=null
+    else if(!errand)model.eventNpc=room||j?null:candidate.npc
   }
 
   function controlHints(){
@@ -39,7 +59,8 @@ export function createHud({session,world,street,streetUI,bay,ui,actions}){
     $('swap').setAttribute('aria-label',player.driving?'下车':'上车')
     $('hand').hidden=!player.driving
     txt('brake',player.driving?'刹车':'后退');txt('gas',player.driving?'油门':'前进')
-    $('keys').innerHTML=[['WASD',player.driving?'驾驶':'步行'],['Shift',player.driving?'加速':'奔跑'],['F',player.driving?'下车':'上车'],['V','视角'],['M','地图'],['Esc','菜单']].map(([key,title])=>'<span><kbd>'+key+'</kbd>'+title+'</span>').join('')
+    const hints=model.encore?[['WASD','驾驶'],['S','刹车'],['R','重回本段'],['V','视角'],['Esc','暂停']]:[['WASD',player.driving?'驾驶':'步行'],['Shift',player.driving?'加速':'奔跑'],['F',player.driving?'下车':'上车'],['V','视角'],['M','地图'],['Esc','菜单']]
+    $('keys').innerHTML=hints.map(([key,title])=>'<span><kbd>'+key+'</kbd>'+title+'</span>').join('')
   }
 
   function progressMeters(gap,filming){
@@ -65,7 +86,7 @@ export function createHud({session,world,street,streetUI,bay,ui,actions}){
     }else if(!progress.hidden){
       const amount=job===4?Math.min(100,run.drift/45*100):run.comfort
       txt('statusName',job===4?'漂移距离':job===1?'咖啡余量':run.steady>1&&run.restored<12?'平稳驾驶…':'乘客好感')
-      txt('quality',job===4?Math.floor(run.drift)+' / 45 m':Math.ceil(amount)+'%')
+      txt('quality',job===4?Math.floor(run.drift)+' / 45 m':Math.floor(amount)+'%')
       $('fill').style.width=amount+'%'
       progress.classList.toggle('danger',job!==4&&amount<40)
     }
@@ -83,7 +104,7 @@ export function createHud({session,world,street,streetUI,bay,ui,actions}){
   }
 
   function waypoint(goal,gap,touch,filming){
-    $('objective').hidden=!goal||model.framing||filming||model.searching
+    $('objective').hidden=!goal||model.framing||filming||model.searching||!!model.encore?.hideGoal
     if($('objective').hidden)return
     const pos=world.screenspace(goal,Math.min(3.4,gap*.15))
     const diff=delta(Math.atan2(goal.x-player.x,player.z-goal.z),model.angle)
@@ -104,19 +125,23 @@ export function createHud({session,world,street,streetUI,bay,ui,actions}){
     const goal=model.goal,touch=isTouch(),onFoot=!player.driving
     const gap=goal?dist(player,goal):0
     let prompt=''
-    const filming=!!run?.motion
+    const filming=!!run?.motion||!!model.encore?.motion
+    // Hide nonessential prompts above 47 km/h. Wait until 29 km/h to
+    // bring them back, avoiding flicker near the threshold.
+    cruising=!onFoot&&Math.abs(car.speed)>(cruising?8:13)
+    if(cruising&&jobs[job]&&$('notice').textContent===jobs[job].brief)txt('notice','')
     const spot=nearby(),ready=spot&&(onFoot||Math.abs(car.speed)<=2.5)
     $('use').hidden=!ready
     if(ready&&$('use').dataset.label!==spot.title){
       $('use').dataset.label=spot.title
       $('use').innerHTML=icon(spot.icon)+spot.title+'<kbd>E</kbd>'
     }
-    $('ticket').hidden=job!==null||!!errand||!!model.room||!!goal||!!spot||player.firstPerson
+    $('ticket').hidden=cruising||!!model.encore||job!==null||!!errand||!!model.room||!!goal||!!spot||player.firstPerson
     if(!$('ticket').hidden){
       txt('eventName',candidate.title+' · '+candidate.npc.name)
       txt('eventPlace',candidate.npc.area+'  '+Math.round(dist(player,candidate.npc))+' m')
     }
-    $('keys').hidden=player.driving&&player.firstPerson||filming||model.framing
+    $('keys').hidden=cruising||model.encore?.stage==='portrait'||player.driving&&player.firstPerson||filming||model.framing
     $('telemetry').hidden=onFoot||player.firstPerson||filming
     $('touch').classList.toggle('inactive',filming)
     doc.body.classList.toggle('inside',player.driving&&player.firstPerson)
@@ -141,12 +166,17 @@ export function createHud({session,world,street,streetUI,bay,ui,actions}){
         }else prompt=player.driving&&gap<45?(touch?'停稳后点左侧下车':'停稳后按 F 下车'):goal.name
       }else if(model.guest?.phase==='thanks')prompt='小夏  ·  谢谢你陪我走到这里！'
       else if(goal.kind==='walk')prompt=player.driving?(touch?'点左侧下车，步行到东门':'按 F 下车，步行到东门'):'走到东门灯牌下'
-      else if(filming)prompt=model.guest.phase==='boarding'?'小夏正在上车':'小夏  ·  谢谢，赶上开场了！'
+      else if(filming)prompt=model.encore?'':model.guest?.phase==='boarding'?'小夏正在上车':'小夏  ·  谢谢，赶上开场了！'
       else if(onFoot&&job!==null&&dist(player,car)>=4.8)prompt='上车继续当前挑战'
-      else if(model.turn==='stop'&&gap<75)prompt=(run||errand).park>0?'保持停车…':gap<30?'在黄圈内刹车停稳':goal.name
-      else if(['left','right'].includes(model.turn)&&gap<95)prompt=gap<45&&Math.abs(car.speed)>21?(job===1?'先松油门 · 留意液面':'减速 · '+goal.name.slice(0,2)):gap>48?goal.name:''
-      else if(!started&&job===0&&!onFoot&&player.firstPerson)prompt=touch?'按住油门出发':'按 W 出发，沿箭头过弯'
-      else if(job===4&&gap<100&&model.turn==='straight')prompt=goal.name
+      else if(!onFoot){
+        prompt=brakingCue(model.turn,gap,car,job===1)
+        if(!prompt){
+          if(model.turn==='stop'&&gap<75)prompt=(run||errand||model.encore)?.park>0?'保持停车…':gap<30?'在黄圈内刹车停稳':cruising?'':goal.name
+          else if((model.turn==='left'||model.turn==='right')&&gap<95&&gap>48&&!cruising)prompt=goal.name
+          else if(!started&&job===0&&player.firstPerson)prompt=touch?'按住油门出发':'按 W 出发，沿箭头过弯'
+          else if(job===4&&gap<100&&model.turn==='straight'&&!cruising)prompt=goal.name
+        }
+      }
     }
     if(run?.bend&&player.driving&&!filming&&!model.framing){
       const b=run.bend
@@ -159,7 +189,8 @@ export function createHud({session,world,street,streetUI,bay,ui,actions}){
       const direction=Math.abs(offset)>.79?(offset>0?'向右转，':'向左转，'):'向前'
       prompt=direction+'走到'+placeDetails[model.room.id][3]+' · 点左上角离开'
     }
-    if(spot&&!ready)prompt='停稳后可'+spot.title
+    if(spot&&!ready&&!cruising&&!prompt)prompt='停稳后可'+spot.title
+    if(model.encore?.hint)prompt=model.encore.hint
     if(missionPrompt!==prompt){missionPrompt=prompt;txt('prompt',prompt)}
     waypoint(goal,gap,touch,filming)
   }
@@ -177,7 +208,7 @@ export function createHud({session,world,street,streetUI,bay,ui,actions}){
     }
     const j=jobs[job]
     if(j?.time||errand){
-      const remain=Math.max(0,Math.ceil(errand?errand.limit-errand.clock:j.time-elapsed))
+      const remain=Math.max(0,Math.ceil(errand?errand.limit-errand.clock:j.time-elapsed+(run?.grace||0)))
       txt('clocktext',pad(Math.floor(remain/60))+':'+pad(remain%60))
       $('timer').style.color=remain<=10?'#ff8173':''
     }
@@ -188,10 +219,10 @@ export function createHud({session,world,street,streetUI,bay,ui,actions}){
     }
     txt('gear',car.speed<-.1?'R':speed<1?'N':String(Math.min(6,1+Math.floor(speed/28))))
     $('energy').style.width=car.energy+'%'
-    cockpit(run?.motion?{player:{driving:false},car}:model,time)
+    cockpit(run?.motion||model.encore?.motion?{player:{driving:false},car}:model,time,world.scale)
     objective()
     bay.activityHUD()
-    const walk=!player.driving&&!model.room&&!model.framing&&!run?.motion&&!model.outing&&!model.handover
+    const walk=!player.driving&&!model.room&&!model.framing&&!model.encore&&!run?.motion&&!model.outing&&!model.handover
     const {ride,duel}=street
     const target=walk&&outside()?street.targetHUD():null
     streetUI.update({walk,active:duel.active,busy:ride.busy,duel,target,

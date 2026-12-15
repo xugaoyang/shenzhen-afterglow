@@ -32,7 +32,7 @@ export function createMenus({session,street,bay,ui,building,placeDetails,title})
      return
    }
    const active=jobs[job]||errand
-   open('menu',header('SHENZHEN   /   AFTERGLOW　·　0.12.0','鹏城余晖')+
+   open('menu',header('SHENZHEN   /   AFTERGLOW　·　0.13.0','鹏城余晖')+
    '<p class="hint">'+(active?'<strong>'+active.title+'</strong>　'+(errand?.guide||active.brief):street.ride.vehicle?'正在驾驶临时车辆。召回自车、快速移动车辆或接单后会恢复自有车。':'靠近停稳的驾驶门或面向路人，长按可触发街头互动。')+'</p>'+
    row(btn('resume',icon('play')+'继续',true),btn('explore','街区'),btn('jobs','委托'),btn('map','地图'),btn('garage','车库'))+
    row(active?btn('retry','重新挑战'):'',active?btn('free','放弃挑战'):'',btn('recover',street.ride.vehicle?'召回自车':player.driving?'车辆脱困':'召车并上车'),btn('help','操作指南'),btn('title','主界面'))+
@@ -46,7 +46,8 @@ export function createMenus({session,street,bay,ui,building,placeDetails,title})
    const rank=save.grades[i],best=save.records[i]
    const rides=['coast','live'].filter(k=>save.records['3-'+k]).length
    const status=rank===undefined?money(j.reward):ranks[rank]+'  '+(i===3?rides+' / 2':Number.isFinite(best)?best.toFixed(1)+'s':'已完成')
-   return '<button data-act="job-'+i+'" class="job '+(job===i?'current':'')+'"><b>'+pad(i+1)+'</b><div>'+j.title+'　<small>'+j.type+(j.time?' · '+j.time+' 秒':'')+'</small><p>'+j.brief+'</p></div><span>'+status+'</span></button>'
+   const target=i===3?' · 直达 ≤ '+j.par+' 秒 / 护送 ≤ 65 秒':j.time?' · ≤ '+j.par+' 秒'+(i===4?' · 漂移 ≥ 45 米':''):''
+   return '<button data-act="job-'+i+'" class="job '+(job===i?'current':'')+'"><b>'+pad(i+1)+'</b><div>'+j.title+'　<small>'+j.type+(j.time?' · 限时 '+j.time+' 秒':'')+'</small><p>'+j.brief+'</p><em class="grade-rule">S 级 · 总分 ≥ 92'+target+'</em></div><span>'+status+'</span></button>'
    }).join('')+'</div><p class="fine">从路线起点出发。首次完成、提高评级和刷新用时可获得奖金。</p>'+row(btn('free','自由漫游'),btn('menu','返回菜单')))
   }
   function help(){

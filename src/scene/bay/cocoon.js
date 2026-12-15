@@ -27,25 +27,70 @@ function shell(a,v){
  const lift=2.1*max(0,-c)*sin(v*PI)
  return [-60+xx,y*(1-r)+r*crown+lift,-120+zz]
 }
-// At street distance the recesses in the diamond screen are smaller than
-// a software pixel. Retain its measured profile, skylight and arched base.
+// One repeat per bay and five courses from eave to rim. Reduce the
+// number of perforations at distance so the lower lattice still reads on
+// the software path. The top quarter doubles as white for unpatterned faces.
+function distantLattice(){
+ if(typeof document==='undefined')return null
+ const canvas=document.createElement('canvas')
+ canvas.width=64;canvas.height=256
+ const ctx=canvas.getContext('2d')
+ ctx.fillStyle='#fff';ctx.fillRect(0,0,64,256)
+ for(let j=1;j<8;j++){
+   const open=.87*(1-smooth(j/10,.24,.79))
+   const a=32*open,b=25.6*open,y=256-j*25.6
+   for(let x=j%2?32:0;x<=64;x+=64){
+     ctx.fillStyle='#365875';ctx.beginPath()
+     ctx.moveTo(x-a,y);ctx.lineTo(x,y-b);ctx.lineTo(x+a,y);ctx.lineTo(x,y+b);ctx.fill()
+     ctx.fillStyle='#7793ab';ctx.beginPath()
+     ctx.moveTo(x-a,y);ctx.lineTo(x,y+.67*b);ctx.lineTo(x+a,y);ctx.lineTo(x,y+b);ctx.fill()
+   }
+ }
+ const map=new T.CanvasTexture(canvas)
+ map.colorSpace=T.SRGBColorSpace;map.wrapS=T.RepeatWrapping
+ return map
+}
 function distantCocoon(batch){
- const skin=batch(),columns=48,rows=6
+ const skin=batch(),columns=48,rows=6,uv=[]
+ function panel(a,b,c,d,bottom,top){
+   skin.quad(a,b,c,d,bottom,top)
+   for(let i=0;i<6;i++)uv.push(0,.92)
+ }
+ const light=new T.Color(0xf6f6f2),shade=new T.Color(0xa5bacb),tone=new T.Color()
  for(let i=0;i<columns;i++){
    const a=tau*i/columns,b=tau*(i+1)/columns
    const p=shell(a,0),q=shell(b,0)
    const base=v=>[-60+(v[0]+60)*.89,.09,-120+(v[2]+120)*.89]
-   skin.quad(base(p),base(q),q,p,0x456078,0x182f48)
+   const low=base(p),high=base(q)
+   // Recess the glazing into the arch. Alternate the lit lobby with cooler
+   // side panes under a dark soffit, without a second draw or alpha sorting.
+   if(Math.min(p[1],q[1])>3){
+     const warm=abs((a+b)*.5-PI/2)<.14||cos((a+b)*.5)>.99
+     const l=mix(low,p,.59),r=mix(high,q,.59)
+     panel(low,high,r,l,warm?0x773e37:0x243650,warm?0xffbd77:0x608697)
+     panel(l,r,offset(r,.23),offset(l,.23),0xffdda9)
+     panel(offset(l,.23),offset(r,.23),q,p,0x19283e,0x243956)
+   }else panel(low,high,q,p,0x456078,0x182f48)
+   panel(offset(p,-.14),offset(q,-.14),q,p,0xffd19c,0xfff3d5)
+   // Lift the lower UV rows where the portals rise. Neighbouring quads
+   // share an edge UV and follow the two-triangle ordering of batch.quad.
+   const left=.52*smooth(p[1],3,9),right=.52*smooth(q[1],3,9)
    for(let j=0;j<rows;j++){
      const u=j/rows,v=(j+1)/rows
-     const open=(1-smooth(u,.24,.79))*(1-.84*smooth(p[1],4,8))
-     const color=new T.Color(0xe7ebef).lerp(new T.Color(0x455c72),.59*open+(i+j)%2*.055)
-     skin.quad(shell(a,u),shell(b,u),shell(b,v),shell(a,v),color)
+     tone.lerpColors(shade,light,.52+.34*sin(u*1.9)+.1*cos(2*a-.58))
+     skin.quad(shell(a,u),shell(b,u),shell(b,v),shell(a,v),tone)
+     const bl=u+(1-u)*left,br=u+(1-u)*right
+     const tl=v+(1-v)*left,tr=v+(1-v)*right
+     uv.push(i,bl,i+1,br,i+1,tr,i,bl,i+1,tr,i,tl)
    }
    const r=shell(a,1),s=shell(b,1)
-   skin.quad(r,s,offset(s,-9),offset(r,-9),0x172d43)
+   panel(r,s,offset(s,-9),offset(r,-9),0x172d43)
  }
- return weatherTint(skin.mesh('Spring Cocoon • distant'),0xf2fbff,0x7984bf,0x7584aa)
+ const mesh=skin.mesh('Spring Cocoon • distant')
+ mesh.geometry.setAttribute('uv',new T.Float32BufferAttribute(uv,2))
+ mesh.material.map=distantLattice()
+ // Match the grazing metal response of the full shell at sunset.
+ return weatherTint(mesh,0xf2fbff,0x7984bf,0x7584aa,0xd2c7bd)
 }
 function fascia(root){
  if(typeof document==='undefined')return

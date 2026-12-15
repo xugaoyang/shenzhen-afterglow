@@ -126,6 +126,12 @@ export const waterFragment=`
     float detail=1.-smoothstep(.12,1.65,footprint);
     slope=mix(swell.xy*.041+longwave.xy*.062+chop.xy*.026,slope,.38+.62*detail);
     slope*=.69+.71*wind;
+    // At grazing angles a screen row can span many metres. In daylight
+    // resolve only the broad wind patches there, especially across the
+    // horizon line. Reuse the filtered swell instead of a new noise pass.
+    float offshore=day?smoothstep(38.,192.,d)*smoothstep(.4,4.,footprint):0.;
+    slope=mix(slope,swell.xy*(.018+.016*wind),.74*offshore);
+    crest=mix(crest,swell.z,.67*offshore);
 
     // Wind waves run into the sloping toe, turn and meet the backwash.
     float surge=sin(shore*1.77+t*2.46+p.y*.36+.94*longwave.z+.45*swell.y);
@@ -164,7 +170,8 @@ export const waterFragment=`
       ridge=vec3(.058,.09,.178);
     }
     float hill=.056+.011*sin(r.x*52.)+.015*cos(r.z*28.);
-    float land=1.-smoothstep(hill-.073,hill+.067,r.y);
+    float blur=.072*offshore;
+    float land=1.-smoothstep(hill-.073-blur,hill+.067+blur,r.y);
     vec3 reflected=mix(sky,ridge,.78*land);
     reflected=viaduct(reflected,r,haze,dark,crest);
     if(!dark&&r.y>0.&&r.y<.72&&p.x<172.){

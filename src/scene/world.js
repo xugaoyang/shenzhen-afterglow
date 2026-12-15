@@ -1,6 +1,6 @@
 import {prepareDistrict} from './preparation.js'
 import {resolution} from './resolution.js'
-import {frameStreet} from './camera/streetCamera.js'
+import {frameStreet,smoothBack} from './camera/streetCamera.js'
 import {buildStreetCars} from './vehicles/streetCars.js'
 import {promenade,viewStop} from './bay/promenade.js'
 import {createSunAtlas} from './lighting/sunAtlas.js'
@@ -8,6 +8,7 @@ import {frameResident,frameFarewell} from './camera/dialogueCamera.js'
 import {vehicleShade} from './bay/waterfront.js'
 import {buildConcert} from './city/concert.js'
 import {buildGhost} from './markers/ghost.js'
+import {lightstickReflection} from './markers/lightstick.js'
 import {buildGuide} from './markers/guide.js'
 import {skidMarks} from './vehicles/skid.js'
 import * as T from 'three'
@@ -46,12 +47,13 @@ function beacons(scene){
     g.position.set(p.x,1.22,p.z);scene.add(g)
     return g
   })
-  return function update(p,goal,collected,t,framing,postcard){
-    gate.visible=!!goal&&!framing
+  return function update(p,goal,collected,t,framing,postcard,marker=1){
+    gate.visible=!!goal&&!framing&&marker>0
     if(goal){
       const size=['walk','photo'].includes(goal.kind)?3:goal.kind==='stop'?6.5:9.6
       gate.position.set(goal.x,onRoad(goal)?.043:.108,goal.z)
-      gate.scale.set(size,2.2+Math.sin(t*3)*.35,size)
+      gate.scale.set(size,(2.2+Math.sin(t*3)*.35)*marker,size)
+      ring.scale.setScalar(marker)
     }
     discs.forEach((g,i)=>{
       g.visible=!postcard&&!collected.includes(i)&&dist(tokens[i],p)<150
@@ -101,7 +103,7 @@ export function makeWorld(canvas,model){
  const concert=buildConcert(scene),ghost=buildGhost(scene),guide=buildGuide(scene)
  scene.userData.traffic=vehicles
  scene.userData.heroCar=car
- const markers=beacons(scene)
+ const markers=beacons(scene),wetLight=lightstickReflection(scene)
  const atmosphere=buildAtmosphere(scene,sky)
  if(sunAtlas)body.traverse(({material})=>{
    if(material?.userData?.carFinish)sunAtlas.receive(material,.72,.00125)
@@ -209,11 +211,14 @@ export function makeWorld(canvas,model){
    const lateral=shoulder/4.1,behind=Math.sqrt(1-lateral*lateral)
    const vx=-s*behind+c*lateral,vz=c*behind+s*lateral
    if(back>0){
-     for(let r=.7;r<back;r+=.32){
+     const steps=Math.ceil(back/.32)
+     for(let i=1;i<=steps;i++){
+       const r=back*i/steps
        const x=a.x+r*vx,z=a.z+r*vz
        if(architecture(x,z,.18)){back=Math.max(.1,r-.3);break}
      }
    }
+   back=smoothBack(camera,model,back,paused?0:dt)
    const off=drive&&first?-.33:0
    camera.position.set(a.x+back*vx+c*off,y+base+(drive?0:Math.sin(t*10)*player.speed*.005),a.z+back*vz+s*off)
    const fov=(framing?63:drive?(first?72:56)+speedNorm*5:66)+clamp(1-ratio,0,1)*12+(drive&&car.boost?5:0)
@@ -243,7 +248,7 @@ export function makeWorld(canvas,model){
      camera.lookAt(npc.x,1.34-.074*Math.sin(progress*Math.PI),npc.z)
      camera.updateProjectionMatrix()
    }
-   frameStreet(camera,model,ratio,architecture)
+   frameStreet(camera,model,ratio,architecture,paused?0:dt)
    if(model.showcase){
      // Look past the rear quarter of the car towards the water.
      const portrait=ratio<1.06
@@ -256,6 +261,13 @@ export function makeWorld(canvas,model){
      camera.updateProjectionMatrix()
    }
    if(model.outing)viewStop(camera,model.outing,ratio)
+   if(model.encore?.stage==='portrait'){
+     const wide=model.encore.wide
+     camera.position.set(24.6,1.53,wide?57.2:55.3)
+     camera.lookAt(guest.x+.1,1.12,guest.z-(wide?1.5:.32))
+     camera.fov=(wide?49:34)+(ratio<1?10:0)
+     camera.updateProjectionMatrix()
+   }
    walkSites(camera,t,model.outing,player)
    const lookFrom=model.speaker?frameResident(camera,model.speaker,ratio):null
    camera.updateMatrixWorld()
@@ -268,13 +280,14 @@ export function makeWorld(canvas,model){
    scene.userData.street=model.street
    streetCars(car,player,model.street,paused?0:dt,camera,model.braking)
    present(paused?0:dt,t,car,lookFrom||thanks||model.outing?{...player,firstPerson:true}:player,model.guest,camera,view)
-   guide(lookFrom||model.outing||sequence||model.searching||model.postcard?{goal:null}:model,t);ghost(model,t);concert(model,t,camera)
+   guide(lookFrom||model.encore?.hideGoal||model.outing||sequence||model.searching||model.postcard?{goal:null}:model,t);ghost(model,t);concert(model,t,camera)
    shade(car,camera,onRoad(car))
+   wetLight(model,t,camera)
    updateWater(t,camera)
-   markers(player,goal,save.collected,t,framing||sequence||model.searching||model.postcard||!!lookFrom||!!model.outing,model.postcard||!!lookFrom||!!model.outing||framing)
+   markers(player,goal,save.collected,t,framing||sequence||model.searching||model.postcard||!!lookFrom||!!model.outing,model.postcard||!!lookFrom||!!model.outing||framing,model.encore?.marker)
    updateStreets?.(camera,t)
    if(gl)renderer.render(scene,camera)
    else renderer.render(scene,camera,t,!paused&&!framing&&!model.postcard&&!model.outing&&!model.showcase)
  }
- return {render,prepare,metrics,gait,setQuality,obstructed,reserveSpawn,tick,resize,adjustQuality,solids,scenery,vehicles,people,screenspace,paint,room}
+ return {render,prepare,metrics,get scale(){return quality.scale},gait,setQuality,obstructed,reserveSpawn,tick,resize,adjustQuality,solids,scenery,vehicles,people,screenspace,paint,room}
 }

@@ -1,0 +1,31 @@
+#panel .grade-rule{display:block;margin-top:4px;font-weight:600;font-style:normal;font-size:12px;color:var(--gold);text-wrap:balance}
+#panel .trip em{color:var(--accent);line-height:1.45;font-weight:700}
+#panel .grade-goals{
+  display:flex;align-items:center;gap:10px;margin:14px 0 9px;
+  font-size:12px;color:#cad4e4;font-variant-numeric:tabular-nums
+}
+.grade-goals strong{color:var(--gold);font-style:italic;font-size:15px}
+.grade-goals div{flex:1;padding-left:12px;border-left:1px solid #ffffff30}
+.grade-goals b{display:block;font-size:15px;line-height:1.5;color:var(--aqua)}
+.grade-goals .short b{color:#ffbf8b}
+#panel .grade-tip{font-size:14px;color:#f3f7ff}
+@media(min-width:741px) and (max-height:780px){
+  #panel .jobs .job:not(.round){padding-block:6px;margin-top:6px}
+  #panel .grade-rule{margin-top:1px}
+}
+@media(max-height:500px){
+  #panel .grade-tip+.fine{margin-top:4px}
+}
+@media(max-width:570px),(max-height:500px){
+  #panel .grade-goals{gap:6px;margin:9px 0 6px;font-size:11px}
+  .grade-goals div{padding-left:7px}
+  .grade-goals strong,.grade-goals b{font-size:13px}
+  #panel .grade-tip{font-size:13px;line-height:1.5}
+  #panel .grade-rule{font-size:11px}
+}
+@media(max-width:390px){
+  #panel .grade-goals{flex-wrap:wrap}
+  .grade-goals strong{flex-basis:100%}
+  .grade-goals div{padding:0;border:0}
+  #panel .grade-tip~.buttons button{flex-basis:40%}
+}

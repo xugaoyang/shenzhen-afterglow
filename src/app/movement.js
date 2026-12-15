@@ -32,11 +32,12 @@ export function createMovement({session,world,street,streetUI,input,ui,actions})
    applyCar()
    if(player.driving){syncPlayer();alignCam(car.heading)}
   }
-  function teleport(pos){
+  function teleport(pos,showHints=true){
    returnCar()
    Object.assign(car,pos,{reverseHold:0,speed:0,steer:0,slip:0,energy:100,boost:false,drift:false,exhausted:false})
    player.driving=true;player.firstPerson=session.firstDrive
-   syncPlayer();exitFrame();alignCam(car.heading);controlHints()
+   syncPlayer();exitFrame();alignCam(car.heading)
+   if(showHints)controlHints()
   }
   function syncPlayer(){
    player.x=car.x;player.z=car.z;player.heading=car.heading;player.speed=car.speed

@@ -1,5 +1,7 @@
 // Keep storage validation out of rendering and the wallet rules.
 // Fields from future versions pass through without erasing unrelated progress.
+import {restoreGarage} from './garage.js'
+import {restoreEncore} from './encore.js'
 import {paints,tokens,jobs} from './game.js'
 import {kits,loadCareer,ranks,paintLock} from './career.js'
 import {restoreCity,weatherOrder} from './neighborhood.js'
@@ -29,5 +31,7 @@ export function restoreProfile(input){
   s.grades=Object.fromEntries(Object.entries(fields(s.grades,v=>inRange(v,ranks.length)))
     .filter(([k])=>inRange(Number(k),jobs.length)&&String(Number(k))===k))
   s.traces=fields(s.traces,trace)
+  restoreGarage(s)
+  restoreEncore(s)
   return s
 }

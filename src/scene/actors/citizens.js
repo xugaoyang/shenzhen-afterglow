@@ -142,8 +142,13 @@ export function portrait(h,style,palette,street){
     const shade=1.04-shadow-stubble-.25*max(0,(20-y)/20)-min(.34,max(0,(y-137)/100))*(cap?1:.58)
     h.vertex(x*.001,y*.001,(front-f*sculpt(x,y))*.001,skin,shade+cheek*.09)
     const index=h.rgb.length
-    h.rgb[index-2]*=1-.16*cheek
-    h.rgb[index-1]*=1-.12*cheek+.58*stubble
+    // A cooler temple, a warm cheek and a tight highlight along the
+    // bridge keep features readable even in the blue ambient light.
+    const rim=f*hill(s-72,y-112,15,44)
+    const key=f*(.15*hill(x,y-110,8,27)+.16*hill(s-48,y-109,19,8))
+    h.rgb[index-3]+=key+.08*rim
+    h.rgb[index-2]=h.rgb[index-2]*(1-.16*cheek)+.74*key+.12*rim
+    h.rgb[index-1]=h.rgb[index-1]*(1-.12*cheek+.58*stubble)+.52*key+.16*rim
   })
   const point=(x,y,lift=0,r=1)=>{
     const i=ring.findIndex(p=>p[0]>=y)
@@ -231,6 +236,7 @@ export function portrait(h,style,palette,street){
   }
 
   // Hairline rises at the brow and falls below the ear at the nape.
+  const crown=h.pos.length
   const wave=(p,a,i)=>{
     const back=max(0,-cos(a)),brow=max(0,cos(a)),part=sin(a)
     const f=[1,.72,.23,0,0,0][i]
@@ -243,6 +249,10 @@ export function portrait(h,style,palette,street){
     h.loft(dye,[[.166,.203,.237,.008,.59],[.175,.21,.243,.009,.85],[.205,.207,.241,.008],[.243,.183,.214,.008],[.273,.122,.142,.008],[.284,.016,.022,.011]],n,.94,(p,a,i)=>p[1]+=(1-i/5)*.016*cos(a))
     if(neat&&style===0){
       h.oval(0x08182a,0,.178,.124,.055,.029,.008)
+      for(const s of [-1,1]){
+        h.cord(0x7fcfc1,.0044,[[s*.096,.185,.052,.32],[s*.082,.185,.083],[s*.061,.185,.107]])
+        h.oval(0x557091,s*.083,.234,.038,.004,.006,.006)
+      }
       h.cord(navy,.01,[[-.057,.164,.103],[0,.163,.13],[.058,.164,.103]])
       h.cord(0x5b788b,.004,[[-.013,.154,.132],[-.013,.17,.132],[.013,.17,.132],[.013,.154,.132],[-.013,.154,.132]])
       for(const s of [-1,1])h.cord(0x35506a,.0016,[[s*.063,.177,.106],[s*.056,.228,.098],[s*.041,.263,.073],[0,.286,.012]])
@@ -320,8 +330,21 @@ export function portrait(h,style,palette,street){
       for(const s of [-1,1]){
         h.oval(white,s*.115,.113,-.001,.022,.05,.046)
         h.oval(0xe6336e,s*.128,.113,-.001,.018,.044,.042)
+        if(neat){
+          // An inlaid star matches the light stick and the bag clasp.
+          for(let j=0;j<5;j++){
+            const a=j*TAU/5
+            h.cord(white,.004,[[s*.146,.113,-.001],[s*.146,.113+.021*cos(a),-.001+.021*sin(a),.55]])
+          }
+        }
       }
     }
+  }
+  if(neat)for(let i=crown;i<h.pos.length;i+=3){
+    const x=h.pos[i],y=h.pos[i+1],z=h.pos[i+2]
+    const strand=.9+.1*cos(x*213+z*51)
+    const light=strand*hill(abs(x)-.06,y-.237-.27*z,.055,.046)
+    h.rgb[i]+=.032*light;h.rgb[i+1]+=.041*light;h.rgb[i+2]+=.056*light
   }
 }
 
@@ -338,6 +361,7 @@ function jersey(b,style,palette,street){
     p[0]+=(f?.008:.002)*sin(3*a+i)
   }
   const top=fan?white:coat
+  const fabric=b.pos.length
   b.loft(top,[
     [hem-.018,waist-.044,.218,.009,.62],[hem-.007,waist+.035,.258,.006,.77],
     [hem+.018,waist+.038,.263,.005,1.04],[hem+.027,waist+.019,.25,.005,.72],
@@ -347,6 +371,24 @@ function jersey(b,style,palette,street){
     [.465,chest+.008,.211,.005,1,0,coat],[.479,chest-.04,.19,.008,.98,0,coat],
     [.497,.217,.161,.004,.93,0,coat],[.514,.131,.128,.001,.78,0,coat],[.49,.08,.092,.006,.55,0,coat]
   ],n,.89,folds)
+  if(near){
+    // A curved panel over the scapula catches the skyline. Sculpt two
+    // shallow folds above the waistband without adding layered surfaces.
+    for(let i=fabric;i<b.pos.length;i+=3){
+      const x=b.pos[i],y=b.pos[i+1],z=b.pos[i+2]
+      const hemline=y-hem
+      const fold=hemline<.16?sin(hemline*119+x*25)*sin(hemline*18):0
+      const ridge=max(0,min(1,(y+.32*abs(x)-.397)*16))
+      b.pos[i+2]+=.0045*Math.sign(z)*fold
+      const k=1+.116*fold-.17*max(0,1-abs(y-.351+abs(x)*.29)*21)
+      b.rgb[i]=b.rgb[i]*k+.062*ridge
+      b.rgb[i+1]=b.rgb[i+1]*k+.104*ridge
+      b.rgb[i+2]=b.rgb[i+2]*k+.136*ridge
+    }
+    // Anchor a fabric gusset on the torso under the rotating shoulder.
+    // It closes the armhole in high guards and overhead waves.
+    for(const s of [-1,1])b.oval(coat,s*.177,.413,-.009,.066,.059,.075,s*-.31,0,0,9)
+  }
   const collar=sport?navy:elder?0x675048:fan?0xe55385:coat
   b.loft(collar,[[.484,.193,.181,-.008],[.498,.176,.158,-.007],[.505,.144,.131,-.004],[.499,.123,.116,-.004]],n,1,(p,a)=>p[1]-=.023*max(cos(a),0))
   if(female)b.loft(pants,[[-.027,.225,.17,.008],[.022,.351,.245,.001],[.044,.35,.243],[.089,.302,.224],[hem+.009,.262,.211],[hem+.023,.24,.18]],n,.9)
@@ -424,6 +466,15 @@ function jersey(b,style,palette,street){
       b.loft(0x3c5776,[[.113,.139,.043,.221],[.142,.267,.071,.219],[.259,.268,.064,.217],[.281,.212,.051,.213],[.281,.04,.018,.204]],16,.67)
       b.cord(0x7e98ac,.006,[[-.121,.247,.239],[0,.245,.251],[.121,.247,.239]])
       b.cord(accent,.008,[[.085,.241,.253],[.093,.21,.261]])
+      // Raised carry loop, taped side panels and reflective webbing.
+      b.cord(0x476783,.011,[[-.054,.444,.143],[-.041,.488,.141],[.041,.488,.141],[.054,.444,.143]],7)
+      b.cord(0x82d9cd,.006,[[-.077,.172,.249],[0,.168,.258],[.077,.172,.249]])
+      for(const s of [-1,1]){
+        b.cord(0x42647e,.009,[[s*.079,.456,.166],[s*.125,.409,.178],[s*.146,.365,.181],
+          [s*.151,.28,.184],[s*.147,.182,.188],[s*.128,.131,.197]],6)
+        b.cord(0x9abcc8,.006,[[s*.139,.397,.167],[s*.151,.361,.174],[s*.155,.319,.175]])
+        b.cord(0x405976,.007,[[s*.13,.283,.207],[s*.091,.311,.223],[s*.067,.402,.216],[s*.044,.429,.208]])
+      }
       for(const s of [-1,1]){
         b.cord(navy,.024,[[s*.139,.196,.096],[s*.166,.232,-.067],[s*.139,.415,-.112],[s*.12,.483,-.059],[s*.112,.498,.022],[s*.126,.416,.123]],8)
         b.cord(white,.008,[[s*.14,.37,-.133],[s*.14,.426,-.133]])
@@ -434,6 +485,8 @@ function jersey(b,style,palette,street){
       b.cord(0x5d3d5b,.014,[[-.18,.461,-.056],[-.132,.418,-.115],[-.078,.382,-.149],[.013,.298,-.162],[.15,.201,-.145]])
       b.loft(accent,[[.122,.141,.064,-.163,1,.148],[.14,.187,.094,-.167,1,.148],[.219,.19,.092,-.17,1,.147],[.239,.132,.079,-.165,1,.145],[.237,.03,.051,-.164,1,.142]],12,.73)
       b.cord(white,.006,[[.093,.218,-.215],[.195,.218,-.215]])
+      b.oval(0xffca61,.144,.189,-.217,.016,.016,.004)
+      for(const s of [-1,1])b.cord(0xf8d1ce,.006,[[s*.067,.478,-.072],[s*.135,.443,-.087],[s*.19,.427,-.085]])
     }
   }
   // A soft gradient along the armhole reads as cloth occlusion in sunlight.
@@ -495,6 +548,15 @@ function sleeves(upper,fore,style,palette,street,opposite=false){
     if(i<4)p[1]+=.005*sin(a*2+.85*i)
     if(near&&i===2){p[0]*=.95;p[2]*=.94}
   })
+  if(near)for(let i=0;i<upper.pos.length;i+=3){
+    const x=upper.pos[i],y=upper.pos[i+1],z=upper.pos[i+2]
+    const edge=max(0,min(1,(y+.071)*12))*min(1,abs(x)*19)
+    const crease=max(0,1-abs(y+.138)*12)*sin(z*37+x*33+y*98)
+    const k=1+.105*crease
+    upper.rgb[i]=upper.rgb[i]*k+.05*edge
+    upper.rgb[i+1]=upper.rgb[i+1]*k+.102*edge
+    upper.rgb[i+2]=upper.rgb[i+2]*k+.174*edge
+  }
   if(near&&style===0)for(const s of [-1,1]){
     upper.cord(0x0b706e,.007,[[s*.056,.008,-.032],[s*.069,-.038,-.029],[s*.068,-.117,-.03],[s*.064,-.182,-.026]])
     upper.cord(0x98e9d9,.0046,[[s*.06,-.005,-.035],[s*.068,-.03,-.035],[s*.067,-.076,-.036]])

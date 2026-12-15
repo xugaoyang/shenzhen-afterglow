@@ -4,13 +4,14 @@ import {figure} from '../actors/life.js'
 const mint=0x70ffdd,pink=0xff6494,orange=0xff904a,ink=0x17233b
 const {PI,sin,cos}=Math
 const billboard=[0,330,576,894], marquee=[0,0,1536,320], pennant=[590,330,180,810]
-const stopSign=[790,910,396,296]
+const stopSign=[790,910,396,296],curbStencil=[590,1152,180,78]
 const placard=i=>[790,330+i*150,396,138]
 const halo=[1210,330,300,300],beam=[1210,652,300,560]
 
 // A shared print sheet for the tour. Only standard canvas operations are
 // used so the software and WebGL renderers see the same posters.
 function artwork(){
+  if(typeof document==='undefined')return null
   const c=document.createElement('canvas')
   c.width=1536;c.height=1240
   const p=c.getContext('2d')
@@ -97,6 +98,12 @@ function artwork(){
     txt('歌迷上车点',64,198,159,white,350)
     txt('春 茧 东 门  →',38,198,240,cyan)
   })
+  region(curbStencil,(w,h)=>{
+    p.fillStyle='#19535e';p.fillRect(0,0,w,h)
+    p.fillStyle=cyan;p.fillRect(0,0,w,4);p.fillRect(0,h-4,w,4)
+    txt('春茧东门',34,90,27,white,150)
+    txt('候  车  区    /    PICK UP',14,90,58,cyan,153)
+  })
   region(halo,(w,h)=>{
     const g=p.createRadialGradient(150,150,0,150,150,150)
     g.addColorStop(0,'#ffffffff');g.addColorStop(.25,'#ffffff65');g.addColorStop(1,'#ffffff00')
@@ -178,6 +185,15 @@ function pickup(scene,map){
 function entrance(scene,map){
   const frame=new Batch(),prints=new Batch(),led=new Batch(),glow=new Batch()
   const x=-24.95,z=-120
+  // Flush inlays on the east forecourt and reflective kerb paint. Leave
+  // both the passenger position and the tactile strip at x=-13.26 clear.
+  const paving=(x,dz)=>[x,.084,z+dz]
+  prints.quad(paving(-10.87,1.63),paving(-10.87,-1.63),
+    paving(-12.28,-1.63),paving(-12.28,1.63),0xffffff,curbStencil)
+  for(let j=-5;j<=5;j++){
+    const a=z+j*.66
+    frame.quad([-9.646,.095,a-.31],[-9.49,.095,a-.31],[-9.49,.095,a+.31],[-9.646,.095,a+.31],j%2?ink:0xffc951)
+  }
   // The existing lobby sign tops out at 7.31 m; leave its wording visible.
   frame.box(x,9.82,z,.65,4.53,22.3,ink)
   panel(prints,x+.34,9.82,z,PI/2,22,4.42,marquee)
@@ -199,20 +215,19 @@ function entrance(scene,map){
       led.box(x+.27,12.27,zz,.12,.26,.38,n%2?mint:orange)
       panel(glow,x+.39,12.27,zz,PI/2,2.2,2.2,halo,n%2?mint:orange)
     }
-    // Diagonal poster towers face the approaching lanes in both directions.
-    const theta=PI/2-s*.79,px=-25.3,pz=z+s*28
-    print(prints,px,8.54,pz,theta,8.7,13.5,billboard)
-    for (const v of [-1,1]){
-      const a=px+v*4.47*cos(theta),b=pz-v*4.47*sin(theta)
-      frame.box(a,7.74,b,.29,15.41,.29,ink)
-      frame.box(a,.32,b,.95,.51,.95,ink)
-      led.box(a+.15,8.54,b,.115,13.62,.115,neon)
-      panel(glow,a+.28,15.3,b,theta,1.65,1.65,halo,neon)
-      panel(led,px,8.54+6.76*v,pz,theta,8.94,.106,undefined,neon)
-    }
-    for (const edge of [-1,1]){
-      const zx=px+edge*4.47*cos(theta),zz=pz-edge*4.47*sin(theta)
-      glow.quad([zx-1.45,.091,zz+1.45],[zx+1.45,.091,zz+1.45],[zx+1.45,.091,zz-1.45],[zx-1.45,.091,zz-1.45],neon,halo)
+    // Human-scale wayfinding pylons frame the plaza below the stadium
+    // crown. Use the same axes for the poster, its bezel and the footings.
+    const theta=PI/2-s*.79,px=-23.8,pz=z+s*30
+    const width=4.32,height=6.71,base=1.15,mid=base+height/2
+    print(prints,px,mid,pz,theta,width,height,billboard)
+    for(const edge of [-1,1]){
+      const dx=edge*(width/2+.08),a=px+dx*cos(theta),b=pz-dx*sin(theta)
+      frame.box(a,(base+height)/2,b,.19,base+height,.19,ink)
+      frame.box(a,.27,b,.61,.42,.61,ink)
+      led.box(a+.1,mid,b,.085,height,.085,neon)
+      panel(glow,a+.19,base+height,b,theta,1.12,1.12,halo,neon)
+      panel(led,px,mid+height/2*edge,pz,theta,width+.16,.082,undefined,neon)
+      glow.quad([a-1,.091,b+1],[a+1,.091,b+1],[a+1,.091,b-1],[a-1,.091,b-1],neon,halo)
     }
     for (let j=0;j<3;j++){
       const ax=-16.2-3.22*j,bz=z+s*(6.75+.75*j)
@@ -391,41 +406,13 @@ function audience(scene,map){
   }
 }
 
-// A warm pool of light around the ticket gates, stronger on the face
-// and raised arm. Tint the guest's materials only. This works on the
-// software path and avoids adding a per-pixel lamp to the whole city.
-function gateLighting(scene){
-  const fan=scene.getObjectByName('Encore • guest')
-  if(!fan)return ()=>{}
-  const {head,limbs}=fan.userData
-  const body=head.material.clone(),face=body.clone(),hand=body.clone()
-  fan.traverse(m=>{if(m.material===head.material&&m!==head)m.material=body})
-  head.material=face
-  limbs[1].elbow.material=hand
-  let previous=0
-  return g=>{
-    const dark=scene.userData.weather==='night'||scene.userData.weather==='rain'
-    const distance=g?Math.hypot(g.x+24,g.z+120):100
-    const k=(dark?1:scene.userData.weather==='sunset'?.24:.09)*
-      (1-T.MathUtils.smoothstep(distance,4.1,9.8))
-    if(previous===k)return
-    previous=k
-    // The entrance key is peach, with cooler ambient light in the folds.
-    body.color.setRGB(1+1.27*k,1+.63*k,1+.14*k)
-    face.color.setRGB(1+2.84*k,1+1.45*k,1+.34*k)
-    hand.color.setRGB(1+2.28*k,1+1.06*k,1+.25*k)
-  }
-}
-
 export function buildConcert(scene){
   const map=artwork(),pulse=entrance(scene,map),cheer=audience(scene,map)
-  const light=gateLighting(scene)
   pickup(scene,map)
   return function update(model,t,camera){
     const {x,z}=model.player
     const distance=Math.hypot(x+18,z+120)
     pulse(t,distance)
-    light(model.guest)
     cheer(distance,t,camera,model.guest?.phase==='thanks'?Math.min(1,model.guest.progress*3):0)
   }
 }

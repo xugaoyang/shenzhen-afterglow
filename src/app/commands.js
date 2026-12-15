@@ -6,7 +6,7 @@ const outdoorsOnly=new Set(['view','recover','map','jobs','explore'])
 
 // Every key, button and touch gesture reaches the same modal guards.
 // A feature that consumes a command returns true, including rejected actions.
-export function createCommands({session,street,ui,audio,bay,missions,exploration,photos,garage,menus,movement,flow,atlas,store}){
+export function createCommands({session,street,ui,audio,bay,encore,missions,exploration,photos,garage,menus,movement,flow,atlas,store}){
   const {model}=session
   const commands=new Map([
     ['title',flow.title],['roam',flow.free],['free',flow.free],['resume',flow.resume],
@@ -31,6 +31,7 @@ export function createCommands({session,street,ui,audio,bay,missions,exploration
       if(act==='stop-street')return flow.stopStreet()
       if(!duringStreet.has(act)&&!(act==='view'&&street.duel.active))return
     }
+    if(encore?.command(act))return
     if(model.handover){
       if(['skip','interact','menu'].includes(act))exploration.finishStreet(session.errand,model.handover.result)
       return

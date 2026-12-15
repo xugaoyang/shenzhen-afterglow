@@ -5,6 +5,7 @@ import {
 } from 'playcanvas'
 import {DoubleSide,BackSide,AdditiveBlending,Color,Frustum,Matrix4,Vector3} from 'three'
 import {createVisibility} from './visibility.js'
+import {alternateGeometry} from '../preparation.js'
 import {createBuffers} from './buffers.js'
 import {createPrograms} from './programs.js'
 import {createTextures} from './textures.js'
@@ -38,8 +39,11 @@ export function playcanvasRenderer(canvas,gl){
     for(const [i,mesh] of work.entries()){
       visibility.prepare(mesh)
       buffers.prepare(mesh)
-      const grip=mesh.geometry.userData.grip
-      if(grip)buffers.prepare({geometry:grip})
+      const alternate=alternateGeometry(mesh.geometry)
+      if(alternate){
+        if(!alternate.boundingSphere)alternate.computeBoundingSphere()
+        buffers.prepare({geometry:alternate})
+      }
       if(performance.now()-slice>10){
         progress('载入街景和动作',.76+.15*i/work.length)
         await pause()

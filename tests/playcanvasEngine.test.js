@@ -55,3 +55,23 @@ test('Keep one regular draw for highly fragmented batches without multi-draw',()
   device.extMultiDraw=null
   assert.equal(at(),null)
 })
+
+test('Static street groups retain clipped runs across a whole rejected block and a short tail',()=>{
+  const device=Object.create(WebglGraphicsDevice.prototype)
+  device.extMultiDraw={}
+  const g=new BufferGeometry(),v=[]
+  for(let i=0;i<51;i++){
+    const x=(i>=14&&i<16||i>=32&&i<34||i===50)?100:0
+    for(let j=0;j<48;j++)v.push(x,0,0,x+1,0,0,x,1,0)
+  }
+  g.setAttribute('position',new Float32BufferAttribute(v,3))
+  const mesh=new Mesh(g),visibility=createVisibility(device)
+  visibility.prepare(mesh)
+  const clip=new OrthographicCamera(90,110,10,-10,-1,1).projectionMatrix
+  const row=visibility.ranges(mesh,clip)
+  assert.equal(row.visible,5*48*3)
+  assert.equal(row.commands.count,3)
+  assert.deepEqual([...row.commands.impl.glOffsetsBytes.slice(0,3)],[14,32,50].map(i=>i*48*3))
+  mesh.matrixWorld.makeTranslation(600,0,0)
+  assert.equal(visibility.ranges(mesh,clip).visible,0)
+})

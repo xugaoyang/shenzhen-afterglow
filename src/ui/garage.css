@@ -1,0 +1,70 @@
+#panel .drive-goal{
+  display:grid;grid-template-columns:1fr auto;align-items:center;gap:15px;
+  background:linear-gradient(110deg,#223a52,#17283b 72%,#1b3549);
+  border:1px solid #b9efff40;border-radius:12px;padding:13px 16px
+}
+.drive-goal strong{display:flex;align-items:center;gap:8px;font-size:17px}
+.drive-goal strong i{
+  width:31px;height:17px;transform:skew(-18deg);border-radius:4px;border:1px solid #ffffff6b;
+  background:linear-gradient(135deg,#fff2 20%,#fff6 32%,transparent 54%,#070e253b),var(--finish)
+}
+.drive-goal em{color:var(--aqua);font-size:12px;font-style:normal}
+#panel .drive-goal p{color:#effbff;line-height:1.45;margin:4px 0}
+.drive-best{display:flex;align-items:center;gap:10px;color:var(--lime);font-size:12px;font-weight:700}
+.drive-best span:last-child{color:#e9f3ff}
+.drive-best b{flex:1;height:5px;border-radius:8px;background:#dcefff29;overflow:hidden}
+.drive-best u{display:block;height:100%;background:var(--aqua)}
+#panel .drive-goal small,.drive-actions span,#panel .drive-stats{
+  display:block;margin-top:5px;font-size:12px;letter-spacing:0;font-weight:500;color:#bfd1e9
+}
+.drive-actions{display:grid;gap:7px}
+#panel .drive-actions button:not(.round){font-size:14px;padding:10px 15px}
+#panel .drive-actions button[aria-pressed=true]{color:var(--aqua);background:#4febdd14;box-shadow:inset 0 0 0 1px #76fff799}
+#panel .encore-ticket:not(.round){
+  width:100%;text-align:left;display:flex;gap:18px;align-items:center;overflow:hidden;
+  border:1px solid #d8baff70;margin:0 0 12px;padding:0 15px 0 0;border-radius:12px;
+  background:radial-gradient(ellipse at 42% 120%,#814367,transparent 63%),linear-gradient(103deg,#26235d,#231e47)
+}
+#panel .encore-ticket:not(.round):hover{filter:brightness(1.16);border-color:#ffd4e6}
+.encore-ticket svg:first-child{display:block;width:32%;height:clamp(72px,12vh,102px);fill:none;stroke:none;stroke-width:1}
+.encore-ticket span{flex:1}
+.encore-ticket strong{font-weight:850;font-size:21px}
+#panel .encore-ticket small{display:block;letter-spacing:0;color:#ffe5ed;font-size:13px;margin-top:3px;font-weight:500}
+.encore-ticket b{display:grid;align-items:center;padding-left:17px;height:58px;border-left:1px dashed #ffd1de70;font-size:14px;color:#ffd6a9}
+.encore-ticket svg:last-child{width:17px;color:#ffd6a9}
+@media(max-width:570px){
+ #panel .drive-goal{grid-template-columns:1fr;gap:9px;padding:10px 12px}
+ #panel .drive-goal p{font-size:13px}
+ .drive-actions{grid-auto-flow:column;grid-auto-columns:1fr}
+ #panel .drive-actions button:not(.round){font-size:13px;padding:9px 5px}
+ #panel .encore-ticket:not(.round){gap:9px;padding-right:9px}
+ .encore-ticket svg:first-child{height:85px}
+ .encore-ticket strong{font-size:17px}
+ #panel .encore-ticket small{font-size:11px}
+ .encore-ticket b{padding-left:8px;font-size:12px}
+ .encore-ticket svg:last-child{display:none}
+}
+@media(max-width:365px){
+ #panel .encore-ticket:not(.round){display:grid;grid-template-columns:32% 1fr;gap:0 10px}
+ .encore-ticket svg:first-child{width:100%;grid-row:1/3}
+ .encore-ticket span{align-self:end}
+ .encore-ticket b{border:0;height:auto;align-self:start;padding:4px 0 0}
+}
+@media(max-height:510px) and (orientation:landscape){
+ #panel .encore-ticket:not(.round){margin-bottom:9px}
+ .encore-ticket svg:first-child{height:58px}
+ .encore-ticket strong{font-size:17px}
+ .encore-ticket b{height:38px}
+ #panel .drive-goal{padding:9px 12px}
+ #panel .drive-goal p{font-size:13px;margin:2px 0}
+ #panel .drive-actions button:not(.round){padding:8px 12px}
+}
+@media(max-height:406px) and (min-width:571px){
+ #panel:has(.encore-ticket){padding:8px 16px}
+ #panel:has(.encore-ticket) header{margin-bottom:5px}
+ #panel .encore-ticket:not(.round){margin-bottom:6px}
+ .encore-ticket svg:first-child{height:52px}
+ #panel:has(.encore-ticket) .book-grid svg{height:56px}
+ #panel:has(.encore-ticket) .mint-goal{margin-top:6px;padding:4px 11px}
+ #panel:has(.encore-ticket) .buttons{margin-top:6px}
+}
