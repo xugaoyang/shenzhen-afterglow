@@ -1,6 +1,8 @@
 import * as T from 'three'
 import {RoundedBoxGeometry} from 'three/addons/geometries/RoundedBoxGeometry.js'
 import {makeCar} from './car.js'
+import {passengerPlaces} from '../../domain/passenger.js'
+import {installCabin} from './passenger.js'
 
 const stock=[0xff5425,0x18ceb0,0xebb657]
 const {PI,cos,sin,abs,max,sqrt}=Math
@@ -9,8 +11,7 @@ const sides=[-1,1]
 const vec=p=>new T.Vector3(...p)
 const samples=(n,f)=>Array.from({length:n+1},(_,i)=>f(i/n))
 
-// Build the two alternate cars on demand. Rigid parts with a common finish
-// share one draw call. Only steering knuckles and wheels need separate pivots.
+// Body, door and wheels each batch their rigid parts by finish.
 function coachwork(){
  const batches=new Map()
  function add(mat,geo){
@@ -115,15 +116,31 @@ function buildTourer(suv){
    zs.push(s*A+q*(arch+.034))
   }
  }
- const grid=[...new Set(zs)].sort((a,b)=>a-b)
+ const {hingeZ,handleZ}=passengerPlaces[suv?2:1],doorEnd=suv ? .072:.495
+ const grid=[...new Set([...zs,hingeZ,doorEnd])].sort((a,b)=>a-b)
  const station=u=>grid[Math.round(u*(grid.length-1))]
- patch(paint,grid.length-1,12,(u,v)=>deck(station(u),2*v-1))
- box(dark,0,sill+.112,0,1.34,.23,L*2-.10)
- for(const s of sides){
-  patch(paint,grid.length-1,11,(u,v)=>{
-   const z=station(u)
-   return side(s,z,lerp(bottom(z),hood(z),v))
+ // Omit the belt-height solid deck through the passenger compartment.
+ // Use the same sampled stations on the cut and the corresponding panel.
+ const forward=grid.filter(z=>z<=hingeZ),aft=grid.filter(z=>z>=doorEnd)
+ const opening=grid.filter(z=>z>=hingeZ&&z<=doorEnd)
+ const sampleZ=(list,u)=>list[Math.round(u*(list.length-1))]
+ for(const list of [forward,aft]){
+  patch(paint,list.length-1,12,(u,v)=>deck(sampleZ(list,u),2*v-1))
+ }
+ function flank(s,list,open=false){
+  patch(paint,list.length-1,11,(u,v)=>{
+   const z=sampleZ(list,u)
+   return side(s,z,lerp(open?sill+.103:bottom(z),hood(z),v))
   })
+ }
+ box(dark,0,sill+.048,0,1.34,.114,L*2-.10)
+ for(const s of sides){
+  if(s<0)flank(s,grid)
+  else{
+   flank(s,forward)
+   flank(s,aft)
+   patch(paint,12,1,(u,v)=>side(1,lerp(hingeZ,doorEnd,u),sill+.103*v))
+  }
   patch(dark,grid.length-1,1,(u,v)=>{
    const z=station(u),y=bottom(z)
    return [s*lerp(sideX(z,y),.633,v),y,z]
@@ -164,13 +181,42 @@ function buildTourer(suv){
  // A common greenhouse with a different rake, glass area and roof contour.
  const [fw,rw,front,brow,back,lip,top]=suv?[.893,.799,-1.086,-.69,2.033,1.925,1.768]:
   [.789,.689,-1.029,-.427,1.804,1.509,1.389]
+ // Dark parcel shelf and padded dash sit beneath the tinted windows.
+ patch(black,16,9,(u,v)=>deck(lerp(doorEnd,back-.048,v),1.82*u-.91,.007))
+ patch(black,16,3,(u,v)=>deck(lerp(front+.044,hingeZ,v),1.82*u-.91,.007))
  const vY=v=>lerp(H+.014,top,v),vX=v=>lerp(fw,rw,v)+.021*sin(v*PI)
  const edge=(e,v)=>e<0?lerp(front,brow,v):lerp(back,lip,v)
  const windowPoint=(s,u,v,dx=0)=>[s*(vX(v)+dx+.09*u*(1-u)),vY(v),lerp(edge(-1,v),edge(1,v),u)]
+ const sidePane=(z,v,dx=0)=>windowPoint(1,(z-edge(-1,v))/(edge(1,v)-edge(-1,v)),v,dx)
+ const paneFront=v=>lerp(hingeZ,brow+.125,v)
+ const paneBack=v=>(suv ? .037:.47)-.087*v
+ function sideTrim(z0,z1){
+  pipe(black,.026,samples(9,u=>sidePane(lerp(z0,z1,u),0)))
+  pipe(suv?black:chrome,.011,samples(10,u=>sidePane(lerp(z0,z1,u),0,.026)))
+ }
+ function characterLine(s,a,b){
+  pipe(suv?graphite:chrome,.011,samples(16,u=>side(s,lerp(a,b,u),H-.097,.003)))
+ }
+ function handle(s,z){
+  const [x,y]=side(s,z,H-.17,.019)
+  box(black,x,y,z,.041,.057,.225,.019)
+  box(suv?graphite:chrome,x+s*.021,y+.014,z+.001,.031,.032,.193,.013)
+ }
+ function mirror(s){
+  const mz=suv?-.852:-.762,my=H+.126
+  pipe(black,.032,[[s*(W-.082),H+.041,mz],[s*(W+.021),my-.022,mz],[s*(W+.096),my,mz]])
+  box(black,s*(W+.095),my+.013,mz,.229,.146,.165,.061)
+  box(roof,s*(W+.099),my+.038,mz-.016,.229,.121,.155,.052)
+  box(chrome,s*(W+.096),my+.025,mz+.073,.182,.104,.027,.013)
+ }
  for(const s of sides){
   // Slight crown across the windscreens catches the skyline reflection.
   patch(glass,22,9,(u,v)=>[(u*2-1)*vX(v),vY(v),edge(s,v)+s*.067*(1-(2*u-1)**2)])
-  patch(glass,12,12,(u,v)=>windowPoint(s,u,v))
+  if(s<0)patch(glass,12,12,(u,v)=>windowPoint(s,u,v))
+  else{
+   patch(glass,3,12,(u,v)=>sidePane(lerp(edge(-1,v),paneFront(v),u),v))
+   patch(glass,9,12,(u,v)=>sidePane(lerp(paneBack(v),edge(1,v),u),v))
+  }
   for(const end of sides){
    const pillar=end<0 ? .037:suv ? .052:.082
    patch(paint,5,8,(u,v)=>windowPoint(s,end<0?pillar*u:1-pillar*u,v,.009))
@@ -184,26 +230,25 @@ function buildTourer(suv){
    })
   }
   for(const v of [0,1]){
-   pipe(black,.026,samples(9,u=>windowPoint(s,u,v)))
+   if(s<0||v===1)pipe(black,.026,samples(9,u=>windowPoint(s,u,v)))
    pipe(black,.019,samples(16,u=>[(u*2-1)*vX(v),vY(v),edge(s,v)+s*.067*(1-(2*u-1)**2)]))
   }
-  pipe(suv?black:chrome,.011,samples(10,u=>windowPoint(s,u,0,.026)))
-  // Character line, door cuts, flush pulls and painted mirror caps.
-  pipe(suv?graphite:chrome,.011,samples(16,u=>side(s,lerp(-1.64,1.64,u),H-.097,.003)))
-  const seams=suv?[-.828,.072,.877]:[-.777,.495]
-  for(const [i,z] of seams.entries()){
-   pipe(dark,.005,samples(13,u=>side(s,z-(i ? .084:-.068)*u*u,lerp(H-.006,sill+.103,u),.004)))
-   if(i){
-    const [x,y]=side(s,z,H-.17,.019)
-    box(black,x,y,z-.163,.041,.057,.225,.019)
-    box(suv?graphite:chrome,x+s*.021,y+.014,z-.162,.031,.032,.193,.013)
-   }
+  if(s<0){
+   pipe(suv?black:chrome,.011,samples(10,u=>windowPoint(s,u,0,.026)))
+   characterLine(s,-1.64,1.64)
+   mirror(s)
+  }else{
+   sideTrim(front,hingeZ)
+   sideTrim(doorEnd,back)
+   characterLine(1,-1.64,hingeZ)
+   characterLine(1,doorEnd,1.64)
   }
-  const mz=suv?-.852:-.762,my=H+.126
-  pipe(black,.032,[[s*(W-.082),H+.041,mz],[s*(W+.021),my-.022,mz],[s*(W+.096),my,mz]])
-  box(black,s*(W+.095),my+.013,mz,.229,.146,.165,.061)
-  box(roof,s*(W+.099),my+.038,mz-.016,.229,.121,.155,.052)
-  box(chrome,s*(W+.096),my+.025,mz+.073,.182,.104,.027,.013)
+  const seams=suv?[hingeZ,doorEnd,.877]:[hingeZ,doorEnd]
+  for(const [i,z] of seams.entries()){
+   if(s>0&&i<2)continue
+   pipe(dark,.005,samples(13,u=>side(s,z-(i ? .084:-.068)*u*u,lerp(H-.006,sill+.103,u),.004)))
+   if(i)handle(s,z-.163)
+  }
  }
  const roofZ=(brow+lip)/2,roofLength=lip-brow+.185
  box(roof,0,top+.038,roofZ,2*rw+.178,.148,roofLength,.074)
@@ -327,7 +372,7 @@ function buildTourer(suv){
    box(chrome,x*.325,.723,L+.027,.38,.019,.025)
    pipe(dark,.004,[[s*.352,.411,L+.009],[s*.39,.457,L+.009],[s*.392,.725,L+.009],[s*.396,.838,L+.009],[s*.444,.881,L+.009]],9)
    for(const [y,h] of [[.441,.073],[.372,.018]]){
-    patch(cream,8,2,(u,v)=>side(s,lerp(-.787,.787,u),y+h*(v-.5),.005))
+    patch(cream,8,2,(u,v)=>side(s,lerp(s>0?doorEnd:hingeZ,.787,u),y+h*(v-.5),.005))
    }
    for(let j=0;j<3;j++)box(graphite,s*(.245+j*.05),.186,L+.098,.014,.076,.034)
    pipe(chrome,.007,samples(12,u=>side(s,lerp(.62,1.466,u),.814,.005)))
@@ -345,6 +390,23 @@ function buildTourer(suv){
 
  // Wheel meshes face +X. The fifth wheel sits flat against the rear door.
  finish(car)
+
+ const leaf=new T.Group()
+ flank(1,opening,true)
+ patch(glass,7,12,(u,v)=>sidePane(lerp(paneFront(v),paneBack(v),u),v))
+ pipe(black,.019,samples(9,v=>sidePane(paneFront(v),v)))
+ pipe(black,.019,samples(9,u=>sidePane(lerp(paneFront(1),paneBack(1),u),1)))
+ sideTrim(hingeZ,doorEnd)
+ characterLine(1,hingeZ,doorEnd)
+ for(const z of [hingeZ,doorEnd]){
+  pipe(dark,.006,samples(13,u=>side(1,z,lerp(H-.006,sill+.103,u),.004)))
+ }
+ if(!suv)for(const [y,h] of [[.441,.073],[.372,.018]]){
+  patch(cream,8,2,(u,v)=>side(1,lerp(hingeZ,doorEnd,u),y+h*(v-.5),.005))
+ }
+ handle(1,handleZ)
+ mirror(1)
+ finish(leaf)
  const wheel=new T.Group()
  disc(rubber,0,0,0,R,.197,1,36)
  for(const s of sides)ring(rubber,.092*s,0,0,R-.041,.042,true)
@@ -365,7 +427,7 @@ function buildTourer(suv){
  disc(black,.174,0,0,R*.198,.033,1)
  disc(chrome,.194,0,0,R*.086,.016,1,10)
  finish(wheel)
- return {car,wheel,paint,glass,stop,core,W,A,L,R}
+ return {car,leaf,wheel,paint,glass,stop,core,W,A,L,R}
 }
 
 // The showroom and the outdoor world use the same static body and wheels.
@@ -377,12 +439,14 @@ function makeTourer(id,finishes){
  const {wheel,W,A,L,R}=template
  const {paint,glass,shadow,flame}=finishes
  const car=template.car.clone(),stop=template.stop.clone(),core=template.core.clone()
- for(const mesh of car.children){
+ const leaf=template.leaf.clone()
+ for(const mesh of [...car.children,...leaf.children]){
   if(mesh.material===template.paint)mesh.material=paint
   if(mesh.material===template.glass)mesh.material=glass
   if(mesh.material===template.stop)mesh.material=stop
   if(mesh.material===template.core)mesh.material=core
  }
+ installCabin(car,id,leaf)
  const pivots=[]
  for(const s of sides)for(const end of sides){
   const pivot=new T.Group(),rim=wheel.clone()
@@ -461,11 +525,15 @@ export function makeFleet(){
  }
  function select(i){
   const next=prepare(i)
+  cars[current].userData.passenger()
   cars[current].visible=false
   current=vehicleId(i)
   next.visible=true
   repaint(color)
  }
- root.userData={select,prepare,repaint,update:(dt,speed,steer,braking,boost)=>cars[current].userData.update(dt,speed,steer,braking,boost)}
+ root.userData={select,prepare,repaint,
+   passenger:(open,seated,driving)=>cars[current].userData.passenger(open,seated,driving),
+   update:(dt,speed,steer,braking,boost)=>cars[current].userData.update(dt,speed,steer,braking,boost)
+ }
  return root
 }

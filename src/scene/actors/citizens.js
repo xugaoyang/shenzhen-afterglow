@@ -114,7 +114,7 @@ export function portrait(h,style,palette,street){
   const lip=female?0xc35a60:0xb56857,line=0x713b3a
   // One continuous cheek, nose, socket and jaw surface. Interpolate the
   // same section for the lashes and brow so the eyes sit within the face.
-  const jaw=(female?.93:mature?1.06:1)*(alt?style%2?1.048:.946:1)
+  const jaw=(female?.978:mature?1.06:1)*(alt?style%2?1.048:.946:1)
   const profile=[
     [1,8,10,-52],[5,21,28,-45],[12,36*jaw,41,-39],[21,49*jaw,53,-30],
     [36,63*jaw,67,-19],[47,69*jaw,74,-13],[61,73*jaw,81,-7],
@@ -147,6 +147,13 @@ export function portrait(h,style,palette,street){
     const rim=f*hill(s-72,y-112,15,44)
     const key=f*(.15*hill(x,y-110,8,27)+.16*hill(s-48,y-109,19,8))
     h.rgb[index-3]+=key+.08*rim
+    if(neat&&style===5){
+      const blush=hill(s-47,y-99,23,18)*f
+      const edge=hill(s-78,y-116,17,55)*f
+      h.rgb[index-3]+=.12*blush+.13*edge
+      h.rgb[index-2]-=.028*blush
+      h.rgb[index-1]+=.044*blush+.12*edge
+    }
     h.rgb[index-2]=h.rgb[index-2]*(1-.16*cheek)+.74*key+.12*rim
     h.rgb[index-1]=h.rgb[index-1]*(1-.12*cheek+.58*stubble)+.52*key+.16*rim
   })
@@ -184,7 +191,7 @@ export function portrait(h,style,palette,street){
         const tone=dist<5.4?0x211825:dist<8.2?0x553131:0xfff4e9
         h.vertex(x1,y1,z1,tone,.99-.34*q*q)
         if(neat){
-          const shine=hill(x-center+2.3,y-128.6,1.6,1.3)*1.48
+          const shine=hill(x-center+2.3,y-128.6,1.9,1.4)*1.65+.44*hill(x-center-3.1,y-123.6,1.1,1)
           for(let c=h.rgb.length-3;c<h.rgb.length;c++)h.rgb[c]+=shine
         }
         if(j&&i){const a=k-rows-1;h.idx.push(a,a+1,k,k,k-1,a)}
@@ -211,7 +218,7 @@ export function portrait(h,style,palette,street){
   const count=neat?12:6
   for(let i=0;i<=count;i++){
     const k=i/count*2-1,x=k*(mature?23:25),t=1-k*k
-    const y=61+(style===5?6:street?2.1:3.8)*k*k-.9*k
+    const y=61+(style===5?4.8:street?2.1:3.8)*k*k-.7*k
     upper.push(point(x,y+2.1*t+hill(abs(k)-.26,0,.22,1),1.48,.08+.9*t))
     lower.push(point(x,y-2.4*t,2.1,.07+t*.93))
     crease.push(point(x,y,3.3,.12+.9*Math.sqrt(t)))
@@ -219,7 +226,10 @@ export function portrait(h,style,palette,street){
   if(neat)h.cord(lip,.0024,upper)
   h.cord(female?0xd77972:0xda8e70,female?.0037:.0031,lower,neat?6:3)
   h.cord(line,neat?.0016:.0024,crease,neat?6:3)
-  if(neat)features.lips=[lips,h.pos.length]
+  if(neat){
+    if(style===5)h.cord(0xffaaa3,.0011,[point(-9,57,4.2,.15),point(-3,57,4.45),point(6,57,4.1,.16)],4)
+    features.lips=[lips,h.pos.length]
+  }
   if(mature&&neat&&!alt){
     h.loft(0x695854,[[.006,.018,.018,-.067],[.013,.055,.04,-.067],[.027,.066,.028,-.077],[.038,.044,.016,-.085],[.041,.02,.013,-.085]],14)
     for(const s of [-1,1]){
@@ -281,16 +291,17 @@ export function portrait(h,style,palette,street){
       for(let j=0;j<9;j++){
         const a=.99-j*.249,x=sin(a),z=cos(a)
         const point=x*.086,flow=point+part*sweep
-        const lock=style===3?.184:style===1?.174:style===5?.161:.154
+        const lock=style===3?.184:style===1?.174:style===5?.177+.012*sin(j*1.1):.154
         const end=lock+.022*x*x+.007*sin(2.1*j)+.009*x*sweep
         const shade=j===3||j===6?highlight:hair
-        const tip=point+.052*flow
+        const curl=style===5?.016*sin(j*.84+.36):0
+        const tip=point+.052*flow+curl
         const points=[
           [-part*sweep,.261,-.024,.22],
           [point*.61-part*sweep*.45,.258,-.054*z,1.02],
           [point*.91-part*sweep*.25,.236,-.089*z,1.08],
           [point,.208,-.1*z,.82],
-          [.96*point+.016*flow,.2+(end-.2)*.5,-.103*z,.5],
+          [.96*point+.016*flow+curl*.54,.2+(end-.2)*.5,-.103*z,.5],
           [tip+.006*sweep,end,-.105*z,.04]
         ]
         const arc=[points[0]]
@@ -326,11 +337,20 @@ export function portrait(h,style,palette,street){
       for(const s of [-1,1])h.oval(0xf0c472,s*.095,.078,.003,.007,.008,.008)
     }
     if(style===5){
+      if(neat){
+        for(const s of [-1,1]){
+          // Tapered strands lead the eye from the ponytail tie to the jaw.
+          h.cord(sheen,.0033,[[s*.042,.21,.138,.3],[s*.029,.139,.176],[s*.046,.058,.187],[s*.035,-.044,.20],[s*.01,-.12,.192,.02]])
+          h.cord(hair,.009,[[s*.063,.233,-.047,.47],[s*.086,.192,-.067],[s*.085,.154,-.069],[s*.079,.085,-.064,.61],[s*.083,.057,-.073,.04]],7)
+          h.cord(0x944559,.0023,[[s*.073,.213,-.066,.1],[s*.084,.186,-.077],[s*.083,.152,-.078],[s*.077,.089,-.071,.03]])
+        }
+      }
       h.cord(0xe37289,.013,Array.from({length:17},(_,i)=>[.109*cos(i*PI/16),.105+.179*sin(i*PI/16),.007]))
       for(const s of [-1,1]){
-        h.oval(white,s*.115,.113,-.001,.022,.05,.046)
-        h.oval(0xe6336e,s*.128,.113,-.001,.018,.044,.042)
+        h.oval(white,s*.115,.113,-.001,.022,.05,.046,0,0,0,neat?16:6)
+        h.oval(0xe6336e,s*.128,.113,-.001,.018,.044,.042,0,0,0,neat?16:6)
         if(neat){
+          h.cord(0xffb6b3,.003,Array.from({length:17},(_,i)=>[s*.139,.113+.034*cos(i*PI/8),-.001+.033*sin(i*PI/8)]))
           // An inlaid star matches the light stick and the bag clasp.
           for(let j=0;j<5;j++){
             const a=j*TAU/5
@@ -342,9 +362,9 @@ export function portrait(h,style,palette,street){
   }
   if(neat)for(let i=crown;i<h.pos.length;i+=3){
     const x=h.pos[i],y=h.pos[i+1],z=h.pos[i+2]
-    const strand=.9+.1*cos(x*213+z*51)
+    const strand=.77+.16*cos(x*213+z*51)+.07*cos(292*x-149*z)
     const light=strand*hill(abs(x)-.06,y-.237-.27*z,.055,.046)
-    h.rgb[i]+=.032*light;h.rgb[i+1]+=.041*light;h.rgb[i+2]+=.056*light
+    h.rgb[i]+=.038*light;h.rgb[i+1]+=.046*light;h.rgb[i+2]+=.063*light
   }
 }
 
@@ -352,13 +372,15 @@ function jersey(b,style,palette,street){
   const [skin,,coat,pants,accent]=palette,near=b.near,female=style>=3,elder=style===2,sport=style<=1&&!street,fan=style===5
   const n=near?24:10,waist=elder?.373:female?.268:.312,chest=female?.362:.409
   b.loft(pants,[[-.067,.11,.124,0,.72],[-.029,.28,.216,.012],[.028,.329,.212,.004],[.095,.27,.186,.003],[.141,.169,.128]],n)
-  b.loft(skin,[[.421,.188,.153],[.488,.146,.143,0,.59],[.525,.112,.113,0,.68],[.566,.118,.118,-.004,.79],[.606,.146,.144,-.011,.74]],n)
+  b.loft(skin,[[.421,.188,.153],[.488,.146,.143,0,.64],[.525,.112,.113,0,.78],
+    [.566,.106,.116,-.012,.84],[.604,.102,.113,-.024,.74],[.622,.074,.091,-.026,.68]],n)
   const hem=fan?.154:style===3?.118:sport?.036:style===4?.139:.006
   function folds(p,a,i){
     const f=i===2||i===4||i===5
     p[1]+=(i<7?.013:.002)*sin(2*a+.7*i)
     p[2]+=(f?.007:.002)*cos(4*a-i)
     p[0]+=(f?.008:.002)*sin(3*a+i)
+    if(fan&&near&&i>=13)p[1]-=.019*max(0,cos(a))
   }
   const top=fan?white:coat
   const fabric=b.pos.length
@@ -369,7 +391,11 @@ function jersey(b,style,palette,street){
     [hem+.13,waist+.006,.239,0,1.04],[.342,chest-.035,.273,-.012],
     [.39,chest,.276,-.012,1.04],[.395,chest+.005,.273,-.012,1,0,coat],[.435,chest+.02,.239,0,1,0,coat],
     [.465,chest+.008,.211,.005,1,0,coat],[.479,chest-.04,.19,.008,.98,0,coat],
-    [.497,.217,.161,.004,.93,0,coat],[.514,.131,.128,.001,.78,0,coat],[.49,.08,.092,.006,.55,0,coat]
+    ...(fan&&near?[
+      [.49,.234,.185,.004,.98,0,coat],[.492,.213,.182,.004,1,0,0xffdecf],
+      [.499,.19,.17,.002,1,0,0xffdecf],[.5,.184,.163,.002,1,0,accent],
+      [.511,.153,.144,.001,1,0,accent],[.504,.094,.107,.002,.72,0,accent]
+    ]:[[.497,.217,.161,.004,.93,0,coat],[.514,.131,.128,.001,.78,0,coat],[.49,.08,.092,.006,.55,0,coat]])
   ],n,.89,folds)
   if(near){
     // A curved panel over the scapula catches the skyline. Sculpt two
@@ -390,7 +416,7 @@ function jersey(b,style,palette,street){
     for(const s of [-1,1])b.oval(coat,s*.177,.413,-.009,.066,.059,.075,s*-.31,0,0,9)
   }
   const collar=sport?navy:elder?0x675048:fan?0xe55385:coat
-  b.loft(collar,[[.484,.193,.181,-.008],[.498,.176,.158,-.007],[.505,.144,.131,-.004],[.499,.123,.116,-.004]],n,1,(p,a)=>p[1]-=.023*max(cos(a),0))
+  if(!(fan&&near))b.loft(collar,[[.484,.193,.181,-.008],[.498,.176,.158,-.007],[.505,.144,.131,-.004],[.499,.123,.116,-.004]],n,1,(p,a)=>p[1]-=.023*max(cos(a),0))
   if(female)b.loft(pants,[[-.027,.225,.17,.008],[.022,.351,.245,.001],[.044,.35,.243],[.089,.302,.224],[hem+.009,.262,.211],[hem+.023,.24,.18]],n,.9)
   if(near){
     // Raglan seams, a narrow reflective yoke and a race bib. Keep the pacer
@@ -482,11 +508,25 @@ function jersey(b,style,palette,street){
       }
     }
     if(fan){
-      b.cord(0x5d3d5b,.014,[[-.18,.461,-.056],[-.132,.418,-.115],[-.078,.382,-.149],[.013,.298,-.162],[.15,.201,-.145]])
+      // A rib-knit collar and shoulder piping follow the curved yoke.
+      for(const s of [-1,1]){
+        b.cord(0xffdad7,.0049,[[s*.072,.479,-.086],[s*.111,.449,-.108],[s*.145,.431,-.098],[s*.19,.428,-.089]])
+        b.cord(0x106675,.0047,[[s*.068,.476,-.091],[s*.11,.439,-.112],[s*.15,.418,-.105],[s*.186,.412,-.094]])
+      }
+      // A stitched crest in the same palette as the illuminated star.
+      b.oval(0x164860,.091,.36,-.137,.035,.034,.009,0,.05,-.31,11)
+      for(let i=0;i<5;i++){
+        const a=i*TAU/5
+        b.cord(0xffd269,.0068,[[.091,.36,-.147],[.091+.024*sin(a),.36+.024*cos(a),-.147+.008*sin(a),.34]])
+      }
+      b.cord(0x542e56,.015,[[-.179,.46,-.056],[-.132,.418,-.128],[-.078,.382,-.153],[.013,.298,-.162],[.15,.201,-.145]])
+      b.cord(0xff879f,.0028,[[-.174,.46,-.07],[-.127,.418,-.14],[-.073,.382,-.166],[.018,.298,-.175],[.15,.201,-.162]])
+      b.oval(0xf9bc60,-.118,.401,-.153,.018,.013,.004,-.7)
       b.loft(accent,[[.122,.141,.064,-.163,1,.148],[.14,.187,.094,-.167,1,.148],[.219,.19,.092,-.17,1,.147],[.239,.132,.079,-.165,1,.145],[.237,.03,.051,-.164,1,.142]],12,.73)
-      b.cord(white,.006,[[.093,.218,-.215],[.195,.218,-.215]])
-      b.oval(0xffca61,.144,.189,-.217,.016,.016,.004)
-      for(const s of [-1,1])b.cord(0xf8d1ce,.006,[[s*.067,.478,-.072],[s*.135,.443,-.087],[s*.19,.427,-.085]])
+      b.loft(0xe92c68,[[.142,.135,.019,-.207,1,.147],[.155,.16,.03,-.207,1,.147],[.199,.16,.03,-.207,1,.147],[.206,.151,.022,-.207,1,.147]],12,.53)
+      b.cord(0xffc6b8,.004,[[.071,.212,-.2],[.113,.217,-.218],[.176,.217,-.218],[.207,.209,-.207]])
+      b.cord(white,.005,[[.189,.215,-.221],[.2,.185,-.225]])
+      b.oval(0xffca61,.144,.18,-.226,.016,.016,.004)
     }
   }
   // A soft gradient along the armhole reads as cloth occlusion in sunlight.
@@ -570,6 +610,13 @@ function sleeves(upper,fore,style,palette,street,opposite=false){
       fore.loft(accent,[[-.224,.078,.089,-.005],[-.153,.091,.102,-.002]],n)
     }
   }
+  if(near&&style===5){
+    upper.loft(0x0c5169,[[-.144,.132,.143],[-.131,.139,.147],[-.121,.138,.147,0,1,0,white],[-.11,.135,.144,0,1,0,white]],n)
+    if(opposite){
+      // Festival wristband. Kept on the same wrist in every grip pose.
+      fore.loft(accent,[[-.206,.072,.078,-.003],[-.191,.073,.08,-.003],[-.184,.075,.081,-.003,1,0,white]],n)
+    }
+  }
   if(near&&style===1)upper.loft(white,[[-.138,.134,.14],[-.129,.14,.149]],n)
   fore.loft(skin,[[-.255,.055,.061,-.012],[-.211,.063,.069,-.004],...(long?[]:[[-.144,.076,.086],[-.088,.094,.108,.002],[-.044,.097,.111,.003],[.004,.092,.1,.004],[.024,.082,.091,.004]])],n)
   if((long||work)&&!(near&&style===0)){
@@ -621,17 +668,22 @@ function sleeves(upper,fore,style,palette,street,opposite=false){
     for(let i=0;i<4;i++){
       const z=-.044+.0215*i,y=-.311+[.002,0,.003,.009][i],r=[.0118,.012,.011,.0095][i]
       const end=y-[.061,.066,.062,.052][i]
+      const spread=(i-1.5)*.004
+      if(!fist||style===0){
+        // Knuckles and faint tendon ridges share the back of the palm.
+        hand.cord(skin,.0048,[[-s*.019,-.257,z*.55,.12],[-s*.024,y+.027,z*.87,.68],[-.023*s,y+.01,z,.92],[-.021*s,y-.002,z,.08]],5)
+      }
       const path=fist?[
         [-.012*s,y+.024,z,1.1],[-.018*s,y-.005,z,1.13],[-.015*s,y-.019,z,1.05],
         [.004*s,y-.026,z,1],[.025*s,y-.022,z,.95],[.033*s,y-.008,z,.91],
         [.031*s,y+.005,z,.85],[.024*s,y+.011,z,.24]
       ]:[
         [-.008*s,y+.018,z,1.02],[-.009*s,y-.002,z,1.08],[-.004*s,y-.022,z,.91],
-        [s*.001,end+.022,z+.001,.87],[s*.009,end+.006,z+.003,.73],
-        [s*.014,end+.001,z+.004,.52],[s*.016,end,z+.004,.05]
+        [s*.001,end+.022,z+.001+spread*.76,.87],[s*.009,end+.006,z+.003+spread,.73],
+        [s*.014,end+.001,z+.004+spread,.52],[s*.016,end,z+.004+spread,.05]
       ]
       hand.cord(skin,r,path,8)
-      if(!fist)hand.oval(nail,s*.001,end+.009,z+.003,.002,.007,.005,-.36*s,0,0,6)
+      if(!fist)hand.oval(nail,s*.001,end+.009,z+.003+spread,.002,.007,.005,-.36*s,0,0,6)
       if(fist)hand.cord(0xd99070,.0011,[[s*.013,y-.027,z-r*.75,.14],[s*.015,y-.036,z],[s*.015,y-.027,z+r*.75,.14]],4)
     }
     if(fist){
@@ -671,7 +723,7 @@ export function figure(style,articulated=style===0||style===5,street=false,varia
 // The crowd swaps rigs as people pass the camera. Keep each moving face's
 // positions private, while sharing immutable normals, colours and indices.
 const facialState=new WeakMap()
-export function animatePortrait(mesh,t,{blink=0,gaze=0,smile=0,tension=0,seed=0}={}){
+export function animatePortrait(mesh,t,{blink=0,gaze=0,smile=0,tension=0,seed=0,focus=0}={}){
   const source=mesh.geometry
   const features=source.userData.features
   if(!features)return
@@ -690,7 +742,7 @@ export function animatePortrait(mesh,t,{blink=0,gaze=0,smile=0,tension=0,seed=0}
   const {pos,base}=state,out=pos.array
   const cycle=3.87+.7*sin(seed*5)
   const q=((t+seed*3)%cycle+cycle)%cycle
-  const shut=max(blink,min(1,q/.069,max(0,(.207-q)/.111)))
+  const shut=max(blink,(1-focus)*min(1,q/.069,max(0,(.207-q)/.111)))
   // Keep a settled face completely static between glances and blinks.
   gaze=Math.round(16*min(1,max(-1,gaze)))/16
   if(state.shut===shut&&state.gaze===gaze&&state.smile===smile&&state.tension===tension)return

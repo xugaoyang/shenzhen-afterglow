@@ -1,5 +1,43 @@
 import {routes,greeting} from '../domain/encore.js'
 import {fleet} from '../domain/neighborhood.js'
+import {nextCar} from '../domain/baybook.js'
+import {vinylTip} from '../domain/coast.js'
+import {places} from '../domain/places.js'
+import {driveGoals,driveProgress} from '../domain/garage.js'
+
+const store=places.find(p=>p.id==='shop')
+
+// Keep the action in sync with what the player can do after settlement.
+// The suggested record uses the exact same lookup as the navigation action.
+function afterRide(save){
+  const missing=Object.keys(routes).find(key=>!save.encore.tickets[key])
+  if(missing){
+    const route=routes[missing]
+    return {act:'encore-again',title:'还差一张「'+route.name+'」',hint:route.via+' · 首趟 +¥'+route.fare,label:'从东门选路'}
+  }
+  const car=nextCar(save)
+  if(car){
+    if(!car.short)return {act:'trial-info',title:'已攒够 ¥'+car.cost+' · 薄荷 S',hint:'免费试驾 45 秒，随时归还',label:'去试驾'}
+    const tip=vinylTip(save,store)
+    const title='薄荷 S 还差 ¥'+car.short
+    if(tip)return {act:'vinyl',title,hint:'附近有张唱片 · 拾取 +¥200',label:'去找'+tip.point.name}
+    return {act:'jobs',title,hint:'再跑一单，攒够车款',label:'城市委托'}
+  }
+  const goal=driveGoals[save.vehicle]
+  const {unlocked,equipped}=driveProgress(save)
+  const title=fleet[save.vehicle].name+' · '+goal.name
+  if(!unlocked)return {act:'garage',title,hint:'专属漆挑战 · '+goal.task,label:'查看挑战'}
+  if(!equipped)return {act:'garage',title,hint:'专属车漆已解锁',label:'去车库换色'}
+  const next=save.owned.find(i=>!driveProgress(save,i).unlocked)
+  if(next!=null)return {act:'garage',title:fleet[next].name+' · '+driveGoals[next].name,hint:'在车库换车，挑战专属漆',label:'去车库'}
+  return {act:'journal',title:'专属车漆已解锁',hint:'到海湾手记看看下一站',label:'海湾手记'}
+}
+
+const bridgeStamp=`<svg class="bridgeStamp" viewBox="0 0 170 75" aria-hidden="true">
+  <path d="M4 55h164M4 58h164M66 10v54m4-54v54m42-36v36m4-36v36M4 54l62-41-41 41 41-24-23 24 23-8m4-34 22 42-22-24 11 24m11 0 20-24-7 24m11-24 48 24-48-12 25 12M8 63h30m8 4h52m13-3h41M79 71h50"/>
+  <path fill="currentColor" d="m127 2 3 8 9 1-7 5 2 9-7-5-7 5 2-9-7-5 9-1Z"/>
+  <path d="M33 7v10m-5-5h10m109 13v8m-4-4h8M89 4v8m-4-4h8"/>
+</svg>`
 
 // A printed route map for the two keepsakes. The passenger photograph below
 // always comes from the actual camera, never from this illustration.
@@ -24,35 +62,43 @@ export function createEncorePanels(ui,save){
   const {open,btn,header,row,icon}=ui
   const ticket=(route)=>{
     const t=save.encore.tickets[route],r=routes[route]
-    return '<div class="rideStub '+(t?'kept':'')+'"><small>SBY　/　'+(route==='photo'?'02':'01')+'</small><strong>'+r.name+
-      '</strong><span>'+r.via+' · '+(t?'雨夜 · '+fleet[t.vehicle].name:'首趟 +¥'+r.fare)+'</span><i></i></div>'
+    return '<div class="rideStub '+(t?.special?'kept starTicket':t?'kept':'')+'"><small>SBY　/　'+(route==='photo'?'02':'01')+
+      (t?.special?'　★ 星桥同框':'')+'</small><strong>'+r.name+
+      '</strong><span>'+r.via+' · '+(t?'雨夜 · '+fleet[t.vehicle].name:'首趟 +¥'+r.fare)+'</span>'+
+      (t?.special?bridgeStamp:'')+'<i></i></div>'
   }
   const quote=(who,line)=>'<p class="afterLine"><b>'+who+'</b>'+line+'</p>'
   function invite(){
+    const assist=ui.isTouch()?'点左转':'按 A'
     open('encore-intro',header('SHENZHEN BAY　 /　 22:40','散场以后')+
       rainline+quote('鹏城便利 · 司机','我得回去交班了，能替我接个人吗？春茧东门，挥灯棒的姑娘叫小夏。')+
       '<div class="stubPair">'+ticket('direct')+ticket('photo')+'</div>'+
-      '<p class="fine">不限时 · 驾驶自己的'+fleet[save.vehicle].name+'前往东门，停稳后选择回程路线。</p>'+
-      row(btn('resume','稍后再说'),btn('encore-start',icon('wheel')+'接单出发',true)))
+      '<p class="fine">不限时 · 驾驶'+fleet[save.vehicle].name+'。东门前方路口可'+assist+'辅助掉头，再靠边停稳接人。</p>'+
+      row(btn('resume','稍后再说'),save.encore.endings.length?btn('encore-again','从东门选路'):'',btn('encore-start',icon('wheel')+'接单出发',true)))
   }
   function choose(){
     open('encore-choice','<header><div><small>春茧东门　 /　 返程</small><h1>往哪边走？</h1></div></header>'+
       quote('小夏',greeting(save))+
       '<div class="stubPair routeChoices">'+
-      [['direct','直接回店','调头沿滨海大道南行'],['photo','海边留影','停靠栈道，拍照后回店']].map(([k,name,note])=>
-        '<button data-act="encore-'+k+'"><span>'+(save.encore.tickets[k]?'已收录':'新车票')+'　 /　'+routes[k].name+'</span><strong>'+name+' →</strong><span>'+note+'</span></button>').join('')+
+      [['direct','直接回店','沿滨海大道南行，靠边送客'],['photo','海边留影','向左掉头停靠海侧，拍照后回店']].map(([k,name,note])=>
+        '<button data-act="encore-'+k+'"><span>'+(save.encore.tickets[k]?.special?'★ 星桥同框':save.encore.tickets[k]?'已收录':'新车票')+
+        '　 /　'+routes[k].name+'</span><strong>'+name+' →</strong><span>'+note+'</span></button>').join('')+
       '</div>'+row(btn('free','结束接送')))
   }
-  function photo(src){
-    open('encore-picture',header('深圳湾　 /　 海鸥栈道','把这张带走？')+
+  function photo(src,special=false){
+    const caption=src&&special?'★ 星桥同框　 /　 '+(save.encore.tickets.photo?.special?'海鸥栈道':'回店可获特别票面'):'深圳湾　 /　 海鸥栈道'
+    open('encore-picture',header(caption,'把这张带走？')+
       (src?'<img class="afterPicture" alt="小夏的雨夜留影" src="'+src+'">':'<p>本次未能保存画面，可以重拍或继续回店。</p>')+
+      (src&&!special&&!save.encore.tickets.photo?.special?'<p class="fine afterTip">想要特别票面？选远景，招呼小夏，把她的笑容、灯棒和大桥一起拍下。</p>':'')+
       row(btn('resume','再拍一张'),btn('encore-keep',src?'收入影集 · 回店':'继续回店',true)))
   }
-  function result(route,amount,prize,photoTaken){
+  function result(route,amount,prize,photoTaken,clean){
+    const {act,title,hint,label}=afterRide(save)
     open('encore-result',header('散场以后　 /　 车票 '+save.encore.endings.length+' / 2',routes[route].name)+
-      quote('小夏',route==='photo'?'这场雨，倒像是演唱会的最后一首歌。':'你等我一下，我进去买两个热饭团。')+
+      quote('小夏',route==='photo'?'这场雨，倒像是演唱会的最后一首歌。':clean?'开得真稳！等我买两个热饭团，请你吃一个。':'你等我一下，我进去买两个热饭团。')+
       ticket(route)+'<p class="fine">'+[amount?'首次收录 +¥'+amount:'车票已收录',photoTaken?'照片已放入影集':'',prize].filter(Boolean).join('　·　')+'</p>'+
-      row(btn('free','回到街头'),btn('journal','海湾手记'),btn('encore-start',save.encore.endings.length<2?'试试另一条路':'再接一趟',true)))
+      '<div class="nextRide"><div><strong>'+title+'</strong><span>'+hint+'</span></div>'+btn(act,label+icon('arrow'),true)+'</div>'+
+      row(btn('free','回到街头'),act==='journal'?'':btn('journal','海湾手记'),btn('encore-start','从头接单'),act==='encore-again'?'':btn('encore-again','从东门选路')))
   }
   function pause(s){
     open('encore-pause',header('雨夜接送　 /　 暂停','散场以后')+

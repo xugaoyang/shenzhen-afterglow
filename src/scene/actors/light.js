@@ -51,15 +51,18 @@ export function actorLighting(scene){
     const gate=guest?(dark?1:weather==='sunset'?.24:.09)*
       (1-MathUtils.smoothstep(Math.hypot(p.x+24,p.z+120),4.1,9.8)):0
     const wand=guest&&dark?1-gate:0
+    // The light stick doubles as a small warm bounce in the portrait.
+    // Match the guest's face to her neck and forearms across camera cuts.
+    const portrait=p.portrait?wand*(.88+.12*(p.pose||0)):0
     const fill=k*(1-gate)
     const red=r*exposure*(1-gate),green=g*exposure*(1-gate),blue=b*exposure*(1-gate)
     if(materials.face)materials.face.color.setRGB(
-      1+1.38*fill+red+2.84*gate+.55*wand,1+.89*fill+green+1.45*gate,1+.64*fill+blue+.34*gate+.22*wand)
+      1+1.38*fill+red+2.84*gate+.55*wand+1.11*portrait,1+.89*fill+green+1.45*gate+.95*portrait,1+.64*fill+blue+.34*gate+.22*wand+.56*portrait)
     materials.coat.color.setRGB(
-      1+.57*fill+.77*red+1.27*gate,1+.71*fill+.77*green+.63*gate,1+.9*fill+.77*blue+.14*gate)
+      1+.57*fill+.77*red+1.27*gate+1.21*portrait,1+.71*fill+.77*green+.63*gate+.87*portrait,1+.9*fill+.77*blue+.14*gate+.51*portrait)
     materials.hand.color.setRGB(
-      1+1.02*fill+red+2.28*gate+.56*wand,1+.76*fill+green+1.06*gate,1+.69*fill+blue+.25*gate+.16*wand)
+      1+1.02*fill+red+2.28*gate+.56*wand+1.04*portrait,1+.76*fill+green+1.06*gate+.74*portrait,1+.69*fill+blue+.25*gate+.16*wand+.47*portrait)
     if(materials.leg)materials.leg.color.setRGB(
-      1+.24*fill+.4*red+.55*gate,1+.31*fill+.4*green+.3*gate,1+.45*fill+.4*blue+.1*gate)
+      1+.24*fill+.4*red+.55*gate+1.06*portrait,1+.31*fill+.4*green+.3*gate+.61*portrait,1+.45*fill+.4*blue+.1*gate+.29*portrait)
   }
 }

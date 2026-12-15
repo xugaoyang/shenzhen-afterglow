@@ -1,12 +1,13 @@
 import * as T from 'three'
 import {figure} from '../actors/life.js'
+import {shuttleStop,shuttleBanner,shuttleMap,departure,umbrellas} from './aftershow.js'
 
 const mint=0x70ffdd,pink=0xff6494,orange=0xff904a,ink=0x17233b
 const {PI,sin,cos}=Math
 const billboard=[0,330,576,894], marquee=[0,0,1536,320], pennant=[590,330,180,810]
 const stopSign=[790,910,396,296],curbStencil=[590,1152,180,78]
 const placard=i=>[790,330+i*150,396,138]
-const halo=[1210,330,300,300],beam=[1210,652,300,560]
+const halo=[1210,330,300,300],beam=[1210,652,300,233]
 
 // A shared print sheet for the tour. Only standard canvas operations are
 // used so the software and WebGL renderers see the same posters.
@@ -91,6 +92,25 @@ function artwork(){
     txt(title,91,w/2,h/2,i%2?'#ff95ae':cyan,316)
     flare(34,h/2,15,white);flare(w-34,h/2,15,white)
   }))
+  region(shuttleBanner,(w,h)=>{
+    p.fillStyle='#174651';p.fillRect(0,0,w,h)
+    p.fillStyle=cyan;p.fillRect(0,0,7,h)
+    txt('春茧东门',39,102,32,white,161)
+    txt('散场接驳',22,252,22,cyan,106)
+    txt('SHUTTLE',16,252,45,cyan,106)
+  })
+  region(shuttleMap,(w,h)=>{
+    grad(w,h,'#f3eae3','#bddecb','#8dc8bd')
+    p.fillStyle='#153b49';p.fillRect(0,0,w,45)
+    txt('B07　·　散场接驳线',24,158,23,white)
+    p.fillStyle='#006e6f';p.fillRect(38,102,240,6)
+    for(let i=0;i<4;i++){
+      const x=40+i*79
+      p.fillStyle=i===0?'#ca5741':'#056272';p.beginPath();p.arc(x,105,9,0,2*PI);p.fill()
+      txt(['春茧东门','海鸥栈道','鹏城便利','听风廊'][i],15,x,i%2?138:76,night,71)
+    }
+    txt('22 : 00   —   23 : 30     /     每 10 分钟一班',14,159,179,night)
+  })
   region(stopSign,(w,h)=>{
     grad(w,h,'#103150','#242451','#77265a')
     p.fillStyle=cyan;p.fillRect(0,0,w,83)
@@ -160,9 +180,9 @@ function panel(batch,x,y,z,angle,w,h,rect,color=0xffffff){
 }
 
 // Print both sides with correct reading direction.
-function print(batch,x,y,z,angle,w,h,rect){
-  panel(batch,x,y,z,angle,w,h,rect)
-  panel(batch,x,y,z,angle+PI,w,h,rect)
+function print(batch,x,y,z,angle,w,h,rect,color){
+  panel(batch,x,y,z,angle,w,h,rect,color)
+  panel(batch,x,y,z,angle+PI,w,h,rect,color)
 }
 
 function pickup(scene,map){
@@ -182,7 +202,7 @@ function pickup(scene,map){
   label.build(scene,'海风 LIVE • 歌迷上车点',{map,side:T.FrontSide})
 }
 
-function entrance(scene,map){
+function entrance(scene,map,solids){
   const frame=new Batch(),prints=new Batch(),led=new Batch(),glow=new Batch()
   const x=-24.95,z=-120
   // Flush inlays on the east forecourt and reflective kerb paint. Leave
@@ -195,31 +215,36 @@ function entrance(scene,map){
     frame.quad([-9.646,.095,a-.31],[-9.49,.095,a-.31],[-9.49,.095,a+.31],[-9.646,.095,a+.31],j%2?ink:0xffc951)
   }
   // The existing lobby sign tops out at 7.31 m; leave its wording visible.
-  frame.box(x,9.82,z,.65,4.53,22.3,ink)
-  panel(prints,x+.34,9.82,z,PI/2,22,4.42,marquee)
+  // Recess a slimmer header between the pylons so the lattice remains
+  // readable on approach. The station below borrows this same print sheet.
+  shuttleStop(frame,led,prints,panel,solids)
+  frame.box(x,8.96,z,.65,2.94,14.21,ink)
+  panel(prints,x+.34,8.96,z,PI/2,14,2.86,marquee,0xe7ebeb)
+  frame.box(x,10.34,z,.32,.18,20.74,ink)
+  frame.box(x,7.51,z,.32,.18,20.74,ink)
   for(const s of [-1,1]){
-    const neon=s>0?pink:mint,side=z+s*11.35
-    for(const dz of [-.39,.39])frame.box(x,6.05,side+dz,.28,12,.12,ink)
+    const neon=s>0?0xdc6692:0x57cabe,side=z+s*10.38
+    for(const dz of [-.39,.39])frame.box(x,5.27,side+dz,.28,10.48,.12,ink)
     frame.box(x,.33,side,.94,.54,1.25,ink)
-    for(let j=0;j<12;j++){
+    for(let j=0;j<10;j++){
       const a=side+.35*(j%2?1:-1),b=2*side-a
       frame.quad([x,.14+j,a],[x,1.14+j,b],[x,1.26+j,b],[x,.26+j,a],0x324459)
       led.box(x+.16,1+j,side,.13,.10,.73,j%3?neon:0xffedc3)
     }
-    led.box(x+.25,6.05,side+s*.53,.14,12,.13,neon)
-    led.box(x+.4,9.82+s*2.28,z,.1,.11,22.45,neon)
+    led.box(x+.25,5.27,side+s*.53,.14,10.48,.095,neon)
+    led.box(x+.4,8.96+s*1.49,z,.1,.075,14.29,neon)
     led.box(x+.38,3.72,z+s*8.52,.12,.12,3.6,neon)
     for(let n=0;n<5;n++) {
-      const zz=z+s*(1.08+2.26*n)
-      frame.box(x,12.27,zz,.47,.47,.58,ink)
-      led.box(x+.27,12.27,zz,.12,.26,.38,n%2?mint:orange)
-      panel(glow,x+.39,12.27,zz,PI/2,2.2,2.2,halo,n%2?mint:orange)
+      const zz=z+s*(1.02+2*n)
+      frame.box(x,10.64,zz,.47,.47,.58,ink)
+      led.box(x+.27,10.64,zz,.12,.26,.38,n%2?mint:orange)
+      panel(glow,x+.39,10.64,zz,PI/2,1.64,1.64,halo,n%2?mint:orange)
     }
     // Human-scale wayfinding pylons frame the plaza below the stadium
     // crown. Use the same axes for the poster, its bezel and the footings.
     const theta=PI/2-s*.79,px=-23.8,pz=z+s*30
-    const width=4.32,height=6.71,base=1.15,mid=base+height/2
-    print(prints,px,mid,pz,theta,width,height,billboard)
+    const width=3.54,height=5.49,base=.88,mid=base+height/2
+    print(prints,px,mid,pz,theta,width,height,billboard,0xb5c1c7)
     for(const edge of [-1,1]){
       const dx=edge*(width/2+.08),a=px+dx*cos(theta),b=pz-dx*sin(theta)
       frame.box(a,(base+height)/2,b,.19,base+height,.19,ink)
@@ -230,10 +255,10 @@ function entrance(scene,map){
       glow.quad([a-1,.091,b+1],[a+1,.091,b+1],[a+1,.091,b-1],[a-1,.091,b-1],neon,halo)
     }
     for (let j=0;j<3;j++){
-      const ax=-16.2-3.22*j,bz=z+s*(6.75+.75*j)
+      const ax=-16.73-3.08*j,bz=z+s*(6.75+.75*j)
       frame.box(ax,2.98,bz,.08,5.81,.08,ink)
       const a=PI/2-s*.46
-      print(prints,ax+.55*cos(a),3.51,bz-.55*sin(a),a,1.1,4.68,pennant)
+      print(prints,ax+.55*cos(a),3.51,bz-.55*sin(a),a,1,4.05,pennant,0xbec5cf)
       led.box(ax,5.98,bz,.12,.29,.12,neon)
     }
     // Light strips on the plaza, outside the central pedestrian route.
@@ -248,19 +273,19 @@ function entrance(scene,map){
   // a small arc while keeping each foot fixed on the fixture.
   const lights=new Batch()
   for(const s of [-1,1])for(const offset of [0,1]){
-    const zz=z+s*(7.86+offset*2.26)
-    lights.quad([x,12.37,zz+.12],[x,12.37,zz-.12],[x+1,24,zz-2],[x+1,24,zz+2],offset?pink:mint,beam)
+    const zz=z+s*(7.02+offset*2)
+    lights.quad([x,10.87,zz+.12],[x,10.87,zz-.12],[x+1,21,zz-2],[x+1,21,zz+2],offset?pink:mint,beam)
   }
   const beams=lights.build(scene,'Sunset stage lighting',{map,blending:T.AdditiveBlending,transparent:true,depthWrite:false,forceSinglePass:true})
   beams.frustumCulled=false
   const p=beams.geometry.attributes.position
   return (t,distance)=>{
-    pulse.material.color.setScalar(.87+.115*cos(4.36*t))
+    pulse.material.color.setScalar(.79+.072*cos(4.36*t))
     beams.visible=distance<142
     if(!beams.visible)return
     for(let j=0;j<4;j++){
       const offset=j%2,s=j<2?-1:1
-      const dest=z+s*(7.86+offset*2.26+(offset?3:-4)+3*sin(.93*t+offset*2.31))
+      const dest=z+s*(7.02+offset*2+(offset?3:-4)+3*sin(.93*t+offset*2.31))
       p.setZ(4*j+2,dest-2.26);p.setZ(4*j+3,dest+2.26)
     }
     p.needsUpdate=true
@@ -306,7 +331,7 @@ function distantFan(index){
 
 // Stage fans use the same body proportions, outfits and facial geometry
 // as the district's pedestrians. All instances share three draw calls per
-// outfit. Only the waving arm and its attached light stick move each frame.
+// outfit. Reuse four sets of joints on the walk to the shuttle.
 function audience(scene,map){
   const crowd=new T.Group()
   crowd.name='Spring Cocoon • fans'
@@ -327,6 +352,7 @@ function audience(scene,map){
   }))
   const colors=[mint,pink,orange,0xfff0ac]
   const wands=instances(new T.BoxGeometry(.048,.46,.048),new T.MeshBasicMaterial(),16)
+  const {roof,canopy}=umbrellas(crowd)
   const groupCounts=[0,0,0,0],V=new T.Vector3(),R=new T.Euler(),Q=new T.Quaternion()
   const joint=new T.Matrix4(),stick=new T.Matrix4().makeTranslation(0,-.803,0)
   function pose(x,y,z,rx,rz){
@@ -338,16 +364,16 @@ function audience(scene,map){
   const fans=[
     [-10.77,-116.3,.42,1,0],[-10.88,-114.67,.53,2,-1],
     [-10.8,-125.45,-.08,3,-1],[-10.91,-126.81,-.39,0,1],
-    [-15.27,-115.81,.32,2,2],[-16.52,-116.59,-.68,0,-1],
-    [-17.41,-115.28,-.56,1,-1],[-18.69,-114.29,1.03,3,-1],
+    [-18.57,-115.61,.32,2,2],[-14.44,-115.05,0,0,-1,0],
+    [-15.68,-115.41,0,1,-1,1],[-14.44,-116.87,0,3,-1,2],
     // Keep the farewell camera clear as it moves in from the east.
-    [-19.94,-113.92,-.28,2,0],[-21.84,-113.66,-.38,1,-1],
+    [-19.94,-113.92,-.28,2,0],[-15.68,-117.22,0,1,-1,3],
     [-15.72,-124.39,.42,3,3],[-17.08,-123.61,.71,2,-1],
     [-17.84,-125.24,.39,0,-1],[-20.07,-124.25,.72,1,1],
     [-21.16,-124.91,-.31,3,-1],[-22.37,-124.16,.82,0,-1]
   ]
   let n=0
-  for(const [x,z,angle,style,label] of fans){
+  for(const [x,z,angle,style,label,walker] of fans){
     const [body,legs,arms]=outfits[style],index=groupCounts[style]++
     const scale=.944+.072*cos(2.31*n+angle),yaw=-PI/2+angle
     const root=new T.Matrix4().makeRotationY(yaw).scale(V.setScalar(scale)).setPosition(x,.073,z)
@@ -360,7 +386,8 @@ function audience(scene,map){
       else if(s===(n%2?1:-1)) apply(arms,slot,pose(s*.239,1.303,-.034,.16,s*.098))
       else {
         wands.setColorAt(walkers.length,new T.Color(colors[(n+1)%4]))
-        walkers.push({slot,arms,root,s,phase:n*1.73})
+        walkers.push({slot,arms,root,s,phase:n*1.73,
+          trip:walker===undefined?null:{body,legs,index,walker,scale,x,z,shadow:n*4}})
       }
     }
     if(label>=0){
@@ -373,10 +400,61 @@ function audience(scene,map){
   for(let j=0;j<4;j++)outfits[j].forEach((m,i)=>m.count=groupCounts[j]*(i?2:1))
   wands.count=walkers.length
   signs.build(crowd,'Concert placards',{map,side:T.FrontSide})
-  shadows.build(crowd,'Fan shadows',{transparent:true,opacity:.36,depthWrite:false,forceSinglePass:true})
-  const stageBounds=new T.Sphere(new T.Vector3(-18.5,1.15,-120),7.9)
+  const shade=shadows.build(crowd,'Fan shadows',{transparent:true,opacity:.36,depthWrite:false,forceSinglePass:true})
+  const feet=shade.geometry.attributes.position
+  feet.setUsage(T.DynamicDrawUsage)
+  shade.frustumCulled=false
+  const stageBounds=new T.Sphere(new T.Vector3(-17,1.15,-113),15.5)
+  // Dynamic actors now leave the rest of their source crowd. The outer
+  // frustum test covers both the starting group and the shuttle stop.
+  for(const mesh of crowd.children)if(mesh.isInstancedMesh){
+    mesh.instanceMatrix.setUsage(T.DynamicDrawUsage)
+    mesh.boundingSphere=stageBounds
+  }
+  const hand=new T.Matrix4(),shaft=new T.Matrix4()
+  const state={}
+  let since,story,wet
+  const enamel=new T.Color()
+  function depart(w,i,elapsed,rain){
+    const {root,arms,s,slot,phase,trip}=w
+    const {body,legs,index,walker,scale,x,z,shadow}=trip
+    const {travel,yaw,pace,swing,fold,wave}=departure(state,elapsed,walker)
+    const stop=-100.19-.37*(walker%2)-2.55*(walker>>1)
+    const at=z+(stop-z)*travel
+    root.makeRotationY(yaw).scale(V.setScalar(scale)).setPosition(x,.073+.034*pace*swing*swing,at)
+    body.setMatrixAt(index,pose(0,.87,0,.021*pace,.029*swing).premultiply(root))
+    legs.setMatrixAt(index*2,pose(-.094,.87,0,-.405*swing,-.05).premultiply(root))
+    legs.setMatrixAt(index*2+1,pose(.094,.87,0,.405*swing,.05).premultiply(root))
+    body.instanceMatrix.needsUpdate=legs.instanceMatrix.needsUpdate=true
+    for(let k=shadow;k<shadow+4;k++)feet.setZ(k,shadows.points[3*k+2]+at-z)
+    const free=walker%2===0&&rain
+    const lift=free?wave:.1
+    arms.setMatrixAt(slot-s,pose(-s*.239,1.303,-.034,.13+s*.38*swing+lift*2.25,-s*(.1+.53*lift)).premultiply(root))
+    if(free){
+      // Tilt the ribs back over the head while crossing the forecourt.
+      if(wet!==rain)wands.setColorAt(i,enamel.setHex(0x8c9a9e))
+      const a=pose(.239*s,1.303,-.034,1.2-.12*fold,s*.085).premultiply(root)
+      arms.setMatrixAt(slot,a)
+      V.set(0,-.568,0).applyMatrix4(a)
+      hand.makeRotationFromEuler(R.set(.35*(1-fold),yaw,.18*s*(1-fold),'YXZ')).setPosition(V)
+      shaft.makeScale(.36,2.44,.36).setPosition(0,.4,0).premultiply(hand)
+      wands.setMatrixAt(i,shaft)
+      canopy(walker>>1,hand,fold)
+    }else{
+      if(wet!==rain&&walker%2===0)wands.setColorAt(i,enamel.setHex(colors[(shadow/4+1)%4]))
+      const angle=.38-s*.31*swing+(1-pace)*(1.67+.44*sin(elapsed*3.7+phase))
+      const a=pose(.239*s,1.303,-.034,angle,s*(.12+.62*wave)).premultiply(root)
+      arms.setMatrixAt(slot,a)
+      wands.setMatrixAt(i,a.multiply(stick))
+    }
+  }
   const frustum=new T.Frustum(),view=new T.Matrix4()
-  return function cheer(distance,t,camera,encore){
+  return function cheer(distance,t,camera,model){
+    const encore=model.guest?.phase==='thanks'?Math.min(1,model.guest.progress*3):0
+    if(story!==model.encore){story=model.encore;since=undefined}
+    if(story&&since===undefined&&distance<40)since=t
+    const elapsed=story?t-(since??t):t
+    const rain=scene.userData.weather==='rain'
     if(camera){
       camera.updateMatrixWorld()
       frustum.setFromProjectionMatrix(view.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse))
@@ -393,7 +471,9 @@ function audience(scene,map){
         outfits[i].forEach((mesh,j)=>mesh.geometry=kit[j])
       }
     }
+    roof.visible=rain
     for(let i=0;i<walkers.length;i++){
+      if(walkers[i].trip){depart(walkers[i],i,elapsed,rain);continue}
       const {root,s,phase,slot,arms}=walkers[i]
       const offset=phase*(1-encore*.94)
       const swing=sin(4.36*t+offset),lift=cos(2.18*t+offset)
@@ -402,17 +482,18 @@ function audience(scene,map){
       wands.setMatrixAt(i,mat.multiply(stick))
     }
     for(const [,,arms] of outfits)arms.instanceMatrix.needsUpdate=true
-    wands.instanceMatrix.needsUpdate=true
+    if(wet!==rain){wet=rain;wands.instanceColor.needsUpdate=true}
+    feet.needsUpdate=wands.instanceMatrix.needsUpdate=true
   }
 }
 
-export function buildConcert(scene){
-  const map=artwork(),pulse=entrance(scene,map),cheer=audience(scene,map)
+export function buildConcert(scene,solids=[]){
+  const map=artwork(),pulse=entrance(scene,map,solids),cheer=audience(scene,map)
   pickup(scene,map)
   return function update(model,t,camera){
     const {x,z}=model.player
     const distance=Math.hypot(x+18,z+120)
     pulse(t,distance)
-    cheer(distance,t,camera,model.guest?.phase==='thanks'?Math.min(1,model.guest.progress*3):0)
+    cheer(distance,t,camera,model)
   }
 }

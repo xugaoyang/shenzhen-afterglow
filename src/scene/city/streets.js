@@ -676,7 +676,7 @@ export function buildStreets(scene, solids, atlasSun, sky) {
     projectionView.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse);
     frustum.setFromProjectionMatrix(projectionView);
     for(const p of phases)p.state=trafficSignal(p.x,p.z,t,p.axis);
-    nightLights(camera,weather==='night'||weather==='rain');
+    nightLights(camera,weather==='night'||weather==='rain',t);
     for(const mesh of bands){
       mesh.visible=mesh.geometry.boundingSphere.center.distanceToSquared(camera.position)<125*125
     }

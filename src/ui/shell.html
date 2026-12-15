@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="zh-CN"><head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
-<meta name="description" content="雨夜接小夏离开春茧，沿深圳湾追赶日落。沿海跟跑、抓拍海鸥、试驾新车，或探索街头与城市委托。"><meta name="theme-color" content="#0e1726"><title>鹏城余晖 · 深圳湾 v0.13.0</title>
+<meta name="description" content="雨夜接小夏离开春茧，沿深圳湾追赶日落。沿海跟跑、抓拍海鸥、试驾新车，或探索街头与城市委托。"><meta name="theme-color" content="#0e1726"><title>鹏城余晖 · 城市呼吸 v0.14.0</title>
 <style>/*STYLE*/</style>
 </head><body>
 <svg style="display:none" xmlns="http://www.w3.org/2000/svg">
@@ -50,6 +50,9 @@
  <div id="lens" hidden><div class="gridlines"></div><div class="focus"></div><span id="focusText"></span></div>
  <button id="ticket" data-act="explore" hidden><span class="beat"><i></i><i></i><i></i><i></i><i></i></span><span><b id="eventName">街头邂逅</b><small id="eventPlace"></small></span><svg><use href="#arrow"/></svg></button>
  <button id="use" data-act="interact" hidden></button>
+ <button class="afterWave" data-act="encore-wave"><svg><use href="#talk"/></svg>招呼小夏 <kbd>H</kbd></button>
+ <button id="afterSkip" hidden data-act="interact">跳过 <kbd>E</kbd></button>
+ <div id="afterFocus"></div>
  <button class="afterZoom" data-act="view"><svg><use href="#view"/></svg>远近景 <kbd>V</kbd></button>
  <button id="forecast" data-act="climate" aria-label="切换天气"></button>
  <div id="notice"></div><div id="prompt"></div>
@@ -88,7 +91,7 @@
  </div>
  <button data-display-open aria-haspopup="dialog" aria-label="画面与性能"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7h3m6 0h9M3 17h9m6 0h3"/><circle cx="9" cy="7" r="3"/><circle cx="15" cy="17" r="3"/></svg>画质</button>
  <div id="skySwitch"></div>
- <div class="showCar"><em id="carLabel"></em><span>v0.13.0</span></div>
+ <div class="showCar"><em id="carLabel"></em><span>v0.14.0 · 城市呼吸</span></div>
 </section>
 <section id="overlay" hidden><article id="panel"></article></section>
 <aside id="performanceStats" aria-label="运行数据" hidden><b id="frameRate"></b><span id="frameDetail"></span><span id="frameResources"></span><span id="frameGeometry"></span></aside>

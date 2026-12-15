@@ -140,6 +140,23 @@ export const waterFragment=`
     slope.y+=shoal*.049*sin(shore*.91+t*1.68+p.y*1.12+chop.y);
     slope+=vec2(slope.y,-slope.x)*swell.x*.32;
     slope*=rain?1.28:1.;
+    // Close to the railing, short-lived rings break up the rain reflection.
+    // Fade before a ripple falls below pixel size. The same wave tile and
+    // clock supply the jitter, so changing weather adds no extra pass.
+    if(rain&&d<22.&&footprint<.29){
+      vec2 tile=p*1.96;
+      vec2 cell=floor(tile);
+      vec3 seed=fract(cell.xyx*vec3(.1031,.1030,.0973));
+      seed+=dot(seed,seed.yzx+33.33);
+      seed=fract((seed.xxy+seed.yzz)*seed.zyx);
+      float age=fract(t*.91+seed.z);
+      vec2 q=fract(tile)-.5+(seed.xy-.5)*.28;
+      float dist=length(q);
+      float edge=dist-.34*age;
+      float energy=(1.-smoothstep(.015,.29,footprint))*(1.-smoothstep(10.,22.,d));
+      float ring=band(edge,.01,.058)-band(edge-.063,.01,.05);
+      slope+=q*(ring*(1.-age)*energy*.145/max(.04,dist));
+    }
     vec3 N=normalize(vec3(-slope.x,1.,-slope.y));
     vec3 r=reflect(incident,N);
     vec2 heading=normalize(sun.xz);

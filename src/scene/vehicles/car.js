@@ -1,4 +1,6 @@
 import * as T from 'three';
+import {passengerPlaces} from '../../domain/passenger.js';
+import {installCabin} from './passenger.js';
 
 // All dimensions are metres. The body is lofted over longitudinal stations.
 // Local +Z is the tail, so steering and driving don't depend on camera angles.
@@ -59,6 +61,7 @@ export function makeCar(paint = 0xff582b) {
     return material;
   }
   const enamel = gloss(paint,false), glass = gloss(0x09131e,true);
+  Object.assign(glass,{transparent:true,opacity:.51,depthWrite:false,forceSinglePass:true});
   const rubber = phong(0x171721,0x131315), carbon = phong(0x151821,0x353940);
   const recess = basic(0x090a10), chrome = phong(0xb7c4cb,0xcccccc,42);
   const gunmetal = phong(0x4a4c53), brake = phong(0xef3820);
@@ -166,10 +169,26 @@ export function makeCar(paint = 0xff582b) {
     return [x+dx+edge-waist*(.058*sin(v*PI)**2+.014*v),lerp(y,arch(z),v),q];
   }
   function mirror([x,y,z],s) { return [x*s,y,z]; }
-  patch(enamel,44,60,(u,v)=>top(lerp(-L,L,v),u*2-1));
-  box(recess,[1.5,.28,4.36],[0,.302,0]);
+  // Keep the shoulder on the door and remove the old solid deck below
+  // the cabin. The edge of each patch is shared by both moving panels.
+  const front=passengerPlaces[0].hingeZ,doorEnd=.59,sill=.86;
+  const tailEdge=v=>doorEnd-.3*(v/sill)**1.5;
+  const waist=(from,to,sign)=>patch(enamel,5,14,(u,v)=>
+    top(lerp(from,to,v),sign*lerp(.796,1,u)));
+  patch(enamel,44,20,(u,v)=>top(lerp(-L,front,v),u*2-1));
+  patch(enamel,44,24,(u,v)=>top(lerp(doorEnd,L,v),u*2-1));
+  patch(carbon,22,6,(u,v)=>top(lerp(-.965,front,v),u*1.39-.695,.005));
+  patch(carbon,22,12,(u,v)=>top(lerp(doorEnd,1.411,v),u*1.32-.66,.006));
+  waist(front,doorEnd,-1);
+  box(recess,[1.5,.063,4.36],[0,.174,0]);
   for (const s of sides) {
-    patch(enamel,144,7,(u,v)=>mirror(flank(lerp(-L,L,u),v),s));
+    if(s<0)patch(enamel,144,7,(u,v)=>mirror(flank(lerp(-L,L,u),v),s));
+    else{
+      patch(enamel,48,7,(u,v)=>flank(lerp(-L,front,u),v));
+      patch(enamel,18,7,(u,v)=>flank(lerp(tailEdge(Math.min(v,sill)),.862,u),v));
+      patch(enamel,45,7,(u,v)=>flank(lerp(.862,L,u),v));
+      patch(enamel,28,2,(u,v)=>flank(lerp(front,tailEdge(sill),u),lerp(sill,1,v)));
+    }
     patch(recess,144,1,(u,v)=>{
       const z=lerp(-L,L,u),[x,y,q]=flank(z,1);
       return [s*lerp(x,.689,v),y,q];
@@ -191,8 +210,10 @@ export function makeCar(paint = 0xff582b) {
       return [s*(width(z)+.026*sin(v*PI)),.125+v*.068+.04*pow(2*u-1,4),z];
     });
     const sidePoint = (z,v,dx=.006)=>mirror(flank(z,v,dx),s);
-    line(recess,.005,[[-.771,.01],[-.78,.13],[-.821,.27],[-.813,.53],[-.783,.76],[-.68,.876],[.221,.86],[.365,.67],[.613,.13],[.595,.02]].map(p=>sidePoint(...p)),24);
-    line(chrome,.011,[sidePoint(.328,.135,.008),sidePoint(.49,.131,.008)]);
+    if(s<0){
+      line(recess,.005,[[-.771,.01],[-.78,.13],[-.821,.27],[-.813,.53],[-.783,.76],[-.68,.876],[.221,.86],[.365,.67],[.613,.13],[.595,.02]].map(p=>sidePoint(...p)),24);
+      line(chrome,.011,[sidePoint(.328,.135,.008),sidePoint(.49,.131,.008)]);
+    }
     const scoop=(u,v)=>sidePoint(lerp(.402+.36*v,.937,u),lerp(.855-.06*u,.26-.162*u,v),.006);
     patch(recess,12,5,scoop);
     line(carbon,.015,sample(12,u=>scoop(u,1)));
@@ -222,17 +243,22 @@ export function makeCar(paint = 0xff582b) {
   }
   for(const z of [-.98,-.16,.64,1.48]) line(carbon,.012,sample(16,t=>canopy(z,2*t-1,.004)));
   for(const s of sides) {
-    patch(glass,28,5,(u,v)=>sideWindow(s,lerp(-.91,.577+.347*v,u),v));
+    if(s<0)patch(glass,28,5,(u,v)=>sideWindow(s,lerp(-.91,.577+.347*v,u),v));
+    else{
+      patch(glass,3,5,(u,v)=>sideWindow(s,lerp(-.91,front,u),v));
+      patch(glass,6,5,(u,v)=>sideWindow(s,lerp(.47,.577+.347*v,u),v));
+    }
     patch(enamel,22,5,(u,v)=>sideWindow(s,lerp(.577+.347*v,1.557,u),v));
     patch(enamel,10,3,(u,v)=>sideWindow(s,lerp(-1.093,-.91,u),v));
     line(enamel,.034,sample(24,t=>canopy(lerp(-.973,1.506,t),s)));
-    line(carbon,.015,sample(20,t=>baseWindow(lerp(-.939,.924,t),s)));
+    if(s<0)line(carbon,.015,sample(20,t=>baseWindow(lerp(-.939,.924,t),s)));
+    else{
+      line(carbon,.015,sample(5,t=>baseWindow(lerp(-.939,front,t),s)));
+      line(carbon,.015,sample(6,t=>baseWindow(lerp(doorEnd,.924,t),s)));
+    }
     line(carbon,.021,[sideWindow(s,.463,.015),sideWindow(s,.494,1)]);
     line(carbon,.012,sample(6,v=>sideWindow(s,.577+.347*v,v)));
-    line(carbon,.025,[[s*.778,.796,-.594],[s*.908,.892,-.61],[s*1.01,.899,-.584]]);
-    oval(carbon,[.125,.065,.079],[s*1.012,.912,-.582]);
-    oval(enamel,[.128,.048,.083],[s*1.017,.938,-.585]);
-    oval(chrome,[.093,.042,.021],[s*1.014,.918,-.524]);
+    if(s<0)mirrorCap(s);
     // Twin engine grilles in the deck below the glass.
     patch(recess,9,5,(u,v)=>top(lerp(1.58,2.067,v),s*(.055+u*(.551-.047*v)),.006));
     for(let i=0;i<6;i++) {
@@ -338,8 +364,28 @@ export function makeCar(paint = 0xff582b) {
     line(ice,.013,[nose(s*.885,.441,.028),nose(s*.854,.361,.029),nose(s*.794,.283,.032)]);
   }
 
-  // Wheel hubs are separate from uprights so the calipers don't spin.
+  function mirrorCap(s){
+    line(carbon,.025,[[s*.778,.796,-.594],[s*.908,.892,-.61],[s*1.01,.899,-.584]]);
+    oval(carbon,[.125,.065,.079],[s*1.012,.912,-.582]);
+    oval(enamel,[.128,.048,.083],[s*1.017,.938,-.585]);
+    oval(chrome,[.093,.042,.021],[s*1.014,.918,-.524]);
+  }
   flush(car);
+  const leaf=new T.Group();
+  patch(enamel,28,7,(u,v)=>flank(lerp(front,tailEdge(v*sill),u),sill*v));
+  waist(front,doorEnd,1);
+  patch(glass,21,5,(u,v)=>sideWindow(1,lerp(front,.47,u),v));
+  line(carbon,.015,sample(18,u=>baseWindow(lerp(front,doorEnd,u),1)));
+  line(carbon,.009,sample(12,v=>sideWindow(1,.47,v)));
+  line(recess,.006,sample(12,v=>flank(front,v*sill,.005)));
+  line(recess,.006,sample(12,v=>flank(tailEdge(v*sill),v*sill,.005)));
+  line(recess,.006,sample(12,u=>flank(lerp(front,tailEdge(sill),u),sill,.005)));
+  line(chrome,.011,[flank(.328,.135,.008),flank(.49,.131,.008)]);
+  mirrorCap(1);
+  flush(leaf);
+  installCabin(car,0,leaf);
+
+  // Wheel hubs are separate from uprights so the calipers don't spin.
   const wheelModel = new T.Group();
   function revolve(mat,profile) {
     patch(mat,32,profile.length-1,(u,v)=>{

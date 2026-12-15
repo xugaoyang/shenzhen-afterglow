@@ -39,3 +39,88 @@
 #hud.portraitShot .afterZoom svg{width:18px}
 @media(pointer:coarse){.afterZoom kbd{display:none}}
 #hud #forecast:disabled{cursor:default}
+
+/* The printed bridge belongs to the ticket. Pictures in the album are independent. */
+#panel .rideStub.starTicket{
+ background:linear-gradient(117deg,#ffe9ab 8%,#ffc2ab 64%,#ef9cb8);
+ color:#441f40;box-shadow:inset 0 0 0 1px #ffe5b8
+}
+#panel .starTicket small{letter-spacing:.06em}
+.starTicket .bridgeStamp{
+ position:absolute;right:14%;bottom:13%;width:min(45%,182px);height:73%;
+ stroke-width:1.35;stroke-linecap:round;color:#862e57;opacity:.74
+}
+.stubPair .bridgeStamp{width:31%;opacity:.5}
+#panel .nextRide{
+ display:flex;align-items:center;justify-content:space-between;gap:8px;
+ background:#76ffe50b;border:1px solid #76ffe535;border-radius:11px;
+ padding:12px 13px 12px 16px;margin-top:17px
+}
+.nextRide strong,.nextRide span{display:block}
+.nextRide strong{color:#b9ffeb;font-size:16px}
+.nextRide span{font-size:13px;color:#c2d5e5;margin-top:3px}
+#panel .nextRide .primary{flex:none;min-height:42px}
+#panel .nextRide svg{width:1em}
+#panel .afterTip{text-align:center}
+@media(max-width:490px),(max-height:540px){
+ #panel .nextRide{margin-top:10px;padding:7px 9px}
+ .nextRide strong{font-size:14px}
+ .nextRide span{font-size:11px}
+ #panel .nextRide .primary{min-height:38px;gap:5px}
+ .stubPair .bridgeStamp{right:4%;width:36%}
+}
+@media(max-width:490px){
+ #panel .starTicket small{letter-spacing:0;font-size:10px}
+ .starTicket .bridgeStamp{right:5%;width:39%}
+ .stubPair .bridgeStamp{display:none}
+ .nextRide+.buttons{display:grid;grid-template-columns:repeat(2,1fr)}
+ .nextRide+.buttons>*:last-child:nth-child(odd){grid-column:1/-1}
+ .nextRide svg{display:none}
+}
+@media(max-height:470px) and (orientation:landscape){
+ #panel:has(.nextRide){padding:10px 16px}
+ #panel:has(.nextRide) .afterLine{margin:6px 0}
+ #panel:has(.nextRide) .afterLine b{display:inline;padding-right:10px}
+ #panel:has(.nextRide) .rideStub{padding:7px 12px;gap:1px}
+ #panel:has(.afterTip) .afterPicture{max-height:39vh}
+}
+@media(max-height:350px) and (orientation:landscape){
+ #panel:has(.afterLine,.afterPicture){padding:7px 12px}
+ #panel:has(.afterLine,.afterPicture) header{margin:0 0 5px}
+ #panel:has(.afterLine) header>div{display:flex;align-items:center;gap:14px}
+ #panel:has(.afterLine) h1{font-size:20px}
+ #panel .stubPair .rideStub{padding-block:6px;gap:2px}
+ #panel .afterLine,#panel:has(.nextRide) .afterLine{margin:4px 0}
+ #panel .afterLine b{display:inline;padding-right:10px}
+ #panel .nextRide,#panel:has(.afterLine) .buttons,#panel:has(.afterLine) .fine{margin-top:5px}
+ #panel .nextRide{padding-block:4px}
+}
+
+#hud .afterWave,#afterFocus{display:none}
+#hud.portraitShot .afterWave,#afterSkip,#hud.portraitShot #afterFocus{
+ position:absolute;display:flex;align-items:center;justify-content:center;gap:6px;
+ padding:10px 14px;bottom:calc(var(--bt) + 7px);left:50%;transform:translateX(-50%);
+ background:#0c2439db;color:#f3f9ff;border:1px solid #a8d3e68a;border-radius:10px;
+ font-size:14px;line-height:21px;pointer-events:auto;white-space:nowrap
+}
+#hud.portraitShot .afterWave{background:#6e3155e8;border-color:#ffa3ca;color:#fff8fd}
+#hud.portraitShot #afterFocus{bottom:auto;top:var(--top);font-size:13px;padding:5px 13px;border-radius:24px;pointer-events:none}
+#hud.portraitShot #afterFocus.ready{background:#183c37ef;color:#89ffdc;border-color:#6dffcf}
+#afterSkip{left:auto;right:var(--left);transform:none}
+@media(pointer:coarse){#afterSkip kbd,.afterWave kbd{display:none}}
+@media(max-width:580px) {
+ #hud.portraitShot :is(#use,.afterZoom,.afterWave){font-size:12px;padding:9px 8px;gap:4px}
+ #hud.portraitShot :is(.afterZoom,.afterWave,#use) kbd,#hud.portraitShot .afterWave svg{display:none}
+}
+@media(max-height:510px){
+ #hud.portraitShot #afterFocus{bottom:auto;top:calc(var(--top) + 49px);font-size:11px}
+}
+
+#hud.portraitShot #notice{display:none}
+#hud.portraitShot #afterFocus{max-width:90vw;overflow:hidden;text-overflow:ellipsis}
+#hud.boardingShot :is(#radar,#quest,#wallet,nav,#forecast){visibility:hidden}
+#hud.boardingShot #prompt{bottom:var(--bt);left:50%;font-size:13px}
+#hud.boardingShot #afterSkip{bottom:var(--bt);right:var(--left);font-size:13px}
+@media(max-width:850px) and (min-height:511px){
+ #hud.portraitShot #afterFocus{top:calc(var(--top) + 78px)}
+}

@@ -1,30 +1,43 @@
-import {BufferGeometry,Float32BufferAttribute,Mesh,MeshBasicMaterial,DoubleSide} from 'three'
+import {BufferGeometry,Float32BufferAttribute,Mesh,MeshBasicMaterial,DoubleSide,AdditiveBlending,Vector3} from 'three'
 
-// Broken highlights along the wet pavement. Keep one small, static mesh
-// in the prepared scene and let it follow the passenger's waving wrist.
+// Reuse the soft shoe-shadow texture. A single static mesh holds a broken
+// reflection, tapering to small flecks on the rougher end of the pavement.
 export function lightstickReflection(scene){
-  const points=[],colors=[]
-  for(let i=0;i<20;i++){
-    const t=i/20,z=t*1.85,x=Math.sin(i*3.73)*.055,w=.022+(.065+.055*Math.sin(i*1.33))*(1-t)
-    const h=.031+.044*(1-t),tip=i>15
-    for(const [dx,dz] of [[-w,0],[w,0],[w,h],[-w,0],[w,h],[-w,h]]){
-      points.push(x+dx,0,z+dz)
-      colors.push(.93-t*.43,tip?.49:.08,tip?.11:.31)
+  const source=scene.getObjectByName('Encore • star')
+  const map=scene.getObjectByName('Contact shadows')?.material.map
+  const points=[],colors=[],uv=[],star=new Vector3()
+  for(let i=0;i<46;i++){
+    const t=i/46,z=t*1.28,x=Math.sin(i*3.73)*.049+Math.cos(i*1.48)*.027
+    const k=Math.sin(Math.PI*t)**.8
+    const w=.016+k*(.095+.055*Math.sin(i*1.33)),h=.009+k*(.016+.014*Math.cos(i*2.54))
+    const intensity=k*(.7+.3*Math.sin(i*4.71))
+    for(const [u,v] of [[0,0],[1,0],[1,1],[0,0],[1,1],[0,1]]){
+      points.push(x+w*(u*2-1),0,z+h*(v*2-1))
+      uv.push(u,v)
+      colors.push(intensity,(t>.65?.39:.054)*intensity,(t>.65?.07:.32)*intensity)
     }
   }
   const geo=new BufferGeometry()
   geo.setAttribute('position',new Float32BufferAttribute(points,3))
   geo.setAttribute('color',new Float32BufferAttribute(colors,3))
-  const mat=new MeshBasicMaterial({vertexColors:true,side:DoubleSide,transparent:true,opacity:.48,depthWrite:false})
+  geo.setAttribute('uv',new Float32BufferAttribute(uv,2))
+  const mat=new MeshBasicMaterial({map:map||null,vertexColors:true,side:DoubleSide,
+    transparent:true,blending:AdditiveBlending,opacity:.34,depthWrite:false})
   const gleam=new Mesh(geo,mat)
+  gleam.name='Encore • wet star'
   gleam.visible=false
   scene.add(gleam)
   return (model,t,camera)=>{
     const g=model.guest
     gleam.visible=!!model.encore&&g?.phase==='waiting'&&model.weather==='rain'
     if(!gleam.visible)return
-    gleam.position.set(g.x+.35*Math.cos(g.heading),.118,g.z+.35*Math.sin(g.heading))
-    gleam.rotation.y=Math.atan2(camera.position.x-g.x,camera.position.z-g.z)+.04*Math.sin(t*3.2)
-    gleam.scale.x=1+.24*Math.sin(t*6)
+    if(source)star.set(-.011,-.672,-.008).applyMatrix4(source.matrixWorld)
+    else star.set(g.x,1.8,g.z)
+    const dx=camera.position.x-star.x,dz=camera.position.z-star.z
+    const d=Math.hypot(dx,dz),step=Math.min(.019,.08/Math.max(1,d))
+    gleam.position.set(star.x+step*dx,.094,star.z+step*dz)
+    gleam.rotation.y=Math.atan2(dx,dz)+.028*Math.sin(t*3.2)
+    gleam.scale.set(1+.17*Math.sin(t*6),1,Math.min(1.42,d*.19))
+    mat.opacity=.29+.042*Math.sin(t*4.73)
   }
 }

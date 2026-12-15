@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import {createTraffic} from '../../domain/traffic.js';
 import {coats,alternateCoats,figure,animatePortrait} from './citizens.js';
 import {poseAction,resetAction,firstPersonArms,holdCanopy,prepareWitness} from './pose.js';
+import {poseGuest} from './guest.js';
 import {actorLighting} from './light.js';
 export {figure};
 
@@ -232,32 +233,47 @@ function runner(scene,light,style=0,variant=0) {
   });
   if(fan){
     root.scale.set(.91,.963,.94);
-    // The light stick is actual unlit geometry for both renderers.
-    const stick=new Parts();
-    stick.box(0x663090,0,-.281,-.006,.069,.21,.069);
-    stick.box(0xff498d,0,-.507,-.006,.089,.316,.089);
-    stick.box(0xfff8dc,0,-.51,-.006,.047,.295,.094);
-    for(let i=0;i<5;i++){
-      const a=2*PI*i/5;
-      const v=(theta,r)=>[sin(theta)*r,-.703-cos(theta)*r,-.006];
-      stick.quad([0,-.703,-.006],v(a-.63,.078),v(a,.169),v(a+.63,.078),0xffcf39);
+    // Keep the grip, translucent-looking facets, rim and star in the same
+    // unlit draw. The narrow handle passes through the centre of the fist.
+    const stick=new Parts(),x=-.011,z=-.008
+    const band=(tone,a,b,w,d)=>stick.loft(tone,[[a,w,d,z,x],[b,w,d,z,x]],10,.86)
+    band(0x542557,-.343,-.243,.035,.039)
+    band(0xfbd5ad,-.371,-.343,.056,.053)
+    band(0xff4e96,-.564,-.371,.06,.061)
+    band(0xfff9de,-.562,-.376,.031,.065)
+    band(0xffce55,-.592,-.561,.064,.067)
+    const point=(i,border,depth)=>{
+      const theta=PI*i/5,r=(i%2?.072:.149)*border
+      return [x+sin(theta)*r,-.672-cos(theta)*r,z+depth]
+    }
+    for(let i=0;i<10;i++){
+      const next=i+1
+      stick.quad(point(i,1,-.015),point(next,1,-.015),point(next,1,.015),point(i,1,.015),0xe57646)
+      for(const s of [-1,1]){
+        stick.quad(point(i,1,.015*s),point(next,1,.015*s),point(next,.71,.021*s),point(i,.71,.021*s),0xffbd35)
+        stick.triangle(point(i,.71,.021*s),point(next,.71,.021*s),[x,-.672,z+.041*s],i%2?0xffe984:0xfffade)
+      }
     }
     const wand=new THREE.Mesh(stick.finish(),glow);
+    wand.name='Encore • star'
     limbs[1].elbow.geometry=limbs[1].elbow.geometry.userData.grip
     limbs[1].elbow.add(wand);
   }
   const rig={torso,head,limbs}
+  const expression={}
   if(street&&!pacer)prepareWitness(rig)
   let posed=false
   Object.assign(root.userData,rig);
-  root.userData.pose=(t,p,phase,viewer)=>{
+  root.userData.pose=(t,p,phase,viewer,car)=>{
     root.visible=!!p&&!p.hidden && (fan?p.phase!=='riding':!p.driving&&!p.firstPerson);
     if(!root.visible)return;
     light(materials,p,viewer,fan)
     if(posed)resetAction(rig)
     posed=!fan&&!!p.action
     root.position.set(p.x,0,p.z); root.rotation.y=-p.heading-(p.action?0:p.watch||0)*1.34;
-    const speed=abs((street?p.stride:p.speed)||0),walk=min(speed/1.24,1),run=min(1,max(0,(speed-2)/4));
+    const speed=abs((street?p.stride:p.speed)||0)
+    const walk=p.doorPose?.walk??min(speed/1.24,1)
+    const run=fan&&p.doorPose?0:min(1,max(0,(speed-2)/4));
     if(street)root.scale.set(p.height*p.width,p.height,p.height)
     // A glance starts in the eyes and then carries through the head. Fade
     // it when the viewer is behind the walker instead of snapping at ±π.
@@ -284,6 +300,7 @@ function runner(scene,light,style=0,variant=0) {
       -torso.rotation.y+.11*sin(1.25*t+seed)*(1-attention)-.55*gaze,-torso.rotation.z*.74)
     for(const {s,hip,knee,shoulder,elbow} of limbs){
       const swing=reach*s,lift=max(0,s*cos(phase))*walk;
+      if(fan)hip.rotation.order='XYZ'
       hip.rotation.x=swing*(.414+.243*run)+.054+lift*.349+run*.18;
       hip.rotation.z=.024*s-weight*1.13;
       knee.rotation.x=-.112-lift*(.659+run*.68);
@@ -312,38 +329,14 @@ function runner(scene,light,style=0,variant=0) {
       shoulder.rotation.z+=p.watch*.24
       head.rotation.y-=.22*p.watch
     }
-    if(fan){
-      const {shoulder,elbow}=limbs[1], progress=min(1,max(0,p.progress||0));
-      const wave=p.phase==='waiting'?1:p.phase==='boarding'?max(0,1-progress*6):0;
-      // Lower the light stick when walking, lift it again for a goodbye.
-      const raise=p.phase==='thanks'?min(1,progress*4)*(1-max(0,progress-.78)*4):p.phase==='leaving'?max(0,1-abs(progress-.64)*3):wave;
-      if(p.phase==='thanks'){
-        const look=min(1,max(0,(progress-.1)/.27))
-        const returned=look*look*(3-2*look)
-        gaze=-(1-returned)
-        smile=.92*returned
-        head.rotation.y+=.72*(1-returned)
-        head.rotation.x-=.163*sin(returned*PI)
-        head.rotation.z+=.091*sin(progress*PI)
-      }
-      shoulder.rotation.z=.22+raise*(1.95+.31*sin(t*6));
-      shoulder.rotation.x*=1-raise;
-      elbow.rotation.z=raise*(.68+.23*sin(t*6+.68));
-      elbow.rotation.x=(1-raise)*(.97+walk*.27)+raise*.12;
-      const duck=p.phase==='boarding'?max(0,(progress-.86)/.14):
-        p.phase==='leaving'?max(0,1-progress*7):0;
-      torso.rotation.x-=duck*.51;
-      head.rotation.x+=duck*.15;
-      torso.position.y-=duck*.169;
-      for(const {hip,knee} of limbs){
-        hip.position.y-=duck*.169;
-        hip.rotation.x+=duck*.59;
-        knee.rotation.x-=duck*1.12;
-      }
-    }
-    const tension=(p.action==='hit'||p.action==='protest'?1:posed&&p.action!=='phone'?.73:0)*(1-(p.recovery||0))
-    const blink=p.action==='hit'?sin((p.progress||0)*PI):0
-    animatePortrait(head,t,{seed,gaze,smile,blink,tension})
+    expression.seed=seed
+    expression.gaze=gaze
+    expression.smile=smile
+    expression.focus=0
+    expression.tension=(p.action==='hit'||p.action==='protest'?1:posed&&p.action!=='phone'?.73:0)*(1-(p.recovery||0))
+    expression.blink=p.action==='hit'?sin((p.progress||0)*PI):0
+    if(fan)poseGuest(rig,p,t,walk,ground,expression,car)
+    animatePortrait(head,t,expression)
   };
   return root;
 }
@@ -425,7 +418,8 @@ export function buildLife(scene){
   }
   const plane=new THREE.PlaneGeometry(2,2).rotateX(-PI/2);
   const shade=opacity=>new THREE.MeshBasicMaterial({map,transparent:true,opacity,color:0x101528,depthWrite:false});
-  const shadows=batch(plane,shade(.59),vehicles.length+(people.length+vehicles.length+3)*3);
+  const shadows=batch(plane,shade(.59),vehicles.length+(people.length+vehicles.length+3)*5);
+  shadows.name='Contact shadows'
   const cast=batch(plane,shade(.285),(people.length+vehicles.length+3)*6);
   const root=new THREE.Matrix4(), bone=new THREE.Matrix4();
   function matrix(target,x,y,z,ry,rx=0,w=1,h=w,l=w){
@@ -471,9 +465,17 @@ export function buildLife(scene){
       const pitch=knee.matrixWorld.elements[9]/scale
       const tip=min(1,max(-1,4*pitch))
       from.set(0,-.465,-.055-.106*tip).applyMatrix4(knee.matrixWorld)
-      const weight=scale*max(.26,1-max(0,from.y-y-.019)*4.8)
+      const height=max(0,from.y-y-.014)
+      const weight=scale*max(.19,1-height*6.1)
       const length=.258-.092*abs(tip)
-      shadows.setMatrixAt(shadows.count++,matrix(bone,from.x,y+.024,from.z,actor.rotation.y,0,.16*weight,1,length*weight))
+      shadows.setMatrixAt(shadows.count++,matrix(bone,from.x,y+.024,from.z,actor.rotation.y,0,.154*weight,1,length*weight))
+      // A smaller, darker contact patch stays below the loaded part of a
+      // shoe. It disappears as the ankle lifts instead of following the leg.
+      const support=scale*max(0,1-height*16)
+      if(support>0){
+        from.set(0,-.465,-.023-.116*tip).applyMatrix4(knee.matrixWorld)
+        shadows.setMatrixAt(shadows.count++,matrix(bone,from.x,y+.022,from.z,actor.rotation.y,0,.081*support,1,.139*support))
+      }
       if(sun){
         project(from,knee,-.459,-.05);project(to,hip)
         segment(from.x,from.z,to.x,to.z,.15*scale)
@@ -527,7 +529,7 @@ export function buildLife(scene){
       avatar.position.y=pavement(player);
       contact(avatar,player);
     }
-    fan.userData.pose(t,guest,stride.guest,viewer);
+    fan.userData.pose(t,guest,stride.guest,viewer,car);
     if(fan.visible){
       fan.position.y=pavement(guest);
       contact(fan,guest);

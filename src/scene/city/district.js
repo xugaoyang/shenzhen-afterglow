@@ -1,4 +1,5 @@
 import * as T from 'three'
+import {cafeSeats} from './cafe.js'
 import {martBackdrop,fitMart} from './shop-window.js'
 import {figure} from '../actors/life.js'
 import {runnerLook} from '../actors/runner-look.js'
@@ -496,6 +497,7 @@ function storefront(scene,solids,signs,index,reflectionsMap){
   }
   goods.build(detail,neon,'Window merchandise')
   labels.build(detail,signs,'Shelf labels')
+  const customers=index===0?cafeSeats(detail):null
   const reflect=addGlass(front,half,reflectionsMap,index===0)
   // Merge into the city's night-time light and wet pavement reflection pass.
   const lights=scene.userData.shopLights
@@ -528,6 +530,7 @@ function storefront(scene,solids,signs,index,reflectionsMap){
     front.visible=d<213
     if(!front.visible)return
     detail.visible=d<(scene.userData.software?28:62)
+    if(detail.visible&&customers)customers(t,d,scene.userData.software)
     reflect(viewer,scene.userData.weather)
     pulse.material.opacity=.73+.25*Math.sin(3*t)
   }

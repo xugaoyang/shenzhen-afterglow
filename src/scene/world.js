@@ -1,6 +1,8 @@
+import {framePhoto,frameDoor} from './camera/afterglow.js'
 import {prepareDistrict} from './preparation.js'
 import {resolution} from './resolution.js'
 import {frameStreet,smoothBack} from './camera/streetCamera.js'
+import {frameTraffic} from './camera/trafficCamera.js'
 import {buildStreetCars} from './vehicles/streetCars.js'
 import {promenade,viewStop} from './bay/promenade.js'
 import {createSunAtlas} from './lighting/sunAtlas.js'
@@ -48,7 +50,7 @@ function beacons(scene){
     return g
   })
   return function update(p,goal,collected,t,framing,postcard,marker=1){
-    gate.visible=!!goal&&!framing&&marker>0
+    gate.visible=!!goal&&!goal.curb&&!goal.uturn&&!framing&&marker>0
     if(goal){
       const size=['walk','photo'].includes(goal.kind)?3:goal.kind==='stop'?6.5:9.6
       gate.position.set(goal.x,onRoad(goal)?.043:.108,goal.z)
@@ -100,7 +102,7 @@ export function makeWorld(canvas,model){
  }
  scene.add(body)
  const {advance,present,people,vehicles,gait,prepareActor,reserveSpawn}=buildLife(scene)
- const concert=buildConcert(scene),ghost=buildGhost(scene),guide=buildGuide(scene)
+ const concert=buildConcert(scene,solids),ghost=buildGhost(scene),guide=buildGuide(scene)
  scene.userData.traffic=vehicles
  scene.userData.heroCar=car
  const markers=beacons(scene),wetLight=lightstickReflection(scene)
@@ -200,6 +202,8 @@ export function makeWorld(canvas,model){
    body.visible=!model.street?.vehicle
    body.position.set(car.x,onRoad(car)?0:.08,car.z)
    body.rotation.y=-car.heading
+   const transfer=model.encore?.motion
+   body.userData.passenger(transfer?.open??0,transfer?transfer.seated:model.guest?.phase==='riding',player.driving)
    body.userData.update(dt,car.speed,car.steer,model.braking,car.boost)
    const zoom=drive&&!first?multiplier:1
    let back=drive?(first?(car.vehicle===2?-.93:-.82):(7.25+speedNorm*.75)*zoom):first?0:4.1
@@ -228,12 +232,15 @@ export function makeWorld(canvas,model){
    if(!first&&back>0&&back<(drive?5:3))tilt-=.085*((drive?5:3)-back)
    const toeIn=Math.atan2(back*lateral,back*behind+1.82)
    camera.rotation.set(framing?pitch:tilt+pitch,toeIn-angle,drive?-car.steer*speedNorm*.035:0,'YXZ')
+   frameTraffic(camera,model,scene.userData.traffic,paused?0:dt)
    // Let the passenger cross the shot, with the car and meeting point both in view.
    const guest=model.guest
    const thanks=guest?.phase==='thanks'
    const sequence=guest&&['boarding','leaving','thanks'].includes(guest.phase)
    if(thanks){
      frameFarewell(camera,guest,ratio)
+   }else if(transfer){
+     frameDoor(camera,car,transfer,ratio)
    }else if(sequence){
      const side=guest.phase==='boarding'?1:-1
      camera.position.set(car.x+3.3,2.05,car.z+side*5.65)
@@ -261,14 +268,8 @@ export function makeWorld(canvas,model){
      camera.updateProjectionMatrix()
    }
    if(model.outing)viewStop(camera,model.outing,ratio)
-   if(model.encore?.stage==='portrait'){
-     const wide=model.encore.wide
-     camera.position.set(24.6,1.53,wide?57.2:55.3)
-     camera.lookAt(guest.x+.1,1.12,guest.z-(wide?1.5:.32))
-     camera.fov=(wide?49:34)+(ratio<1?10:0)
-     camera.updateProjectionMatrix()
-   }
-   walkSites(camera,t,model.outing,player)
+   if(model.encore?.stage==='portrait')framePhoto(camera,model.encore,guest,ratio)
+   walkSites(camera,t,model.outing||model.encore?.flight,player)
    const lookFrom=model.speaker?frameResident(camera,model.speaker,ratio):null
    camera.updateMatrixWorld()
    sky.position.copy(camera.position)
@@ -280,7 +281,8 @@ export function makeWorld(canvas,model){
    scene.userData.street=model.street
    streetCars(car,player,model.street,paused?0:dt,camera,model.braking)
    present(paused?0:dt,t,car,lookFrom||thanks||model.outing?{...player,firstPerson:true}:player,model.guest,camera,view)
-   guide(lookFrom||model.encore?.hideGoal||model.outing||sequence||model.searching||model.postcard?{goal:null}:model,t);ghost(model,t);concert(model,t,camera)
+   const hiddenGuide=lookFrom||(model.encore?.hideGoal&&!goal?.curb&&!goal?.uturn)||model.outing||sequence||model.searching||model.postcard
+   guide(hiddenGuide?{goal:null}:model,t);ghost(model,t);concert(model,t,camera)
    shade(car,camera,onRoad(car))
    wetLight(model,t,camera)
    updateWater(t,camera)

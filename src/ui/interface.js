@@ -36,10 +36,13 @@ export function createInterface({session,audio,store,release,cockpit}){
    if(cycle){store();notify(['静音','环境与引擎音效','湾区电台  ·  余晖 FM'][save.sound])}
   }
   function open(name,html){
+   // Reset the previous surface before replacing content. Writing scrollTop
+   // after inserting a panel forces synchronous layout of the entire dialog.
+   if(!$('overlay').hidden)$('panel').scrollTop=0
    model.speaker=name==='chat'?session.candidate.npc:null
    if(model.speaker){session.chatTime=session.time;session.nextChat=0}
    session.mode=name;release();session.dirty=true
-   $('overlay').hidden=false;$('panel').innerHTML=html;$('panel').scrollTop=0
+   $('overlay').hidden=false;$('panel').innerHTML=html
    if(name==='menu'||name==='activity'){
      const display=$('welcome').querySelector('[data-display-open]').cloneNode(true)
      $('panel').querySelector('header .round').before(display)
@@ -68,6 +71,7 @@ export function createInterface({session,audio,store,release,cockpit}){
     $('hud').hidden=true
     $('welcome').hidden=false
     txt('storyCount','雨夜接送 · '+save.encore.endings.length+'/2')
+    if(!$('overlay').hidden)$('panel').scrollTop=0
     $('overlay').hidden=true
     $('panel').replaceChildren()
     $('hud').classList.remove('room')
@@ -78,6 +82,7 @@ export function createInterface({session,audio,store,release,cockpit}){
   }
   function closePanel(){
     session.dirty=true
+    if(!$('overlay').hidden)$('panel').scrollTop=0
     $('overlay').hidden=true
     session.prevTime=performance.now()
     session.radarTime=0

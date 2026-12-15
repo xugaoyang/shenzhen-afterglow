@@ -47,12 +47,13 @@ function install(countGL){
   Math.random=()=>((seed=(Math.imul(1664525,seed)+1013904223)>>>0)/4294967296)
   if(!countGL)return
   const proto=WebGL2RenderingContext.prototype,originals={}
-  const counts={linkProgram:0,texSubImage2D:0,texImage2D:0,bufferData:0,bufferBytes:0}
-  for(const key of ['linkProgram','texSubImage2D','texImage2D','bufferData']){
+  const tracked=['compileShader','linkProgram','createTexture','texSubImage2D','texImage2D','texStorage2D','createBuffer','bufferData','createVertexArray']
+  const counts=Object.fromEntries([...tracked,'bufferBytes'].map(key=>[key,0]))
+  for(const key of tracked){
     const original=originals[key]=proto[key]
     proto[key]=function(...args){
       counts[key]++
-      if(key==='bufferData')counts.bufferBytes+=args[1]?.byteLength||0
+      if(key==='bufferData')counts.bufferBytes+=typeof args[1]==='number'?args[1]:args[1]?.byteLength||0
       return original.apply(this,args)
     }
   }
@@ -137,22 +138,34 @@ async function route(glMode){
     if(glMode){
       // Skip only the road mileage. Parking, walking, boarding, lens
       // changes and the JPEG shutter use the live mission and renderer.
-      const park=heading=>teleport({x:model.goal.x,z:model.goal.z,heading})
+      const park=(x,z,heading)=>teleport({x,z,heading})
       await measure('rain-pickup',()=>{
         command('encore');command('encore-start')
-        park(0)
+        park(-7.25,-120,Math.PI)
         until(()=>model.guest?.phase==='boarding')
       },()=>model.weather==='rain'&&model.guest?.phase==='boarding')
       await measure('passenger-seated',()=>until(()=>session.mode==='encore-choice'),
         ()=>model.guest?.phase==='riding','encore-choice')
       await measure('portrait',()=>{
         command('encore-photo')
-        park(Math.PI)
+        park(7.25,33,0)
         until(()=>model.encore?.stage==='portrait')
       },()=>model.encore?.stage==='portrait'&&!model.player.driving)
       await measure('portrait-wide',()=>command('view'),()=>model.encore.wide)
+      await measure('wave',()=>{
+        command('encore-wave')
+        until(()=>model.guest?.pose>.96)
+        frame(session.prevTime+200)
+      },()=>model.guest.pose>.95&&model.encore.framed)
       await measure('shutter',()=>command('shoot'),
-        ()=>model.encore.photo?.src?.startsWith('data:image/jpeg;base64,'),'encore-picture')
+        ()=>model.encore.photo?.special&&model.encore.photo.src.startsWith('data:image/jpeg;base64,'),'encore-picture')
+      await measure('drop-off',()=>{
+        command('encore-keep')
+        park(-7.25,103,Math.PI)
+        until(()=>model.guest?.phase==='leaving')
+      },()=>model.guest?.phase==='leaving')
+      await measure('trip-end',()=>until(()=>session.mode==='encore-result'),
+        ()=>!model.encore&&model.save.encore.tickets.photo?.special,'encore-result')
       command('free');spawn();next()
     }
   }
@@ -266,8 +279,8 @@ async function main(){
       if(webgl){
         console.table(rows)
         for(const row of rows){
-          assert.equal(row.linkProgram,0,row.action+' compiled a shader during play')
-          assert.equal(row.texImage2D+row.texSubImage2D,0,row.action+' uploaded a texture during play')
+          assert.equal(row.compileShader+row.linkProgram,0,row.action+' compiled a shader during play')
+          assert.equal(row.createTexture+row.texImage2D+row.texSubImage2D+row.texStorage2D,0,row.action+' prepared a texture during play')
           assert.ok(row.bufferBytes<65536,row.action+' allocated at least 64 KiB during the probe')
         }
       }

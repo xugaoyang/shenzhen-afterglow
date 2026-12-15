@@ -167,7 +167,7 @@ function trafficStep(vehicles,dt,t,car,player,guest,people){
   }
   // Reserve the walking path from the pavement as the car pulls in. Extend
   // this protection from the door to the far curb when the passenger exits.
-  if(guest && guest.phase!=='riding'){
+  if(guest && guest.phase!=='riding'&&!(guest.curbside&&guest.phase==='waiting')){
     if(guest.phase==='leaving'){
       const h=guest.heading, d=8*(1-(guest.progress||0));
       stops.push({x:guest.x+sin(h)*d,z:guest.z-cos(h)*d,heading:h,width:2.25,length:2*d+1});
@@ -205,9 +205,16 @@ function trafficStep(vehicles,dt,t,car,player,guest,people){
       // If already inside a newly requested pedestrian crossing, clear it
       // rather than stopping in its centre. The car itself stays protected.
       if(b.length>5 && conflict(v,b))continue;
+      // A car nosing up to the rear bumper overlaps our safety margin.
+      // Keep checking the future lane, but allow driving out of that margin.
+      let separating=b===stops[0]&&(b.x-v.x)*sin(v.heading)-(b.z-v.z)*cos(v.heading)<0&&conflict(v,b,.28)
       const gap=b===stops[0] ? (abs(car.speed)<3 ? 2.7 : 1.68) : 1.9;
       for(let d=.2;d<(parked?reach:min(room+gap,reach));d+=.8){
         v.road.sample(probe,v.s+d);
+        if(separating){
+          if(conflict(probe,b,.28))continue
+          separating=false
+        }
         if(conflict(probe,b,.28)){
           if(parked)stoppedAhead=min(stoppedAhead,d-gap);
           room=min(room,d-gap);break;
