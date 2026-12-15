@@ -1,8 +1,8 @@
 import * as T from 'three'
 import {dist,onRoad} from '../../domain/game.js'
+import {stops} from '../../domain/curb.js'
 
-// A single opaque batch and one translucent fringe. No extra shaders, sprites
-// or changes to the depth buffer in the software renderer are required.
+// Fixed-size batches. Even the fading roadside sign is prepared on load.
 function batch(scene,name,opacity,capacity){
   const geo=new T.BufferGeometry()
   const buffer=()=>new T.BufferAttribute(new Float32Array(capacity*18),3).setUsage(T.DynamicDrawUsage)
@@ -20,7 +20,7 @@ function batch(scene,name,opacity,capacity){
   geo.boundingSphere=new T.Sphere(new T.Vector3(),Infinity)
   scene.add(mesh)
   return {
-    count:0,pos,color,
+    count:0,pos,color,mat,
     flush(){
       mesh.visible=this.count>0
       geo.setDrawRange(0,this.count)
@@ -77,6 +77,7 @@ function approach(player,path,goal){
 export function buildGuide(scene){
   const paint=batch(scene,'Route • markers',1,192)
   const glow=batch(scene,'Route • light spill',.23,64)
+  const sign=batch(scene,'Route • parking sign',.98,20)
   const tint=new T.Color()
   // x is right across the lane, y is either forward on the surface or upright.
   let origin,forward,base,standing,offset
@@ -170,25 +171,85 @@ export function buildGuide(scene){
       }
     }
   }
+  // Unlike a checkpoint, the kerb is fixed to the street. Never swing the
+  // bay or its painted direction around when the driver reverses back in.
+  function parking(goal,player,seconds){
+    const d={x:Math.sin(goal.heading),z:-Math.cos(goal.heading)}
+    const approach=(goal.x-player.x)*d.x+(goal.z-player.z)*d.z
+    const fill=Math.min(1,seconds/.6)
+    const c=fill>0?mint:yellow
+    frame(goal,d,.069)
+    for(const side of [-1,1]){
+      const x=side*1.77
+      rect(glow,c,x-.17,-4,.34,8)
+      rect(paint,c,x-.08,-4,.16,8)
+      const start=side<0?-1.69:.98
+      rect(paint,c,start,-4,.71,.17)
+      rect(paint,c,start,3.83,.71,.17)
+      if(fill>0)rect(paint,ice,x-side*.21-.07,-4,.14,8*fill)
+    }
+    if(fill>0){
+      for(let i=0;i<6;i++)rect(paint,i<fill*6?ice:navy,-.89+.30*i,-4,.27,.17)
+    }else{
+      for(const side of [-1,1]){
+        const x=side*.65
+        quad(paint,c,x,2.35,x,2.62,0,3.19,0,2.92)
+      }
+    }
+    // One plate on the pavement, not a pair flanking the driving line.
+    // Fade over the approach and remove the entire upright at eight metres.
+    if(approach<=8)return
+    sign.mat.opacity=.98*T.MathUtils.smoothstep(approach,8,21)
+    frame(goal,d,.085,true)
+    offset=3.3
+    const x=2.55
+    rect(sign,navy,x-.07,0,.14,1.57)
+    rect(sign,amber,x-.72,1.56,1.44,1.92)
+    rect(sign,navy,x-.62,1.66,1.24,1.72)
+    rect(sign,white,x-.37,1.99,.19,1.14)
+    rect(sign,white,x-.18,2.94,.56,.19)
+    rect(sign,white,x+.19,2.61,.19,.33)
+    rect(sign,white,x-.18,2.42,.56,.19)
+  }
+  // Before the turn, preview the full loop. Once the driver commits,
+  // anchor to the actual entry lane and only show the remaining arc.
+  function uturn(goal,player,ride,t){
+    const {arc,armed,yielding}=ride
+    const sign=arc?.sign??Math.cos(goal.heading)
+    const exit=stops[ride.stage].x
+    const x=arc?.x??(armed&&(player.x-exit)*sign>=6?player.x:goal.x)
+    const z=arc?.z??goal.z,r=arc?.radius??(x-exit)*sign*.5
+    const accent=yielding?red:armed||arc?mint:yellow
+    const n=r>6?6:4
+    for(let i=0;i<=n;i++){
+      const angle=i*Math.PI/n
+      if(arc&&angle<arc.angle)continue
+      const c=Math.cos(angle),s=Math.sin(angle)
+      const p={x:x+sign*r*(c-1),z:z-sign*r*s}
+      arrow(p,{x:-sign*s,z:-sign*c},.92,accent,(.5+.5*Math.cos(i*1.27-t*5))**2)
+    }
+    for(const y of [6,13])arrow({x:exit,z:z+sign*y},{x:0,z:sign},.9,mint,.26)
+  }
   let previous=null,heading=null
   return function update(model,t=0){
     const {goal,player,path}=model
     if(!goal||model.framing){
       previous=null
-      paint.flush();glow.flush();return
+      paint.flush();glow.flush();sign.flush();return
     }
     const turn=goal.kind==='stop'?'stop':model.turn
     const turning=turn==='left'||turn==='right',stop=turn==='stop',photo=goal.kind==='photo'
+    const curb=stop&&goal.curb
     const {sample,length}=approach(player,path,goal)
     const drive=player.driving
     const speed=drive?Math.abs(model.car?.speed??player.speed??0):0
     const warn=(stop||turning)?Math.max(stop?33:26,8+speed*.45+speed*speed/46):0
     const step=drive?8:4
     const keep=drive?4:1.8
-    const first=drive?(turning?13:stop?10:7):3
+    const first=drive?(turning&&!goal.uturn?13:stop?10:7):3
     const end=Math.min(length-keep,drive?98:40)
     const start=first+Math.max(0,Math.ceil((length-end-first)/step))*step
-    for(let s=start;s<=length-keep;s+=step){
+    for(let s=start;!model.encore?.arc&&s<=length-keep;s+=step){
       const p=sample(s)
       if(photo&&drive&&!onRoad(p))continue
       const d=direction(sample(s+1.7),sample(s-1.7))
@@ -204,7 +265,9 @@ export function buildGuide(scene){
         else heading=length>.3?d:{x:Math.sin(player.heading||0),z:-Math.cos(player.heading||0)}
       }
       const d=heading
-      if(turning){
+      if(goal.uturn){
+        uturn(goal,player,model.encore,t)
+      }else if(turning){
         // Round the corner inside the existing eight-metre checkpoint.
         const r=right(d),sign=turn==='left'?-1:1
         const exit={x:r.x*sign,z:r.z*sign}
@@ -217,6 +280,8 @@ export function buildGuide(scene){
         }
         for(const s of [16,24,32])
           arrow({x:goal.x+s*exit.x,z:goal.z+s*exit.z},exit,.99,mint,.12)
+      }else if(curb){
+        parking(goal,player,model.encore?.park??0)
       }else if(stop){
         frame(goal,d,.068)
         for(const s of [-8,-6.8,-5.6]){
@@ -231,9 +296,9 @@ export function buildGuide(scene){
         for(let i=0;i<14;i++)for(let j=0;j<3;j++)
           rect(paint,(i+j)%2?white:navy,(i-7)*.74,(j-1.5)*.74,.74,.74)
       }
-      flags(goal,d,turn,t)
+      if(!curb&&!goal.uturn)flags(goal,d,turn,t)
     }
     previous=goal
-    paint.flush();glow.flush()
+    paint.flush();glow.flush();sign.flush()
   }
 }

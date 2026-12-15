@@ -40,7 +40,7 @@ function distantLattice(){
    const open=.87*(1-smooth(j/10,.24,.79))
    const a=32*open,b=25.6*open,y=256-j*25.6
    for(let x=j%2?32:0;x<=64;x+=64){
-     ctx.fillStyle='#365875';ctx.beginPath()
+     ctx.fillStyle='#274864';ctx.beginPath()
      ctx.moveTo(x-a,y);ctx.lineTo(x,y-b);ctx.lineTo(x+a,y);ctx.lineTo(x,y+b);ctx.fill()
      ctx.fillStyle='#7793ab';ctx.beginPath()
      ctx.moveTo(x-a,y);ctx.lineTo(x,y+.67*b);ctx.lineTo(x+a,y);ctx.lineTo(x,y+b);ctx.fill()
@@ -90,7 +90,7 @@ function distantCocoon(batch){
  mesh.geometry.setAttribute('uv',new T.Float32BufferAttribute(uv,2))
  mesh.material.map=distantLattice()
  // Match the grazing metal response of the full shell at sunset.
- return weatherTint(mesh,0xf2fbff,0x7984bf,0x7584aa,0xd2c7bd)
+ return weatherTint(mesh,0xf2fbff,0x8795cd,0x8295bc,0xd2c7bd)
 }
 function fascia(root){
  if(typeof document==='undefined')return
@@ -151,7 +151,9 @@ export function buildCocoon(scene,solids,batch,sign){
      const a=(i+(j%2)*.5)*da
      const center=shell(a,v)
      const pts=[shell(a-da/2,v),shell(a,max(0,v-dv)),shell(a+da/2,v),shell(a,min(1,v+dv))]
-     const open=.91*(1-smooth(v,.24,.79))*(1-.84*smooth(perimeter(a)[1],4,8))
+     // Preserve apertures above the east entrance. A solid strip here
+     // made the arched roof read as one continuous advertising board.
+     const open=.89*(1-smooth(v,.29,.83))*(1-.68*smooth(perimeter(a)[1],4,8))
      const amount=.56+.36*sin(v*1.9)+.10*cos(2*a-.58)+.04*sin(i*1.276+j*3.5)
      const tone=steelTint.lerpColors(shade,light,min(1,amount))
      if(open<.09||!j||j===2*courses){
@@ -168,7 +170,7 @@ export function buildCocoon(scene,solids,batch,sign){
      if(j<2*courses){
        const under=(u,w)=>aperture(shell(u,w),.52)
        glass.quad(under(a,v),under(a+da,v),under(a+da,v+dv),under(a,v+dv),
-         j%4?0x254660:0x162c49,j%4?0x466378:0x8e9ab9)
+         j%4?0x182e46:0x12273b,j%4?0x3a526b:0x7289a1)
      }
    }
  }
@@ -343,7 +345,7 @@ export function buildCocoon(scene,solids,batch,sign){
  }
  const aluminium=screen.mesh('Spring Cocoon • lattice',true)
  aluminium.material.dispose()
- aluminium.material=new T.MeshStandardMaterial({roughness:.39,metalness:.18,side:T.DoubleSide,vertexColors:true})
+ aluminium.material=new T.MeshStandardMaterial({roughness:.43,metalness:.14,side:T.DoubleSide,vertexColors:true})
  const vitrage=weatherTint(glass.mesh('Spring Cocoon • glass'),0xebfaff,0x8793e8,0x828eb8)
  hall.add(vitrage,aluminium,steel.mesh('Structural steel',true),trim.mesh('Bowl rim',true),led.mesh('Concourse • wash'))
  scene.add(hall)

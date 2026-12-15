@@ -195,12 +195,16 @@ function facades(random){
   // RGB stores glass transmission, occupied rooms and metalwork respectively.
   const panes=atlas(1024,1024,c=>{
     for(let x=0;x<1024;x+=64)for(let y=0;y<1024;y+=64){
-      const lit=random()<.19, b=135+Math.floor(random()*85)
+      // Occupancy runs in suites rather than a uniform checkerboard. Derive
+      // a stable lamp temperature and intensity without changing the city seed.
+      const suite=((x>>7)*7+(y>>6)*11+((y>>6)%3)*3)%17
+      const lit=random()<(suite<3?.52:suite>12?.06:.15), b=135+Math.floor(random()*85)
+      const lamp=lit?64+(suite*17)%65:0
       const rect=(i,j,w,h,r,g=0,a=0)=>{
         c.fillStyle='rgb('+r+','+g+','+a+')'
         c.fillRect(x+i,y+j,w,h)
       }
-      rect(0,0,64,64,b,lit?94:0)
+      rect(0,0,64,64,b,lamp)
       rect(0,0,64,10,60,0,42)
       rect(0,9,64,2,32,0,150)
       if(random()<.45){
@@ -209,8 +213,18 @@ function facades(random){
         for(let a=0;a<height;a+=3)rect(0,11+a,64,1,142,lit?49:0)
       }
       if(lit){
-        rect(5,15,19,3,180,236)
-        rect(37,15,18,3,180,236)
+        // Different desks, high transoms and single pendant lights.
+        if(suite%3===0){
+          rect(0,19,64,3,150,190)
+          rect(37,24,16,19,95,Math.floor(lamp*.45))
+        }else if(suite%3===1){
+          rect(16,11,1,14,45)
+          rect(11,24,11,4,166,209)
+          rect(42,33,12,7,135,182)
+        }else{
+          rect(5,15,19,3,180,218)
+          rect(37,15,18,3,180,218)
+        }
         rect(0,48,64,2,112,44)
       }
       for(let i=0;i<3;i++){
@@ -334,7 +348,10 @@ function facades(random){
             // Occupied offices glow amber. Scattered cooler workspaces
             // and bright vertical reveals give the towers distinct rhythms.
             float office=smoothstep(.784,.806,pane.r)*(1.-step(.05,pane.g));
-            col+=pane.g*vec3(1.85,1.01,.42);
+            // Scale the warm/cool mix by suite, not by individual pixels.
+            vec2 room=floor(tex*vec2(8.,16.));
+            float cool=step(.76,fract(dot(room,vec2(.31,.53))+tint.b));
+            col+=pane.g*mix(vec3(1.78,1.01,.44),vec3(.63,1.13,1.61),cool);
             col+=office*(rain?vec3(.05,.16,.27):vec3(.106,.195,.35));
             col+=sky*direct*(.4+up);
           } else {

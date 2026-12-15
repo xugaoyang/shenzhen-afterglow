@@ -9,7 +9,15 @@ export const snap=({x,z})=>{
  const u=nearest(X,x),v=nearest(Z,z)
  return Math.abs(u-x)<Math.abs(v-z)?{x:u,z:clamp(z,-300,300)}:{x:clamp(x,-360,0),z:v}
 }
-export const onRoad=p=>dist(p,snap(p))<9.55
+// Match the continuous 19 m avenues and the shorter streets joining
+// them, retaining the 5 cm kerb tolerance. A clamped route waypoint is
+// not a reliable ground probe where a cross street ends at the coast.
+export function onRoad({x,z}){
+ const half=9.55
+ if(Math.abs(z)>=Z.at(-1)+half)return false
+ if(Math.abs(x-nearest(X,x))<half)return true
+ return x>=X[0]&&x<=X.at(-1)&&Math.abs(z-nearest(Z,z))<half
+}
 export function route(from,to){
  const a=snap(from),b=snap(to)
  if(dist(from,to)<22)return [from,to]

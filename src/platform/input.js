@@ -1,3 +1,4 @@
+import {adjustPortrait} from '../domain/portrait.js'
 import {clamp} from '../domain/game.js'
 
 const shortcuts={
@@ -93,6 +94,7 @@ export function createInput({
       if(code==='Escape'||code==='KeyP'||shortcuts[code]===session.mode)command('resume')
       return
     }
+    if(model.goal?.uturn&&(code==='KeyA'||code==='ArrowLeft'))command('signal-left')
     if(shortcuts[code])command(shortcuts[code])
     else pressed.add(code)
   }
@@ -110,6 +112,7 @@ export function createInput({
     const button=e.target.closest('[data-key]')
     if(button){
       e.preventDefault()
+      if(model.goal?.uturn&&button.dataset.key==='KeyA')command('signal-left')
       button.setPointerCapture(e.pointerId)
       button.classList.add('held')
       held.set(e.pointerId,button)
@@ -140,6 +143,10 @@ export function createInput({
     const dx=(e.clientX-drag.x)*3.25/host.innerWidth
     const dy=(e.clientY-drag.y)*1.85/host.innerHeight
     drag.x=e.clientX;drag.y=e.clientY
+    if(model.encore?.stage==='portrait'){
+      adjustPortrait(model.encore,dx*.42,-dy*.38)
+      return
+    }
     if(model.framing){adjustPhoto(dx*.47,-dy*.47);return}
     if(player.driving)session.steerLook=clamp(session.steerLook+dx,-Math.PI,Math.PI)
     else {player.heading+=dx;model.angle=player.heading}

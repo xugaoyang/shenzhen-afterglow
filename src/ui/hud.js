@@ -115,7 +115,7 @@ export function createHud({session,world,street,streetUI,bay,ui,actions}){
     $('objective').classList.toggle('edge',x>w-padX-100)
     const y=offscreen?h*.54:clamp(pos.y+4,h*.33,h*.64)
     $('objective').style.left=x+'px';$('objective').style.top=y+'px'
-    const name=turnNames[model.turn]||''
+    const name=goal.uturn?'掉头':turnNames[model.turn]||''
     txt('meters',(name&&!offscreen?name+'  ·  ':'')+Math.round(gap)+' m')
     $('diamond').querySelector('svg').style.transform='rotate('+((offscreen?(diff>0?0:180):model.turn==='left'?180:model.turn==='right'?0:90)-45)+'deg)'
   }
@@ -190,7 +190,17 @@ export function createHud({session,world,street,streetUI,bay,ui,actions}){
       prompt=direction+'走到'+placeDetails[model.room.id][3]+' · 点左上角离开'
     }
     if(spot&&!ready&&!cruising&&!prompt)prompt='停稳后可'+spot.title
-    if(model.encore?.hint)prompt=model.encore.hint
+    const story=model.encore
+    $('hud').classList.toggle('boardingShot',!!story?.motion)
+    $('afterSkip').hidden=!(story?.motion&&story.skip)
+    if(story?.stage==='portrait'){
+      const ready=model.guest.pose>.93&&story.framed
+      const tip=ready?'★ 星桥同框 · 现在拍':!story.wide?'切远景 · 拖动画面取景':
+        !story.framed?'让大桥与灯棒入镜':story.flight&&story.callTime<.6?'小夏正转过来…':'招呼小夏 · 抓拍笑容'
+      txt('afterFocus',$('notice').textContent||tip)
+      $('afterFocus').classList.toggle('ready',ready)
+    }
+    if(story?.hint)prompt=story.hint
     if(missionPrompt!==prompt){missionPrompt=prompt;txt('prompt',prompt)}
     waypoint(goal,gap,touch,filming)
   }

@@ -108,7 +108,7 @@ const signals={red:0xff1746,green:0x04ffbb,amber:0xffab15}
 
 export function buildNightLights(scene,root,positions,signs,poles,phases) {
   const sources=positions.map(([x,,z,,a])=>[x-2.51*Math.cos(a),z+2.51*Math.sin(a)])
-  const halo=quads(root,'halo',256),pool=quads(root,'pool',152),stripe=quads(root,'streak',180)
+  const halo=quads(root,'halo',256),pool=quads(root,'pool',208),stripe=quads(root,'streak',180)
   const {hypot,cos,sin,max,min}=Math
   let cx,cy,cz,rightX,rightZ,wet
 
@@ -189,12 +189,42 @@ export function buildNightLights(scene,root,positions,signs,poles,phases) {
       reflect(x,4.2,z,2.24,neon,.96*fade)
     }
   }
-  return function update(camera,dark){
+  return function update(camera,dark,t=0){
     wet=scene.userData.weather==='rain'
     if(dark)draw(camera)
-    if(wet)gutters(stripe,cx,cz)
+    if(wet){
+      gutters(stripe,cx,cz)
+      const car=scene.userData.heroCar
+      if(scene.userData.fullDetail&&!scene.userData.software&&car&&Math.hypot(car.x-cx,car.z-cz)>2)
+        tyreSpray(pool,car,t,rightX,rightZ)
+    }
     halo.flush()
     pool.flush()
     stripe.flush()
+  }
+}
+
+// Draw droplets with the soft additive light batch used by the wet asphalt.
+// The closed form keeps them attached on steering, retries and camera cuts.
+// No particle history, per-drop allocations, new textures or draw calls.
+export function tyreSpray(pool,car,t,rx,rz){
+  if(car.speed<=4)return
+  const k=Math.min(1,(car.speed-4)/26)
+  const sn=Math.sin(car.heading),cs=Math.cos(car.heading)
+  for(let side=-1;side<=1;side+=2){
+    for(let j=0;j<24;j++){
+      const phase=t*(3.1+j*.039)+j*.61803+side*.22
+      const age=phase-Math.floor(phase)
+      const haze=j<4,shape=.5+.5*Math.sin(j*11.19+side)
+      const x=side*(.86+k*age*(.38+.63*shape))
+      const z=1.38+age*(.38+2.19*k)
+      const lift=k*(haze?.18:.08+.28*shape)
+      const y=.057+4*age*(1-age)*lift
+      const radius=haze?.19+age*k*.34:.017+.018*shape
+      const strength=(1-age)*k*(haze?.30:.68)
+      pool.add(car.x+x*cs-z*sn,y,car.z+x*sn+z*cs,
+        rx*radius,rz*radius,-sn*.062,radius*(haze?.48:.74),cs*.062,
+        haze?0xbbe2fb:0xdbf6ff,strength)
+    }
   }
 }

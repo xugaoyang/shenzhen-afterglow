@@ -65,7 +65,7 @@ export function bayView({save,btn,header,row,carArt,icon}){
    const finishes=driveGoals.filter((_,i)=>driveProgress(save,i).unlocked).length
    return header('SHENZHEN BAY　 /　 JOURNAL','海湾手记')+
     '<button class="encore-ticket" data-act="encore">'+rainRide+
-    '<span><strong>散场以后</strong><small>雨夜接送 · 双结局</small></span>'+
+    '<span><strong>散场以后</strong><small>雨夜接送 · '+(save.encore?.tickets?.photo?.special?'★ 星桥同框':'双结局')+'</small></span>'+
     '<b>'+tickets+' / 2 张车票</b>'+icon('arrow')+'</button>'+
     '<div class="book-grid"><button data-act="bird-start">'+shoreline()+'<span>海鸥抓拍 <b>'+n+' / 4</b></span><small>'+(n===4?'已集齐四种天气':n>=2?'四种天气展翅 · 晚霞紫':'两种天气展翅 · 海盐白')+'</small></button>'+
     '<button data-act="pace-info">'+shoes+'<span>沿海跟跑 <b>'+(save.paceBest?'最佳 '+save.paceBest:'30 秒')+'</b></span><small>'+(save.paceRush?'变速最佳 '+save.paceRush+' 分':save.paceBest?'变速挑战已开放':'首次完成 +¥120 · 85 分得车漆')+'</small></button></div>'+

@@ -1,3 +1,4 @@
+import {canHold} from '../domain/curb.js'
 import {tokens,dist,drive,delta} from '../domain/game.js'
 
 // A fixed 1/90 s game step. A pause, a handover, or a failed mission may
@@ -28,8 +29,8 @@ export function createStep({session,movement,input,ui,street,streetUI,bay,encore
 
   function advanceCar(dt,ctrl){
     const {job,stage,time}=session
-    const holding=model.goal?.kind==='stop'&&dist(model.goal,car)<6.5&&Math.abs(car.speed)<1.5&&!ctrl.gas
-    const impact=holding?0:drive(car,ctrl,dt,blocked)
+    const holding=canHold(car,model.goal)&&!ctrl.gas
+    const impact=holding?0:model.encore?encore.drive(ctrl,dt):drive(car,ctrl,dt,blocked)
     if(holding)Object.assign(car,{speed:0,steer:0,boost:false,drift:false,slip:0,reverseHold:0})
     model.braking=ctrl.brake||ctrl.hand||holding
     const crash=impact>4&&time-session.lastHit>.85
@@ -54,7 +55,7 @@ export function createStep({session,movement,input,ui,street,streetUI,bay,encore
       save.collected.push(i)
       save.credits+=200
       store();updateQuest();feedback('pickup')
-      notify('拾获'+p.name+' · +¥200'+(model.goal?.vinyl?'　余额足够购买薄荷 S':' · '+save.collected.length+' / 6'),2.25)
+      notify('拾获'+p.name+' · +¥200'+(model.goal?.vinyl?'　车款已够 · 去车库试驾薄荷 S':' · '+save.collected.length+' / 6'),2.25)
     })
   }
 
@@ -69,7 +70,7 @@ export function createStep({session,movement,input,ui,street,streetUI,bay,encore
     if(model.room)return walk(dt,ctrl)
     if(bay.advance(dt,ctrl))return
     if(outside()&&advanceStreet(dt,ctrl))return
-    if(encore?.animate(dt))return
+    if(encore?.animate(dt,ctrl))return
     if(session.run?.motion)return missions.advanceGuest(dt)
     if(ctrl.gas||ctrl.brake)session.started=true
     if(model.framing){
